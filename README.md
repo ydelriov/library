@@ -6,6 +6,7 @@ App web (un solo archivo, `index.html`) para planificar y registrar rutinas con 
 - **Plan semanal** automático según días por semana, minutos por sesión y nivel.
 - **Entrenar**: marca series, temporizador de descanso y de rounds, apunta los kg.
 - **Crear rutina**: arma tus propias rutinas con 60 ejercicios.
+- **Cómo se hace**: cada ejercicio tiene una animación y un enlace a vídeos de técnica en YouTube.
 - **Historial**: calendario de 12 semanas, racha y minutos.
 
 Ábrela con doble clic en `index.html`; los datos se guardan en el navegador.
