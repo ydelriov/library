@@ -5,7 +5,7 @@ purpose: build-substrate
 altitude: feature
 paradigm: 'local-first con outbox + módulos por feature sobre capas app → features → data → domain'
 scope: 'MVP completo (hitos H1–H4) de la app móvil iOS + Android y su backend Supabase'
-status: draft
+status: final
 created: '2026-12-15'
 updated: '2026-12-15'
 binds: [FR-1..FR-28, NFR-1..NFR-8, UJ-1, UJ-2, UJ-3]
@@ -318,16 +318,16 @@ library/
 
 | Tema | Decisión |
 | --- | --- |
-| Entornos | `dev` y `prod` en proyectos Supabase separados. `dev` en una organización gratuita aparte para que nunca sume costo. `prod` pasa a Pro antes del lanzamiento |
+| Entornos | `dev` y `prod` en proyectos Supabase separados, ambos en plan gratuito. `prod` pasa a Pro solo cuando superar límites o la pausa por inactividad lo exija |
 | Builds | EAS con perfiles `development`, `preview` (APK interno / TestFlight) y `production` |
 | Migraciones | Se aplican primero a `dev`, luego a `prod` con `supabase db push`, siempre antes de publicar la versión de la app que las usa |
 | Secretos | Edge Functions: `supabase secrets set`. Local: `.env.local` fuera de git |
-| Backups | `prod` en Pro incluye backups diarios. Antes de Pro no hay datos reales de Lectores |
+| Backups | Mientras `prod` esté en plan gratuito: `pg_dump` semanal programado (GitHub Actions) a almacenamiento privado del fundador. Con Pro: backups diarios incluidos |
 | Monitoreo | Captura de errores y eventos de salud del sync en PostHog (AD-14); alertas de uso de cuota en Supabase |
 | Tareas periódicas | Rotar el client secret de Apple para OAuth cada 6 meses (Android). Revisar la cola de moderación semanalmente |
 | Configuración de Apple | Services ID primero en los Client IDs del proveedor Apple, en `dev` y `prod`; URL de redirección del deep link registrada |
 
-**Costo a 1.000 Lectores activos:** Supabase Pro USD 25 al mes; EAS, PostHog y Google Books en plan gratuito. `[NOTE FOR PM]` NFR-8 dice "menos de USD 25"; Supabase Pro cuesta exactamente USD 25.
+**Costo:** USD 0 al mes en infraestructura; Supabase, EAS, PostHog y Google Books en plan gratuito. Riesgo aceptado: un proyecto gratuito de Supabase se pausa tras 7 días de baja actividad; con Lectores activos no ocurre, y si ocurre se restaura desde el panel.
 
 ## Capability → Architecture Map
 

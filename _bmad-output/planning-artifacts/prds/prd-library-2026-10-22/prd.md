@@ -1,21 +1,21 @@
 ---
-title: "PRD – App de biblioteca y lectura (iOS)"
+title: "PRD – App de biblioteca y lectura (iOS y Android)"
 status: draft
 created: 2026-10-21
 updated: 2026-12-15
-version: 0.2
+version: 0.3
 ---
 
-# PRD: App de biblioteca y lectura (iOS)
+# PRD: App de biblioteca y lectura (iOS y Android)
 *Nombre de trabajo — por confirmar.*
 
 ## 0. Propósito del documento
 
-Este PRD define qué debe hacer la app y cómo sabremos que funciona. Lo usan el fundador y las skills de BMAD v6 que siguen: `bmad-ux` (diseño), `bmad-architecture` (arquitectura) y `bmad-create-epics-and-stories` (historias). El vocabulario está fijado en el Glosario (§3); los requisitos están agrupados por funcionalidad con IDs globales (FR-N); los supuestos van marcados `[SUPUESTO]` y se listan en §11. Las decisiones técnicas (SwiftUI, Supabase, modelo de datos) viven en `addendum.md`, no aquí. Las decisiones tomadas y sus razones están en `.memlog.md`.
+Este PRD define qué debe hacer la app y cómo sabremos que funciona. Lo usan el fundador y las skills de BMAD v6 que siguen: `bmad-ux` (diseño), `bmad-architecture` (arquitectura) y `bmad-create-epics-and-stories` (historias). El vocabulario está fijado en el Glosario (§3); los requisitos están agrupados por funcionalidad con IDs globales (FR-N); los supuestos van marcados `[SUPUESTO]` y se listan en §11. Las decisiones técnicas viven en la arquitectura (`_bmad-output/planning-artifacts/architecture/architecture-library-2026-12-15/ARCHITECTURE-SPINE.md`), no aquí; `addendum.md` queda como antecedente histórico. Las decisiones tomadas y sus razones están en `.memlog.md`.
 
 ## 1. Visión
 
-Una app iOS en español donde los lectores de Colombia llevan su **Biblioteca** y su registro de lectura, y llegan en un toque a las librerías de su país para comprar los libros que quieren.
+Una app móvil para iPhone y Android, en español, donde los lectores de Colombia llevan su **Biblioteca** y su registro de lectura, y llegan en un toque a las librerías de su país para comprar los libros que quieren.
 
 La tesis: el registro de lectura es el hábito diario que trae al lector de vuelta; la conexión con librerías locales cierra el ciclo "lo vi → lo quiero → lo compro" que hoy se rompe, porque Goodreads y StoryGraph enlazan a Amazon y tiendas de EE. UU., y sus catálogos fallan con ediciones latinoamericanas.
 
@@ -33,7 +33,6 @@ El negocio sale del mismo gesto: cada **Enlace de librería** lleva parámetros 
 ### 2.2 No usuarios (v1)
 
 - Lectores fuera de Colombia: la app funciona, pero las librerías son solo de Colombia en el MVP.
-- Usuarios de Android.
 - Quien busca una red social de lectura (perfiles públicos, feed, seguidores).
 - Quien busca leer libros digitales dentro de la app.
 
@@ -97,21 +96,21 @@ Estos términos se usan exactamente así en todo el PRD y en los documentos que 
 
 ### 4.1 Cuenta y privacidad
 
-**Descripción:** el Lector entra con Apple, acepta el tratamiento de datos y puede borrar todo cuando quiera. Ningún dato de lectura es público.
+**Descripción:** el Lector entra con Apple o Google, acepta el tratamiento de datos y puede borrar todo cuando quiera. Ningún dato de lectura es público.
 
-#### FR-1: Iniciar sesión con Apple
-El Lector crea su cuenta e inicia sesión con Sign in with Apple.
+#### FR-1: Iniciar sesión con Apple o Google
+El Lector crea su cuenta e inicia sesión con Apple o con Google, en iPhone y en Android.
 **Consecuencias (verificables):**
 - Primer inicio de sesión crea la cuenta; los siguientes recuperan la misma Biblioteca.
 - La sesión persiste al cerrar y reabrir la app.
 - Cerrar sesión con cambios sin sincronizar: la app sincroniza primero; si no hay conexión, avisa y pide confirmación explícita antes de descartar.
-**Fuera de alcance:** inicio con correo en el MVP. `[SUPUESTO]` Apple es suficiente para el público iOS.
+**Fuera de alcance:** inicio con correo en el MVP. `[SUPUESTO]` Apple y Google cubren al público de ambas plataformas.
 
 #### FR-2: Borrar cuenta
 El Lector borra su cuenta desde Perfil.
 **Consecuencias:**
 - Pide confirmación explícita.
-- Elimina todos sus datos del servidor y del dispositivo, y revoca el token de Sign in with Apple.
+- Elimina todos sus datos del servidor y del dispositivo, y revoca el token de Apple si el Lector usó Apple.
 - Sus Libros comunitarios aprobados quedan en el Catálogo sin vínculo a su cuenta.
 
 #### FR-3: Consentimiento de datos
@@ -245,12 +244,12 @@ El Lector ve tiempo leído, páginas, ritmo (páginas por hora), Racha y Libros 
 - Al terminar una Sesión de lectura, el resumen muestra la Racha actualizada (UJ-2).
 - La Racha se calcula según la definición del Glosario.
 
-### 4.6 Extras de iOS y autores
+### 4.6 Extras del teléfono y autores
 
 **Descripción:** funciones que hacen la app más cómoda; se construyen después del núcleo (hito H3).
 
 #### FR-21: Live Activity
-La Sesión de lectura activa se ve en la pantalla bloqueada y la Dynamic Island.
+En iPhone, la Sesión de lectura activa se ve en la pantalla bloqueada y la Dynamic Island. Android no tiene Live Activity; FR-21 aplica solo a iPhone.
 **Consecuencias:**
 - Muestra el Libro y el tiempo transcurrido; permite pausar.
 - Si iOS termina la Live Activity por límite de tiempo, la Sesión sigue registrada en la app.
@@ -295,11 +294,11 @@ El Lector importa un CSV con al menos título y autor (ISBN y Estado opcionales)
 El Lector exporta su Biblioteca a CSV desde Perfil.
 **Consecuencias:**
 - Incluye Estado, Listas, calificación, reseña, fechas y progreso de cada Libro.
-- El archivo se comparte con la hoja de compartir de iOS.
+- El archivo se comparte con la hoja de compartir del sistema.
 
 ## 5. Requisitos no funcionales transversales
 
-- **NFR-1 Plataforma:** iOS 17 o superior; iPhone primero, iPad compatible.
+- **NFR-1 Plataforma:** iPhone y Android desde el lanzamiento, con un solo código. Versiones mínimas: las que soporte Expo SDK 58.
 - **NFR-2 Sin conexión:** Biblioteca, Listas y Sesiones de lectura funcionan sin conexión y se sincronizan al reconectar. Ningún cambio local se pierde por un conflicto ni por cerrar sesión (ver FR-1). Las reglas de resolución de conflictos las define la arquitectura.
 - **NFR-3 Rapidez:** escanear o buscar muestra resultado en menos de 2 segundos en el 90% de los casos con conexión 4G.
 - **NFR-4 Idioma:** español como idioma principal; textos preparados para traducción.
@@ -311,7 +310,7 @@ El Lector exporta su Biblioteca a CSV desde Perfil.
 ## 6. Cumplimiento
 
 - **Ley 1581 de 2012 y Decreto 1377 de 2013 (Colombia):** autorización previa (FR-3), política de tratamiento publicada, canal de consultas y reclamos, y borrado a solicitud (FR-2). Los datos se alojan fuera de Colombia `[SUPUESTO]`: la política debe informarlo. `[NOTE FOR PM]` Revisión por un abogado antes de H4.
-- **App Store:** borrado de cuenta desde la app (FR-2), etiquetas de privacidad, Sign in with Apple, y moderación y reporte de contenido creado por usuarios (FR-7, FR-8; guía 1.2).
+- **App Store y Google Play:** borrado de cuenta desde la app (FR-2), etiquetas de privacidad y de seguridad de datos, Sign in with Apple junto a Google (guía 4.8 de Apple), y moderación y reporte de contenido creado por usuarios (FR-7, FR-8; guía 1.2).
 
 ## 7. Monetización
 
@@ -326,7 +325,6 @@ El Lector exporta su Biblioteca a CSV desde Perfil.
 - No ser una red social: sin perfiles públicos, feed, seguidores ni reseñas públicas.
 - No recomendaciones con IA.
 - No lector de libros digitales.
-- No Android en el MVP.
 - No vender libros dentro de la app.
 
 ## 9. Alcance del MVP
@@ -382,7 +380,7 @@ Las metas son iniciales y se ajustan tras el primer mes de datos reales.
 
 ## 12. Índice de supuestos
 
-- §4.1 FR-1 — Sign in with Apple basta; sin correo en el MVP.
+- §4.1 FR-1 — Apple y Google bastan; sin correo en el MVP.
 - §4.2 FR-7 — La moderación se hace desde un panel interno del backend.
 - §4.3 FR-11 — Las Listas son privadas.
 - §4.6 FR-25 — Libros nuevos se detectan comparando bibliografías; si no hay fuente, se retira la FR.
