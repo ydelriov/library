@@ -200,7 +200,7 @@ El Lector elige su país en el onboarding y lo puede cambiar en Perfil.
 #### FR-14: Enlaces de librería
 En la Ficha, el bloque "Dónde comprarlo" lista las Librerías del país; cada una abre su Enlace de librería para ese Libro.
 **Consecuencias:**
-- Colombia: Buscalibre, Librería Nacional, Panamericana y Lerner.
+- Colombia: Buscalibre y Bubok (con programa de afiliados), Librería Nacional, Panamericana y Lerner (enlace sin comisión).
 - La búsqueda usa el ISBN si existe; si no, título y autor.
 - Los Enlaces llevan parámetros de afiliado cuando la Librería tenga programa.
 - La lista de Librerías por país se cambia sin publicar una nueva versión de la app.
@@ -317,7 +317,8 @@ El Lector exporta su Biblioteca a CSV desde Perfil.
 
 - Ingreso por comisión de afiliados en los Enlaces de librería (FR-14). La app es gratuita en el MVP.
 - Las compras ocurren en la web de cada Librería; no hay compras dentro de la app.
-- `[SUPUESTO]` Al menos una Librería colombiana tiene programa de afiliados. Si ninguna lo tiene, el MVP no tiene ingresos y el modelo se revisa (P-1).
+- Programas confirmados por el fundador: **Buscalibre Colombia** ([afiliados](https://www.buscalibre.com.co/afiliados); comisión acreditada al mes siguiente del despacho; prohíbe autocompras) y **Bubok Colombia** ([afiliados](https://bubok.co/programa-de-afiliados-bubok)). Librería Nacional, Panamericana y Lerner se enlazan sin comisión.
+- `[SUPUESTO]` Los términos de Buscalibre permiten enlaces de afiliado dentro de una app; el programa menciona redes sociales y sitios web (P-1).
 
 ## 8. No objetivos
 
@@ -373,7 +374,7 @@ Las metas son iniciales y se ajustan tras el primer mes de datos reales.
 
 ## 11. Preguntas abiertas
 
-1. **P-1.** ¿Qué Librerías colombianas tienen programa de afiliados y en qué condiciones? Responder antes de H1.
+1. **P-1.** Buscalibre y Bubok tienen programa de afiliados (respondido). Queda por confirmar: ¿sus términos permiten enlaces desde una app móvil, y cómo se atribuye la compra cuando el enlace abre en el navegador? Preguntar a Buscalibre antes de H1.
 2. **P-2.** ¿Qué tan bien cubren Google Books y Open Library las ediciones colombianas? Medir con 50 libros reales antes de H1.
 3. **P-3.** ¿Hay una fuente fiable para detectar Libros nuevos de un autor (FR-25)? Responder antes de H3.
 4. **P-4.** ¿Qué va en la pestaña Descubrir, o se elimina? Decidir en `bmad-ux`.
@@ -387,4 +388,4 @@ Las metas son iniciales y se ajustan tras el primer mes de datos reales.
 - §4.6 FR-25 — Libros nuevos se detectan comparando bibliografías; si no hay fuente, se retira la FR.
 - §5 NFR-8 — Costo menor a USD 25 al mes hasta 1.000 Lectores activos.
 - §6 — Los datos se alojan fuera de Colombia.
-- §7 — Al menos una Librería colombiana tiene programa de afiliados.
+- §7 — Los términos de afiliados de Buscalibre permiten enlaces desde una app.
