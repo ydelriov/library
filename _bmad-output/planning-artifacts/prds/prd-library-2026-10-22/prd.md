@@ -375,7 +375,7 @@ Las metas son iniciales y se ajustan tras el primer mes de datos reales.
 ## 11. Preguntas abiertas
 
 1. **P-1.** Buscalibre y Bubok tienen programa de afiliados (respondido). Queda por confirmar: ¿sus términos permiten enlaces desde una app móvil, y cómo se atribuye la compra cuando el enlace abre en el navegador? Preguntar a Buscalibre antes de H1.
-2. **P-2.** ¿Qué tan bien cubren Google Books y Open Library las ediciones colombianas? Medir con 50 libros reales antes de H1.
+2. **P-2.** ¿Qué tan bien cubren Google Books y Open Library las ediciones colombianas? Primera medición con 24 ISBN reales del fundador (prefijos 978-628 y 978-958): **Open Library encontró 1 de 24**. Google Books queda por medir. Si también falla, SM-5 (80%) es inalcanzable con estas fuentes y hay que buscar otra (p. ej. la Cámara Colombiana del Libro / ISBN Colombia) o apoyarse en el Catálogo comunitario. Responder antes de H1.
 3. **P-3.** ¿Hay una fuente fiable para detectar Libros nuevos de un autor (FR-25)? Responder antes de H3.
 4. **P-4.** ¿Qué va en la pestaña Descubrir, o se elimina? Decidir en `bmad-ux`.
 5. **P-5.** ¿Sigue disponible la exportación CSV de Goodreads y en qué formato? Verificar antes de H4.
