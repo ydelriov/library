@@ -2,305 +2,389 @@
 title: "PRD – App de biblioteca y lectura (iOS)"
 status: draft
 created: 2026-10-21
-updated: 2026-10-22
-source: https://claude.ai/artifact/CAxPxEKRYqaWxFr37dzhpb (rev 8, versión 0.1)
+updated: 2026-12-15
+version: 0.2
 ---
 
-# PRD – App de biblioteca y lectura (iOS)
+# PRD: App de biblioteca y lectura (iOS)
+*Nombre de trabajo — por confirmar.*
 
-2026-10-21 · @Yeison
+## 0. Propósito del documento
 
-## 1. Metas y contexto
+Este PRD define qué debe hacer la app y cómo sabremos que funciona. Lo usan el fundador y las skills de BMAD v6 que siguen: `bmad-ux` (diseño), `bmad-architecture` (arquitectura) y `bmad-create-epics-and-stories` (historias). El vocabulario está fijado en el Glosario (§3); los requisitos están agrupados por funcionalidad con IDs globales (FR-N); los supuestos van marcados `[SUPUESTO]` y se listan en §11. Las decisiones técnicas (SwiftUI, Supabase, modelo de datos) viven en `addendum.md`, no aquí. Las decisiones tomadas y sus razones están en `.memlog.md`.
 
-**Visión:** la app donde los lectores de Colombia y Latinoamérica gestionan su biblioteca, registran su lectura y saben dónde comprar cada libro al mejor precio.
+## 1. Visión
 
-### Metas del MVP
+Una app iOS en español donde los lectores de Colombia llevan su **Biblioteca** y su registro de lectura, y llegan en un toque a las librerías de su país para comprar los libros que quieren.
 
-- Lanzar en el App Store de Colombia una app iOS pública con biblioteca personal, registro de lectura y cotización básica.
-- Que un usuario nuevo agregue 5 o más libros en su primera sesión.
-- Retener usuarios activos a los 7 y 30 días mediante sesiones de lectura registradas.
-- Dejar la base técnica lista para cotización real (Fase 2) e intercambio (Fase 3).
+La tesis: el registro de lectura es el hábito diario que trae al lector de vuelta; la conexión con librerías locales cierra el ciclo "lo vi → lo quiero → lo compro" que hoy se rompe, porque Goodreads y StoryGraph enlazan a Amazon y tiendas de EE. UU., y sus catálogos fallan con ediciones latinoamericanas.
 
-### Contexto
+El negocio sale del mismo gesto: cada **Enlace de librería** lleva parámetros de afiliado, así que el clic que ayuda al lector genera ingresos.
 
-Goodreads, StoryGraph, Bookly y Basmo cubren bien el registro de lectura, pero ninguno resuelve "qué quiero leer y dónde lo compro más barato en mi país". En Latinoamérica el precio y el libro usado pesan mucho en la decisión de compra. Además, los catálogos globales tienen vacíos con editoriales independientes de la región.
+## 2. Usuario objetivo
 
-**Diferenciador:** biblioteca + lista de deseos + cotización local (nuevo y usado), en español, con catálogo enriquecido por la comunidad.
+### 2.1 Trabajos por hacer
 
-**Mercado:** Colombia primero; luego México y Chile, donde ya operan Mercado Libre y Buscalibre.
+- **Funcional:** registrar qué libros tengo, cuáles leo, cuáles leí y cuáles quiero, sin esfuerzo.
+- **Funcional:** cuando decido comprar, saber en qué librería de mi país buscarlo, sin abrir cinco webs.
+- **Emocional:** sentir que mantengo el hábito de lectura (racha, metas) sin la presión de una red social.
+- **Contextual:** agregar un libro en segundos cuando lo veo en una librería física.
 
-**Metodología:** BMAD, con agentes por rol (Analista, PM, UX, Arquitecto, PO, SM, Dev, QA). Este PRD es la fuente para la arquitectura y para fragmentar épicas en historias.
+### 2.2 No usuarios (v1)
 
-### Registro de cambios
+- Lectores fuera de Colombia: la app funciona, pero las librerías son solo de Colombia en el MVP.
+- Usuarios de Android.
+- Quien busca una red social de lectura (perfiles públicos, feed, seguidores).
+- Quien busca leer libros digitales dentro de la app.
 
-| Fecha | Versión | Descripción | Autor |
-| --- | --- | --- | --- |
-| 2026-10-21 | 0.1 | Primer borrador del PRD | PM |
+### 2.3 Recorridos de usuario
 
-## 2. Requisitos
+- **UJ-1. Yeison guarda en la librería un libro que quiere y lo compra en casa.**
+  - **Persona + contexto:** Yeison lee varios libros al año y suele descubrirlos hojeando en librerías físicas, pero no siempre los compra en el momento.
+  - **Estado de entrada:** sesión iniciada; está en una librería, con el libro en la mano.
+  - **Camino:**
+    1. Abre la app y toca el botón "+", que abre el **Escáner**.
+    2. Escanea el ISBN de la contraportada; la app muestra portada, título y autor.
+    3. Elige el **Estado** "Quiero" y guarda. Total: menos de 10 segundos.
+    4. Ya en casa, abre la **Biblioteca**, filtra "Quiero" y abre la **Ficha del libro**.
+    5. En el bloque "Dónde comprarlo" toca Buscalibre; se abre la búsqueda de ese libro en Buscalibre.
+  - **Clímax:** encuentra el libro en Buscalibre y lo compra ahí.
+  - **Resolución:** al recibirlo, cambia su **Estado** de "Quiero" a "Tengo".
+  - **Caso borde:** el ISBN no está en ninguna fuente → la app ofrece crearlo a mano con el ISBN ya llenado; queda en su Biblioteca de inmediato, aunque no sea visible para otros hasta que se apruebe (FR-6, FR-7).
+  - Capacidades → FR-4, FR-5, FR-6, FR-9, FR-12, FR-13, FR-14.
 
-### Funcionales
+- **UJ-2. Yeison registra su lectura antes de dormir y ve su racha.**
+  - **Persona + contexto:** Yeison quiere leer todas las noches y le motiva ver que no rompe la racha.
+  - **Estado de entrada:** sesión iniciada; tiene un libro en **Estado** "Leyendo".
+  - **Camino:**
+    1. Abre la app en la pestaña Leyendo y toca el libro actual.
+    2. Toca "Empezar" y arranca el temporizador de la **Sesión de lectura**.
+    3. Lee 30 minutos y toca "Terminar".
+    4. La app le pide la página en la que quedó; escribe 142.
+  - **Clímax:** la app muestra el resumen: 30 min, 18 páginas, progreso 47%, **Racha** de 5 días.
+  - **Resolución:** el progreso del libro queda actualizado y la Racha sumada para hoy.
+  - **Caso borde:** si cierra la app con el temporizador corriendo, la sesión sigue contando y la encuentra activa al volver (FR-15).
+  - Capacidades → FR-15, FR-16, FR-20.
 
-- **FR1:** El usuario crea cuenta e inicia sesión con Apple (obligatorio) y, opcionalmente, con correo.
-- **FR2:** El usuario puede borrar su cuenta y todos sus datos desde la app.
-- **FR3:** El usuario agrega un libro escaneando el código de barras ISBN con la cámara.
-- **FR4:** El usuario busca libros por título, autor o ISBN en Google Books y Open Library.
-- **FR5:** Si un libro no existe en las fuentes, el usuario lo crea a mano (título, autor, editorial, ISBN, foto de portada) y queda en el catálogo comunitario.
-- **FR6:** Cada libro de la biblioteca tiene un estado: Quiero, Tengo, Leyendo, Leído, Abandonado; y una marca opcional de Prestado (a quién y desde cuándo).
-- **FR7:** El usuario sigue a un autor, ve su bibliografía y agrega libros a "Quiero" con un toque.
-- **FR8:** El usuario recibe aviso cuando un autor seguido publica un libro nuevo (si la fuente lo permite).
-- **FR9:** El usuario inicia, pausa y termina una sesión de lectura con temporizador, registrando páginas o porcentaje.
-- **FR10:** El temporizador activo se ve en la pantalla bloqueada (Live Activity).
-- **FR11:** El usuario ve estadísticas: tiempo leído, páginas, ritmo (páginas/hora), racha diaria y libros terminados.
-- **FR12:** El usuario define una meta anual de libros y una meta diaria de minutos.
-- **FR13:** El usuario guarda notas y citas por libro; puede capturar una cita con la cámara (reconocimiento de texto).
-- **FR14:** El usuario califica y reseña libros leídos (privado por defecto).
-- **FR15:** El usuario importa su biblioteca desde un CSV de Goodreads y desde un CSV genérico.
-- **FR16:** El usuario exporta su biblioteca a CSV.
-- **FR17:** En la ficha de un libro, el usuario ve el precio de Mercado Libre (nuevo y usado) en su país, cuando hay resultados.
-- **FR18:** En la ficha de un libro, el usuario abre la búsqueda del libro en otras librerías de su país (Buscalibre, Librería Nacional, Panamericana, Lerner para Colombia).
-- **FR19:** El usuario elige su país y moneda; las librerías y precios se filtran por ese país.
-- **FR20:** Un widget de inicio muestra el libro actual y el progreso de la meta.
+- **UJ-3. Yeison organiza su Biblioteca con listas propias.**
+  - **Persona + contexto:** además de lo que tiene y quiere, Yeison agrupa libros por motivo: "Para regalar", "Club de lectura".
+  - **Camino:** desde la **Ficha del libro** toca "Agregar a lista", elige "Para regalar" o crea una nueva; un mismo libro puede estar en varias **Listas**.
+  - **Clímax:** en la Biblioteca abre "Para regalar" y ve solo esos libros, con su **Estado** visible.
+  - Capacidades → FR-9, FR-11.
 
-### No funcionales
+## 3. Glosario
 
-- **NFR1:** iOS 17 o superior; iPhone primero, iPad compatible.
-- **NFR2:** La biblioteca y el temporizador funcionan sin conexión y sincronizan al reconectar.
-- **NFR3:** Búsqueda y escaneo devuelven resultado en menos de 2 segundos con conexión normal.
-- **NFR4:** Español como idioma principal; inglés preparado vía localización.
-- **NFR5:** Cumplimiento de las guías del App Store: política de privacidad, etiquetas de privacidad, borrado de cuenta.
-- **NFR6:** Datos personales protegidos con seguridad a nivel de fila en la base de datos; ningún dato de lectura es público por defecto.
-- **NFR7:** Los precios se consultan por API o afiliados, nunca por scraping que viole términos de las tiendas.
-- **NFR8:** Accesibilidad: Dynamic Type, VoiceOver y contraste AA.
-- **NFR9:** Costo de infraestructura cercano a cero hasta 1.000 usuarios activos.
+Estos términos se usan exactamente así en todo el PRD y en los documentos que deriven de él.
 
-## 3. Objetivos de diseño de UI
+- **Lector** — persona con cuenta en la app. No se usa "usuario" como sinónimo.
+- **Libro** — una obra identificada por ISBN (o sin ISBN si se creó a mano). Proviene del **Catálogo**.
+- **Catálogo** — conjunto de Libros que la app puede mostrar: resultados de fuentes externas + **Libros comunitarios** aprobados.
+- **Libro comunitario** — Libro creado a mano por un Lector. Estado de moderación: *Pendiente*, *Aprobado* o *Rechazado*. Mientras está Pendiente, solo lo ve su creador.
+- **Biblioteca** — los Libros que un Lector ha agregado. Cada Libro aparece una sola vez en la Biblioteca de un Lector.
+- **Estado** — situación de un Libro en la Biblioteca: Quiero, Tengo, Leyendo, Leído o Abandonado. Exactamente uno por Libro.
+- **Prestado** — marca opcional sobre un Libro en Estado Tengo, Leyendo o Leído: nota privada con a quién y desde cuándo.
+- **Lista** — agrupación creada por el Lector (p. ej. "Para regalar"). Un Libro puede estar en cero o varias Listas. Independiente del Estado.
+- **Ficha del libro** — pantalla con todo sobre un Libro de la Biblioteca.
+- **Escáner** — captura de ISBN con la cámara.
+- **Sesión de lectura** — intervalo cronometrado de lectura de un Libro, con página o porcentaje final.
+- **Racha** — días consecutivos (en la zona horaria del Lector) con al menos una Sesión de lectura de 1 minuto o más.
+- **Meta** — objetivo del Lector: anual (número de Libros en Estado Leído) o diaria (minutos de lectura).
+- **Librería** — tienda de libros configurada para un país (en el MVP: Colombia).
+- **Enlace de librería** — URL de búsqueda de un Libro en una Librería, con parámetros de afiliado cuando existan.
+- **Autor seguido** — autor cuyos Libros nuevos el Lector quiere conocer.
 
-**Visión de UX:** agregar un libro y empezar a leer debe tomar menos de 10 segundos. La app se siente como una estantería personal, cálida y tranquila, no como una red social.
+## 4. Funcionalidades
 
-### Paradigmas de interacción
+### 4.1 Cuenta y privacidad
 
-- Barra de pestañas con 4 secciones: Biblioteca, Leyendo, Descubrir, Perfil.
-- Botón flotante "+" siempre visible que abre el escáner, con búsqueda manual como alternativa.
-- Gestos: deslizar un libro para cambiar su estado; mantener presionado para acciones rápidas.
-- Temporizador de lectura a un toque desde la pestaña Leyendo y desde el widget.
+**Descripción:** el Lector entra con Apple, acepta el tratamiento de datos y puede borrar todo cuando quiera. Ningún dato de lectura es público.
 
-### Pantallas núcleo
+#### FR-1: Iniciar sesión con Apple
+El Lector crea su cuenta e inicia sesión con Sign in with Apple.
+**Consecuencias (verificables):**
+- Primer inicio de sesión crea la cuenta; los siguientes recuperan la misma Biblioteca.
+- La sesión persiste al cerrar y reabrir la app.
+- Cerrar sesión con cambios sin sincronizar: la app sincroniza primero; si no hay conexión, avisa y pide confirmación explícita antes de descartar.
+**Fuera de alcance:** inicio con correo en el MVP. `[SUPUESTO]` Apple es suficiente para el público iOS.
 
-1. Onboarding: país, meta anual, importar desde Goodreads o empezar escaneando.
-2. Biblioteca: estantes por estado, vista de portadas o lista, filtros y búsqueda.
-3. Ficha del libro: datos, estado, progreso, notas, citas y bloque "Dónde comprarlo".
-4. Escáner ISBN y resultados de búsqueda.
-5. Leyendo: libro actual, temporizador, progreso y racha.
-6. Sesión activa: temporizador grande, pausa, registro de página final.
-7. Autor: bibliografía y botón Seguir.
-8. Estadísticas y metas.
-9. Perfil y ajustes: país, moneda, importar/exportar, borrar cuenta.
-
-### Plataforma y estilo
-
-- iOS nativo con SwiftUI, siguiendo las Human Interface Guidelines; modo claro y oscuro.
-- Las portadas son el elemento visual principal; tipografía del sistema (SF Pro).
-- Accesibilidad WCAG AA (ver NFR8).
-
-## 4. Supuestos técnicos
-
-**Decisión central:** app iOS nativa en SwiftUI con Supabase como backend desde el día uno, para soportar cotización, intercambio y una futura versión Android sin migrar datos.
-
-| Área | Decisión | Nota |
-| --- | --- | --- |
-| Repositorio | Monorepo: `ios/`, `supabase/` (migraciones y edge functions), `docs/` (PRD, arquitectura, historias) | Facilita que varios agentes trabajen en paralelo |
-| App | Swift 5.9+, SwiftUI, arquitectura MVVM con capas Feature / Domain / Data | Una carpeta por feature para reducir conflictos entre agentes |
-| Persistencia local | SwiftData como caché offline | Sincroniza con Supabase al reconectar (NFR2) |
-| Backend | Supabase: Postgres, Auth (Apple + correo), Storage (portadas), Edge Functions | Seguridad a nivel de fila en todas las tablas (NFR6) |
-| Catálogo | Google Books API y Open Library, más tabla propia de catálogo comunitario | Las consultas pasan por una edge function con caché |
-| Precios | API de Mercado Libre vía edge function, con caché de 24 h | Enlaces de búsqueda para el resto de librerías |
-| Escáner | VisionKit DataScannerViewController | Reconocimiento de texto para citas |
-| Extras iOS | ActivityKit (Live Activity), WidgetKit |  |
-| Analítica | TelemetryDeck o PostHog, sin datos personales | A definir por el Arquitecto |
-| Testing | XCTest para dominio y datos; pruebas de UI en flujos núcleo; pruebas SQL de políticas de seguridad | QA valida criterios de aceptación de cada historia |
-| CI/CD | Xcode Cloud o GitHub Actions + TestFlight |  |
-
-**Modelo de datos inicial (para el Arquitecto):** `profiles`, `books` (catálogo global + comunitario), `authors`, `book_authors`, `user_books` (estado, calificación, prestado), `reading_sessions`, `notes`, `quotes`, `author_follows`, `goals`, `price_cache`, `stores` (por país).
-
-**Pendiente de confirmar:** términos vigentes de la API y del programa de afiliados de Mercado Libre y Buscalibre.
-
-## 5. Épicas
-
-El MVP se entrega en 6 épicas secuenciales; cada una deja algo funcional y verificable en TestFlight.
-
-1. **E1 – Fundaciones y cuenta:** proyecto, backend, autenticación y perfil.
-2. **E2 – Catálogo y biblioteca:** escanear, buscar, agregar y organizar libros.
-3. **E3 – Autores:** seguir autores y armar la lista de deseos desde su bibliografía.
-4. **E4 – Registro de lectura:** sesiones, progreso, notas, citas, metas y estadísticas.
-5. **E5 – Dónde comprarlo:** precios de Mercado Libre y enlaces a librerías por país.
-6. **E6 – Importación y lanzamiento:** importar/exportar CSV, widget, pulido y envío al App Store.
-
-### E1 – Fundaciones y cuenta
-
-**Historia 1.1 – Proyecto base.** Como desarrollador, quiero el monorepo con app iOS, Supabase y CI, para que los agentes trabajen en paralelo.
-
-- Compila en CI y genera build en TestFlight.
-- Estructura de carpetas por feature según la arquitectura.
-- Migraciones de Supabase versionadas en el repo.
-
-**Historia 1.2 – Iniciar sesión con Apple.** Como lector, quiero entrar con mi Apple ID, para no crear otra contraseña.
-
-- Login con Apple crea un registro en `profiles`.
-- La sesión persiste al cerrar la app.
-- Cerrar sesión limpia la caché local.
-
-**Historia 1.3 – Onboarding.** Como lector nuevo, quiero elegir mi país y una meta anual, para personalizar la app.
-
-- País define moneda y librerías.
-- La meta es opcional y editable después.
-- Al final ofrece importar desde Goodreads o escanear el primer libro.
-
-**Historia 1.4 – Borrar cuenta.** Como lector, quiero borrar mi cuenta desde ajustes, para controlar mis datos.
-
+#### FR-2: Borrar cuenta
+El Lector borra su cuenta desde Perfil.
+**Consecuencias:**
 - Pide confirmación explícita.
-- Elimina todos los datos del usuario en backend y dispositivo.
+- Elimina todos sus datos del servidor y del dispositivo, y revoca el token de Sign in with Apple.
+- Sus Libros comunitarios aprobados quedan en el Catálogo sin vínculo a su cuenta.
 
-### E2 – Catálogo y biblioteca
+#### FR-3: Consentimiento de datos
+En el onboarding, el Lector acepta la política de privacidad y la autorización de tratamiento de datos (Ley 1581 de 2012).
+**Consecuencias:**
+- No se crea la cuenta sin la aceptación registrada (fecha y versión de la política).
+- Perfil incluye enlace a la política y un canal de contacto para consultas y reclamos.
 
-**Historia 2.1 – Escanear ISBN.** Como lector, quiero escanear el código de un libro, para agregarlo en segundos.
+### 4.2 Agregar Libros y Catálogo
 
-- Detecta ISBN-10 e ISBN-13.
-- Muestra el libro encontrado y permite elegir estado antes de guardar.
-- Si no lo encuentra, ofrece crearlo a mano con el ISBN ya llenado.
+**Descripción:** el Lector agrega Libros escaneando, buscando o creándolos a mano. Los Libros creados a mano pasan por moderación antes de ser visibles para otros. Realiza UJ-1.
 
-**Historia 2.2 – Buscar libros.** Como lector, quiero buscar por título, autor o ISBN, para agregar libros que no tengo a mano.
+#### FR-4: Escanear ISBN
+El Lector agrega un Libro escaneando su código de barras.
+**Consecuencias:**
+- Reconoce ISBN-10 e ISBN-13.
+- Muestra portada, título y autor, y permite elegir Estado antes de guardar.
+- Si el Libro ya está en la Biblioteca, lo indica y abre su Ficha en vez de duplicarlo.
+- Sin resultado: ofrece crearlo a mano con el ISBN ya llenado (FR-6).
 
-- Resultados combinados de Google Books, Open Library y catálogo comunitario, sin duplicados por ISBN.
-- Responde en menos de 2 segundos (NFR3).
+#### FR-5: Buscar Libros
+El Lector busca por título, autor o ISBN.
+**Consecuencias:**
+- Resultados combinados de las fuentes externas y los Libros comunitarios aprobados, sin duplicados por ISBN.
+- Sin resultados: mensaje claro y opción de crear a mano.
 
-**Historia 2.3 – Crear libro manual.** Como lector, quiero crear un libro que no aparece, para no quedarme sin registrarlo.
+#### FR-6: Crear Libro a mano
+El Lector crea un Libro que no aparece en el Catálogo.
+**Consecuencias:**
+- Obligatorios: título y autor. Opcionales: editorial, ISBN, páginas, portada (foto).
+- El Libro entra de inmediato a su Biblioteca con el Estado elegido.
+- Queda como Libro comunitario *Pendiente*: invisible para otros Lectores hasta su aprobación.
 
-- Campos: título y autor obligatorios; editorial, ISBN, páginas y portada opcionales.
-- El libro queda disponible en el catálogo comunitario.
+#### FR-7: Moderar Libros comunitarios
+El fundador revisa los Libros comunitarios Pendientes y los aprueba o rechaza.
+**Consecuencias:**
+- Existe una cola con los Pendientes, más antiguos primero.
+- Aprobado → aparece en búsquedas de todos los Lectores. Rechazado → sigue solo en la Biblioteca de su creador.
+- `[SUPUESTO]` La herramienta de moderación es interna (panel del backend), no una pantalla de la app pública.
 
-**Historia 2.4 – Estados y estantes.** Como lector, quiero organizar mis libros por estado, para ver qué tengo, qué leo y qué quiero.
+#### FR-8: Reportar un Libro comunitario
+Cualquier Lector reporta un Libro comunitario aprobado (contenido ofensivo o datos falsos).
+**Consecuencias:**
+- El reporte entra a la cola de moderación de FR-7.
+- Un Libro con reporte pendiente sigue visible hasta que el fundador decida.
 
-- Estados: Quiero, Tengo, Leyendo, Leído, Abandonado.
-- Cambio de estado deslizando el libro.
-- Marca de Prestado con persona y fecha.
+### 4.3 Biblioteca
+
+**Descripción:** el Lector organiza sus Libros por Estado y por Listas propias, y gestiona cada uno desde su Ficha. Realiza UJ-1 y UJ-3.
+
+#### FR-9: Estados
+Cada Libro de la Biblioteca tiene un Estado.
+**Consecuencias:**
+- La Biblioteca se filtra por Estado y muestra conteos por Estado.
+- El Estado se cambia desde la Ficha o con un gesto sobre el Libro en la lista.
 - Funciona sin conexión.
 
-**Historia 2.5 – Ficha del libro.** Como lector, quiero ver todo sobre un libro en una pantalla, para gestionarlo.
+#### FR-10: Prestado
+El Lector marca un Libro como Prestado, con a quién y desde cuándo.
+**Consecuencias:**
+- La marca es una nota privada del Lector; nunca se comparte.
+- Se puede filtrar la Biblioteca por Prestado.
 
-- Muestra datos, estado, progreso, calificación, notas y citas.
-- Deja espacio para el bloque "Dónde comprarlo" (E5).
+#### FR-11: Listas
+El Lector crea, renombra y borra Listas, y agrega o quita Libros de ellas.
+**Consecuencias:**
+- Un Libro puede estar en varias Listas.
+- Borrar una Lista no borra sus Libros de la Biblioteca.
+- `[SUPUESTO]` Las Listas son privadas en el MVP.
 
-### E3 – Autores
+#### FR-12: Ficha del libro
+La Ficha muestra datos del Libro, Estado, Listas, progreso, calificación, notas, citas y el bloque "Dónde comprarlo".
+**Consecuencias:**
+- Todas las acciones sobre un Libro (FR-9 a FR-11, FR-14 a FR-18) son accesibles desde la Ficha.
 
-**Historia 3.1 – Página de autor.** Como lector, quiero ver la bibliografía de un autor, para descubrir sus libros.
+### 4.4 Dónde comprarlo
 
-- Lista de obras sin duplicados de ediciones.
-- Indica cuáles ya están en mi biblioteca.
+**Descripción:** el Lector abre en un toque la búsqueda del Libro en las Librerías de su país. La app no muestra precios ni disponibilidad. Realiza UJ-1.
 
-**Historia 3.2 – Seguir autor y agregar a deseos.** Como lector, quiero seguir a un autor y agregar sus libros a "Quiero" con un toque.
+#### FR-13: País
+El Lector elige su país en el onboarding y lo puede cambiar en Perfil.
+**Consecuencias:**
+- El país define las Librerías del bloque "Dónde comprarlo".
+- En el MVP solo Colombia tiene Librerías; otro país muestra el bloque vacío con un mensaje claro.
 
-- Botón Seguir/Dejar de seguir.
-- Agregar uno o varios libros a la vez.
-- Lista de autores seguidos en el Perfil.
+#### FR-14: Enlaces de librería
+En la Ficha, el bloque "Dónde comprarlo" lista las Librerías del país; cada una abre su Enlace de librería para ese Libro.
+**Consecuencias:**
+- Colombia: Buscalibre, Librería Nacional, Panamericana y Lerner.
+- La búsqueda usa el ISBN si existe; si no, título y autor.
+- Los Enlaces llevan parámetros de afiliado cuando la Librería tenga programa.
+- La lista de Librerías por país se cambia sin publicar una nueva versión de la app.
+- Cada toque se registra como evento de analítica (para SM-3).
 
-### E4 – Registro de lectura
+### 4.5 Registro de lectura
 
-**Historia 4.1 – Sesión con temporizador.** Como lector, quiero cronometrar mi lectura, para saber cuánto leo.
+**Descripción:** el Lector cronometra sus Sesiones de lectura, ve su progreso y mantiene su Racha y sus Metas. Realiza UJ-2.
 
-- Iniciar, pausar y terminar; al terminar pide página final.
-- La sesión sobrevive si la app se cierra.
-- Live Activity visible en pantalla bloqueada.
+#### FR-15: Sesión de lectura
+El Lector inicia, pausa y termina una Sesión de lectura de un Libro en Estado Leyendo.
+**Consecuencias:**
+- Al terminar pide página o porcentaje final.
+- La sesión sigue contando si la app se cierra o el teléfono se reinicia, y se recupera al volver.
+- Solo hay una sesión activa a la vez.
+- Funciona sin conexión.
 
-**Historia 4.2 – Progreso.** Como lector, quiero ver mi avance en cada libro.
+#### FR-16: Progreso
+El progreso del Libro se actualiza con cada Sesión o a mano.
+**Consecuencias:**
+- Se expresa en páginas (si el Libro tiene número de páginas) o porcentaje.
+- Al llegar al 100% sugiere cambiar el Estado a Leído y calificar.
 
-- Progreso por páginas o porcentaje.
-- Al llegar al 100% sugiere marcar como Leído y calificar.
+#### FR-17: Notas y citas
+El Lector guarda notas y citas por Libro; cada cita puede llevar página.
+**Consecuencias:**
+- Se pueden editar y borrar.
 
-**Historia 4.3 – Notas y citas.** Como lector, quiero guardar notas y citas, para recordar lo importante.
+#### FR-18: Calificar y reseñar
+El Lector califica (1 a 5 estrellas) y escribe una reseña de un Libro en Estado Leído o Abandonado.
+**Consecuencias:**
+- La reseña es privada; no hay forma de publicarla en el MVP.
 
-- Citas con página.
-- Captura de cita con la cámara y reconocimiento de texto editable.
+#### FR-19: Metas
+El Lector define una Meta anual y una Meta diaria; ambas opcionales y editables.
+**Consecuencias:**
+- La pestaña Leyendo muestra el avance de ambas.
 
-**Historia 4.4 – Metas y estadísticas.** Como lector, quiero metas y estadísticas, para mantener el hábito.
+#### FR-20: Estadísticas y Racha
+El Lector ve tiempo leído, páginas, ritmo (páginas por hora), Racha y Libros terminados, por semana, mes y año.
+**Consecuencias:**
+- Al terminar una Sesión de lectura, el resumen muestra la Racha actualizada (UJ-2).
+- La Racha se calcula según la definición del Glosario.
 
-- Meta anual de libros y diaria de minutos.
-- Estadísticas por semana, mes y año: tiempo, páginas, ritmo, racha y libros terminados.
+### 4.6 Extras de iOS y autores
 
-### E5 – Dónde comprarlo
+**Descripción:** funciones que hacen la app más cómoda; se construyen después del núcleo (hito H3).
 
-**Historia 5.1 – Precio en Mercado Libre.** Como lector, quiero ver el precio de un libro en mi país, para decidir dónde comprarlo.
+#### FR-21: Live Activity
+La Sesión de lectura activa se ve en la pantalla bloqueada y la Dynamic Island.
+**Consecuencias:**
+- Muestra el Libro y el tiempo transcurrido; permite pausar.
+- Si iOS termina la Live Activity por límite de tiempo, la Sesión sigue registrada en la app.
 
-- Muestra precio mínimo nuevo y usado, con enlace a la publicación.
-- Precios en caché por 24 h; muestra la fecha de consulta.
-- Sin resultados: mensaje claro, sin error.
+#### FR-22: Widget
+Un widget de inicio muestra el Libro en Estado Leyendo más reciente y el avance de la Meta.
+**Consecuencias:**
+- Tocarlo abre la pestaña Leyendo.
 
-**Historia 5.2 – Enlaces a librerías.** Como lector, quiero abrir la búsqueda del libro en otras librerías de mi país.
+#### FR-23: Capturar cita con la cámara
+El Lector fotografía una página y la app reconoce el texto para crear una cita.
+**Consecuencias:**
+- El texto reconocido es editable antes de guardar.
 
-- Lista de librerías configurable por país desde la tabla `stores`.
-- Colombia: Buscalibre, Librería Nacional, Panamericana, Lerner.
-- Enlaces con parámetros de afiliado cuando existan.
+#### FR-24: Seguir autores
+El Lector ve la bibliografía de un autor, lo sigue y agrega uno o varios de sus Libros a "Quiero".
+**Consecuencias:**
+- La bibliografía indica qué Libros ya están en la Biblioteca.
+- Perfil lista los Autores seguidos.
 
-### E6 – Importación y lanzamiento
+#### FR-25: Aviso de Libro nuevo
+El Lector recibe una notificación cuando un Autor seguido tiene un Libro nuevo en el Catálogo.
+**Consecuencias:**
+- `[SUPUESTO]` Se detecta comparando periódicamente la bibliografía del autor en las fuentes externas; si no hay fuente fiable, esta FR se retira (ver P-3).
 
-**Historia 6.1 – Importar Goodreads.** Como lector que viene de Goodreads, quiero importar mi biblioteca, para no empezar de cero.
+### 4.7 Portabilidad
 
-- Lee el CSV oficial de exportación de Goodreads.
-- Mapea estantes a estados y conserva calificaciones y fechas.
-- Muestra resumen: importados, duplicados y fallidos.
+**Descripción:** el Lector trae su historial de otras apps y se lleva sus datos. Hito H4.
 
-**Historia 6.2 – Exportar CSV.** Como lector, quiero exportar mis datos.
+#### FR-26: Importar desde Goodreads
+El Lector importa el CSV de exportación de Goodreads.
+**Consecuencias:**
+- Mapea los estantes de Goodreads a Estados y conserva calificaciones y fechas de lectura.
+- Muestra un resumen: importados, duplicados y fallidos, con la lista de fallidos.
 
-**Historia 6.3 – Widget.** Como lector, quiero ver mi libro actual y mi meta en la pantalla de inicio.
+#### FR-27: Importar CSV genérico
+El Lector importa un CSV con al menos título y autor (ISBN y Estado opcionales).
+**Consecuencias:**
+- Muestra el mismo resumen que FR-26.
 
-**Historia 6.4 – Preparación para el App Store.** Como dueño del producto, quiero cumplir los requisitos de Apple, para que la app sea aprobada.
+#### FR-28: Exportar
+El Lector exporta su Biblioteca a CSV desde Perfil.
+**Consecuencias:**
+- Incluye Estado, Listas, calificación, reseña, fechas y progreso de cada Libro.
+- El archivo se comparte con la hoja de compartir de iOS.
 
-- Política de privacidad publicada y etiquetas de privacidad completas.
-- Capturas, descripción en español y ficha de la tienda.
-- Prueba completa en TestFlight con usuarios externos.
+## 5. Requisitos no funcionales transversales
 
-## 6. Alcance, riesgos y métricas
+- **NFR-1 Plataforma:** iOS 17 o superior; iPhone primero, iPad compatible.
+- **NFR-2 Sin conexión:** Biblioteca, Listas y Sesiones de lectura funcionan sin conexión y se sincronizan al reconectar. Ningún cambio local se pierde por un conflicto ni por cerrar sesión (ver FR-1). Las reglas de resolución de conflictos las define la arquitectura.
+- **NFR-3 Rapidez:** escanear o buscar muestra resultado en menos de 2 segundos en el 90% de los casos con conexión 4G.
+- **NFR-4 Idioma:** español como idioma principal; textos preparados para traducción.
+- **NFR-5 Privacidad:** ningún dato de lectura, Lista, nota ni reseña es visible para otros Lectores. Solo los Libros comunitarios aprobados son compartidos.
+- **NFR-6 Fuentes de datos:** no se hace scraping que viole términos de las tiendas o fuentes.
+- **NFR-7 Accesibilidad:** Dynamic Type, VoiceOver en todos los flujos de UJ-1 a UJ-3, y contraste WCAG AA.
+- **NFR-8 Costo:** infraestructura por debajo de USD 25 al mes hasta 1.000 Lectores activos mensuales. `[SUPUESTO]` cifra a validar en arquitectura.
 
-### Fuera del MVP
+## 6. Cumplimiento
 
-- **Fase 2:** precios automáticos de más librerías, alertas de bajada de precio, suscripción premium.
-- **Fase 3:** préstamos entre amigos, clubes de lectura y luego intercambio entre desconocidos.
-- Red social pública (perfiles, feed, seguidores), recomendaciones con IA, versión Android.
+- **Ley 1581 de 2012 y Decreto 1377 de 2013 (Colombia):** autorización previa (FR-3), política de tratamiento publicada, canal de consultas y reclamos, y borrado a solicitud (FR-2). Los datos se alojan fuera de Colombia `[SUPUESTO]`: la política debe informarlo. `[NOTE FOR PM]` Revisión por un abogado antes de H4.
+- **App Store:** borrado de cuenta desde la app (FR-2), etiquetas de privacidad, Sign in with Apple, y moderación y reporte de contenido creado por usuarios (FR-7, FR-8; guía 1.2).
 
-### Riesgos
+## 7. Monetización
 
-| Riesgo | Impacto | Mitigación |
-| --- | --- | --- |
-| Catálogo incompleto para ediciones latinoamericanas | Alto | Creación manual + catálogo comunitario (FR5) |
-| Cambios o límites en la API de Mercado Libre | Medio | Caché de 24 h y enlaces de búsqueda como respaldo |
-| Rechazo en revisión del App Store | Medio | Historia 6.4 y revisión temprana de guías |
-| Baja retención frente a apps establecidas | Alto | Importar Goodreads, cotización local y widget |
-| Conflictos entre agentes trabajando en paralelo | Medio | Carpetas por feature, historias pequeñas y revisión de QA por historia |
+- Ingreso por comisión de afiliados en los Enlaces de librería (FR-14). La app es gratuita en el MVP.
+- Las compras ocurren en la web de cada Librería; no hay compras dentro de la app.
+- `[SUPUESTO]` Al menos una Librería colombiana tiene programa de afiliados. Si ninguna lo tiene, el MVP no tiene ingresos y el modelo se revisa (P-1).
 
-### Métricas de éxito
+## 8. No objetivos
 
-- **Activación:** 60% de usuarios nuevos agregan 5 o más libros en la primera sesión.
-- **Retención:** 30% a 7 días y 15% a 30 días.
-- **Hábito:** promedio de 3 sesiones de lectura por semana por usuario activo.
-- **Diferenciador:** 25% de usuarios abren "Dónde comprarlo" al menos una vez al mes.
+- No comparar precios ni mostrar disponibilidad en el MVP.
+- No ser una red social: sin perfiles públicos, feed, seguidores ni reseñas públicas.
+- No recomendaciones con IA.
+- No lector de libros digitales.
+- No Android en el MVP.
+- No vender libros dentro de la app.
 
-Los porcentajes son metas iniciales para revisar tras el primer mes de datos reales.
+## 9. Alcance del MVP
 
-## 7. Siguientes pasos (handoff BMAD)
+### 9.1 Dentro, por hitos
 
-El orden de trabajo de los agentes es secuencial en la planeación y paralelo en el desarrollo.
+Cada hito se publica en TestFlight y el fundador lo usa a diario antes de pasar al siguiente.
 
-1. **PO valida el PRD** con el checklist de PO y aprueba la versión 1.0.
-2. **UX Expert** genera la especificación de front-end y los flujos de las 9 pantallas núcleo.
-3. **Arquitecto** produce `docs/architecture.md`: estructura del repo, esquema de Supabase con políticas de seguridad, contratos de edge functions y estándares de código Swift.
-4. **PO fragmenta** PRD y arquitectura en archivos por épica dentro de `docs/`.
-5. **Scrum Master** redacta historias detalladas una a una, empezando por la 1.1.
-6. **Dev y QA** trabajan por historia; varios agentes Dev en paralelo solo en historias de features distintas y sin dependencias.
+| Hito | Contenido | FR |
+|---|---|---|
+| H1 – Mi biblioteca | Cuenta, agregar Libros, Catálogo y moderación, Biblioteca, Listas, Ficha, Dónde comprarlo | FR-1, FR-3 a FR-14 |
+| H2 – Mi lectura | Sesiones, progreso, notas y citas, calificación, Metas, estadísticas y Racha | FR-15 a FR-20 |
+| H3 – Extras | Live Activity, widget, cita con cámara, autores y avisos | FR-21 a FR-25 |
+| H4 – Lanzamiento | Borrar cuenta, importar y exportar, revisión legal, ficha del App Store | FR-2, FR-26 a FR-28 |
 
-### Prompt para el UX Expert
+`[NOTE FOR PM]` El fundador decidió mantener todas las FR en el MVP sabiendo que, para una sola persona, es mucho alcance. Si H2 tarda más de lo esperado, H3 es el primer candidato a pasar a v1.1.
 
-Lee `docs/prd.md` y crea la especificación de front-end para una app iOS en SwiftUI: flujos, jerarquía de pantallas, componentes y estados vacíos y de error para las 9 pantallas núcleo, en español.
+### 9.2 Fuera del MVP
 
-### Prompt para el Arquitecto
+- Precio de Mercado Libre y otras tiendas (antes FR17): depende de una API cuyo acceso no está confirmado.
+- Alertas de bajada de precio, suscripción premium.
+- Préstamos entre amigos, clubes de lectura e intercambio.
+- Librerías de México y Chile.
+- Inicio de sesión con correo.
 
-Lee `docs/prd.md` y `docs/front-end-spec.md` y diseña la arquitectura: app iOS SwiftUI + SwiftData offline, backend Supabase (Postgres, Auth con Apple, Storage, Edge Functions), integración con Google Books, Open Library y Mercado Libre. Define el esquema con seguridad a nivel de fila, la estrategia de sincronización y una estructura de carpetas que permita a varios agentes Dev trabajar en paralelo sin conflictos.
+## 10. Métricas de éxito
+
+**Principal**
+- **SM-1 Clics a librerías:** % de Lectores activos mensuales que tocan al menos un Enlace de librería en el mes. Meta: 25%. Valida la tesis de compra (FR-14).
+
+**Secundarias**
+- **SM-2 Activación:** % de Lectores nuevos que agregan 5 o más Libros en sus primeras 24 horas. Meta: 60%. Valida FR-4 a FR-6.
+- **SM-3 Hábito:** promedio de Sesiones de lectura por semana por Lector activo. Meta: 3. Valida FR-15 y FR-20.
+- **SM-4 Retención:** Lectores que vuelven a los 7 días (meta 30%) y a los 30 días (meta 15%).
+- **SM-5 Cobertura del Catálogo:** % de escaneos resueltos sin crear el Libro a mano. Meta: 80%. Valida la viabilidad de UJ-1.
+- **SM-6 Ingresos:** compras atribuidas por afiliados al mes, una vez activo algún programa.
+
+**Contra-métricas (no optimizar)**
+- **SM-C1 Insistencia comercial:** no se envían notificaciones ni banners para empujar compras. Equilibra SM-1: la app es una estantería tranquila, no una tienda.
+- **SM-C2 Duración de sesiones:** no se premia leer más minutos. Equilibra SM-3: la Racha exige 1 minuto, no una cantidad.
+
+**Criterio de revisión:** si SM-1 queda por debajo de 10% tras 3 meses de lanzamiento, la tesis de compra se revisa.
+
+Las metas son iniciales y se ajustan tras el primer mes de datos reales.
+
+## 11. Preguntas abiertas
+
+1. **P-1.** ¿Qué Librerías colombianas tienen programa de afiliados y en qué condiciones? Responder antes de H1.
+2. **P-2.** ¿Qué tan bien cubren Google Books y Open Library las ediciones colombianas? Medir con 50 libros reales antes de H1.
+3. **P-3.** ¿Hay una fuente fiable para detectar Libros nuevos de un autor (FR-25)? Responder antes de H3.
+4. **P-4.** ¿Qué va en la pestaña Descubrir, o se elimina? Decidir en `bmad-ux`.
+5. **P-5.** ¿Sigue disponible la exportación CSV de Goodreads y en qué formato? Verificar antes de H4.
+
+## 12. Índice de supuestos
+
+- §4.1 FR-1 — Sign in with Apple basta; sin correo en el MVP.
+- §4.2 FR-7 — La moderación se hace desde un panel interno del backend.
+- §4.3 FR-11 — Las Listas son privadas.
+- §4.6 FR-25 — Libros nuevos se detectan comparando bibliografías; si no hay fuente, se retira la FR.
+- §5 NFR-8 — Costo menor a USD 25 al mes hasta 1.000 Lectores activos.
+- §6 — Los datos se alojan fuera de Colombia.
+- §7 — Al menos una Librería colombiana tiene programa de afiliados.
