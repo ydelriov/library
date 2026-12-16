@@ -315,3 +315,296 @@ para usar la app sin conexión y no mezclar Bibliotecas si cambio de cuenta.
 **Given** las funciones de conversión `snake_case` ↔ `camelCase` de `src/data`
 **When** se ejecutan las pruebas unitarias
 **Then** pasan para el perfil
+
+## Épica 2: Agregar libros y verlos en mi Biblioteca
+
+El Lector escanea, busca o crea Libros, los guarda con un Estado, filtra su Biblioteca y abre la Ficha del libro, con o sin conexión. Aquí nacen el Catálogo (Edge Functions), la cola de escritura con outbox y el motor de sincronización (AD-1 a AD-7).
+
+### Historia 2.1: Consultar un Libro por ISBN en el Catálogo
+
+Como Lector,
+quiero escribir un ISBN y ver la portada, el título y el autor del Libro,
+para confirmar que es el que tengo en la mano.
+
+**Criterios de aceptación:**
+
+**Given** las tablas `books`, `authors` y `book_authors` creadas por migración, con índice único parcial en `books.isbn13`
+**When** un cliente intenta escribir en ellas con la clave publishable
+**Then** RLS lo impide; solo puede leer `books` aprobados, los propios o los referenciados por sus `user_books` (pruebas SQL)
+
+**Given** `src/domain/isbn.ts` y su gemela `supabase/functions/_shared/isbn.ts`
+**When** se ejecutan las pruebas
+**Then** ambas pasan los mismos casos: ISBN-10 → ISBN-13, guiones y espacios eliminados, dígito de control inválido rechazado
+
+**Given** `src/domain/ids.ts` y su gemela `supabase/functions/_shared/ids.ts`
+**When** se calcula el id de un Libro con ISBN
+**Then** ambas devuelven el mismo UUID v5 de `isbn13` con el namespace fijo del proyecto (AD-4)
+
+**Given** un ISBN que ya está en `books`
+**When** la app llama a `catalog-lookup` por ISBN
+**Then** la función lo devuelve sin consultar fuentes externas
+
+**Given** un ISBN que no está en `books`
+**When** la app llama a `catalog-lookup`
+**Then** la función consulta Google Books y Open Library, guarda el resultado con `source = 'external'` y `moderation_status = 'approved'`, y lo devuelve
+**And** la clave de Google Books vive solo como secreto de Edge Functions y la función valida el JWT del Lector
+
+**Given** ninguna fuente encuentra el ISBN
+**When** la función responde
+**Then** devuelve un resultado vacío con código estable (`catalog_not_found`), no un error genérico
+
+**Given** el Lector en la pantalla "Agregar" con conexión
+**When** escribe un ISBN válido
+**Then** ve portada, título y autor
+**And** el módulo `src/data/analytics/events.ts` (PostHog, sin PII) registra `catalog_lookup_completed` con `source` (`cache`, `google`, `openlibrary`, `none`) y `duration_ms`, para medir NFR-3 y SM-5
+
+### Historia 2.2: Guardar un Libro en mi Biblioteca con un Estado
+
+Como Lector,
+quiero guardar el Libro que encontré eligiendo su Estado,
+para empezar a armar mi Biblioteca aunque no tenga señal.
+
+**Criterios de aceptación:**
+
+**Given** el resultado de la Historia 2.1
+**When** el Lector elige un Estado (Quiero, Tengo, Leyendo, Leído, Abandonado) y toca "Guardar"
+**Then** se crea en SQLite una fila de `user_books` con id UUID v5 de `user_id` + `book_id` y Estado en código (`want`, `own`, `reading`, `read`, `abandoned`)
+**And** el Libro y sus autores quedan guardados en SQLite para leerlos sin conexión
+
+**Given** la cola de escritura de `src/data/db`
+**When** se guarda o cambia una fila
+**Then** en una sola transacción (`withExclusiveTransactionAsync`) se escribe la fila, se actualiza su `field_clock` y se agrega una entrada al outbox (`seq`, `table`, `row_id`, `op`, `columns` congeladas)
+
+**Given** la pestaña Biblioteca
+**When** se guarda un Libro
+**Then** aparece de inmediato en la lista, leída desde SQLite por un hook que se refresca con el bus de cambios por tabla
+
+**Given** el teléfono en modo avión
+**When** el Lector cambia el Estado de un Libro ya guardado
+**Then** el cambio se ve al instante y queda en el outbox (NFR-2)
+
+**Given** las etiquetas de Estado
+**When** se muestran
+**Then** vienen de i18n; en código y base solo existen los cinco códigos
+
+### Historia 2.3: Subir mis cambios al servidor
+
+Como Lector,
+quiero que lo que guardo en el teléfono quede respaldado en el servidor,
+para no perderlo si cambio de teléfono.
+
+**Criterios de aceptación:**
+
+**Given** la tabla `user_books` en Postgres con las columnas comunes (`id`, `user_id`, `created_at`, `client_updated_at`, `field_clock`, `server_seq`, `deleted_at`) y un trigger que asigna `server_seq`
+**When** se revisa la migración
+**Then** la tabla SQLite equivalente cambió en el mismo commit (AD-12)
+
+**Given** entradas en el outbox y conexión
+**When** corre el motor de `src/data/sync`
+**Then** sube las entradas en orden de `seq`, por lotes, a la RPC `sync_push` con `schema_version`
+**And** `sync_push` fija `user_id = auth.uid()` y aplica cada columna solo si su reloj es más nuevo que el guardado (LWW por columna)
+
+**Given** el mismo lote enviado dos veces
+**When** `sync_push` lo procesa
+**Then** el resultado es idéntico al de enviarlo una vez (prueba SQL de idempotencia)
+
+**Given** una entrada que el servidor rechaza con error permanente
+**When** el motor recibe la respuesta
+**Then** la mueve a `outbox_dead`, la UI muestra un aviso, se registra `outbox_dead_added` y el resto de la cola sigue
+
+**Given** una app cuyo `schema_version` está por debajo de `app_config.min_supported_version`
+**When** llama a `sync_push`
+**Then** recibe un código estable y la app muestra la pantalla de actualización obligatoria
+
+**Given** `sync_push` recibe un usuario que ya no existe
+**When** responde `account_deleted`
+**Then** la app borra la base local y vuelve a la pantalla de entrada
+
+**Given** un fallo de red o de servidor
+**When** el sync falla
+**Then** reintenta con espera creciente y registra `sync_failed` en PostHog, sin datos personales
+
+### Historia 2.4: Ver mi Biblioteca en otro teléfono
+
+Como Lector,
+quiero que mi Biblioteca aparezca al entrar en otro teléfono,
+para tener los mismos datos en todas partes.
+
+**Criterios de aceptación:**
+
+**Given** un Lector con Libros en el servidor que entra en un teléfono nuevo
+**When** termina el inicio de sesión
+**Then** el motor baja, por tabla, las filas con `server_seq` mayor que el último cursor guardado y su Biblioteca aparece completa
+**And** también bajan los `books`, `authors` y `book_authors` referenciados por sus `user_books`
+
+**Given** una columna con una entrada pendiente en el outbox local
+**When** llega una versión más nueva de esa fila desde el servidor
+**Then** esa columna local no se sobrescribe; las demás columnas sí se actualizan
+
+**Given** dos teléfonos que cambian columnas distintas del mismo Libro sin conexión
+**When** ambos sincronizan
+**Then** ambos cambios se conservan (pruebas unitarias del motor de sync)
+
+**Given** la app vuelve al primer plano o recupera conexión
+**When** el motor corre
+**Then** sube y baja sin acción del Lector, y la UI se refresca por el bus de cambios
+
+### Historia 2.5: Cerrar sesión sin perder cambios
+
+Como Lector,
+quiero que la app no borre cambios que aún no se subieron cuando cierro sesión,
+para no perder nada por accidente (FR-1, NFR-2).
+
+**Criterios de aceptación:**
+
+**Given** un Lector con entradas en el outbox y conexión
+**When** toca "Cerrar sesión"
+**Then** la app sincroniza primero y luego cierra la sesión y borra la base local
+
+**Given** un Lector con entradas en el outbox y sin conexión
+**When** toca "Cerrar sesión"
+**Then** la app avisa cuántos cambios se perderían y pide confirmación explícita antes de borrar
+**And** si cancela, no se pierde nada
+
+**Given** un Lector sin entradas pendientes
+**When** cierra sesión
+**Then** la sesión se borra de `expo-secure-store` y el archivo SQLite de su `uid` se elimina
+
+### Historia 2.6: Filtrar mi Biblioteca y cambiar Estados
+
+Como Lector,
+quiero filtrar mi Biblioteca por Estado y cambiar el Estado con un gesto,
+para encontrar rápido lo que quiero leer o comprar (FR-9).
+
+**Criterios de aceptación:**
+
+**Given** la pestaña Biblioteca
+**When** el Lector la abre
+**Then** ve el conteo de Libros por Estado y puede filtrar por cada uno o ver todos
+
+**Given** un Libro en la lista
+**When** el Lector hace el gesto de cambiar Estado y elige uno nuevo
+**Then** el Estado cambia al instante, pasa por la cola de escritura y el conteo se actualiza
+
+**Given** el teléfono sin conexión
+**When** el Lector filtra o cambia Estados
+**Then** todo funciona igual
+
+**Given** VoiceOver o TalkBack activos
+**When** el Lector recorre la Biblioteca
+**Then** cada Libro anuncia título, autor y Estado, y el cambio de Estado está disponible como acción accesible (NFR-7)
+
+### Historia 2.7: Ficha del libro
+
+Como Lector,
+quiero abrir la Ficha de un Libro de mi Biblioteca,
+para ver sus datos y gestionarlo en un solo lugar (FR-12).
+
+**Criterios de aceptación:**
+
+**Given** un Libro de la Biblioteca
+**When** el Lector lo toca
+**Then** se abre la Ficha, compuesta en `app/`, con portada, título, autores, editorial, páginas, ISBN y Estado
+
+**Given** la Ficha
+**When** el Lector cambia el Estado
+**Then** el cambio se guarda igual que en la Historia 2.6
+
+**Given** la Ficha
+**When** el Lector toca "Quitar de mi Biblioteca" y confirma
+**Then** se pone `deleted_at` en el `user_book` y sus hijos en la misma transacción, y desaparece de la lista
+
+**Given** un Libro quitado de la Biblioteca
+**When** el Lector lo vuelve a agregar
+**Then** se usa la op `restore` sobre la misma fila (mismo id), nunca un insert nuevo
+
+**Given** la Ficha
+**When** se revisa su estructura
+**Then** tiene espacios para las secciones que agregan épicas posteriores (Listas, Dónde comprarlo, progreso, notas) sin que una feature importe de otra
+
+### Historia 2.8: Crear un Libro a mano
+
+Como Lector,
+quiero crear un Libro que no aparece en el Catálogo,
+para tenerlo en mi Biblioteca de inmediato (FR-6).
+
+**Criterios de aceptación:**
+
+**Given** el formulario "Crear Libro"
+**When** el Lector lo llena
+**Then** título y autor son obligatorios; editorial, ISBN, páginas y foto de portada son opcionales; un ISBN inválido se rechaza con mensaje claro
+
+**Given** un Libro creado a mano con o sin conexión
+**When** el Lector toca "Guardar" con un Estado
+**Then** el Libro se guarda en SQLite con su id final (UUID v5 del ISBN si lo tiene; UUID v7 si no) y entra de inmediato a su Biblioteca
+**And** la llamada a `book-submit` se encola en el outbox antes que el `user_book` que lo referencia
+
+**Given** la Edge Function `book-submit`
+**When** recibe el Libro
+**Then** lo guarda con `source = 'community'`, `moderation_status = 'pending'` y `created_by = auth.uid()`
+**And** si ya existe un Libro con ese ISBN, devuelve el existente sin modificarlo y el `user_book` apunta a él
+
+**Given** un Libro comunitario Pendiente
+**When** otro Lector busca o consulta su ISBN
+**Then** no lo ve (prueba SQL de RLS; NFR-5)
+
+**Given** una foto de portada
+**When** se sube con conexión
+**Then** se comprime (lado mayor ≤ 1024 px, JPEG) y se guarda en el bucket `covers` de Supabase Storage con la misma regla de lectura que su fila de `books`
+
+### Historia 2.9: Escanear el ISBN con la cámara
+
+Como Lector en una librería,
+quiero escanear el código de barras de un Libro,
+para guardarlo en menos de 10 segundos (FR-4, UJ-1).
+
+**Criterios de aceptación:**
+
+**Given** el botón "+" en la app
+**When** el Lector lo toca
+**Then** se abre el Escáner (`expo-camera`, EAN-13), pidiendo permiso de cámara la primera vez con un texto en español
+
+**Given** el Escáner apuntando a un código de barras de libro
+**When** lee un ISBN-13 (o un ISBN-10 impreso convertido)
+**Then** consulta `catalog-lookup` y muestra portada, título y autor con los botones de Estado
+
+**Given** un ISBN que ya está en la Biblioteca del Lector
+**When** se escanea
+**Then** la app lo indica y abre su Ficha en vez de duplicarlo
+
+**Given** un ISBN sin resultado en el Catálogo
+**When** termina la consulta
+**Then** la app ofrece crear el Libro a mano con el ISBN ya llenado (Historia 2.8)
+**And** se registra el evento de escaneo no resuelto (SM-5)
+
+**Given** permiso de cámara denegado
+**When** el Lector toca "+"
+**Then** ve cómo activarlo en Ajustes y la opción de escribir el ISBN a mano
+
+**Given** sin conexión
+**When** el Lector escanea
+**Then** ve un aviso claro y la opción de crear el Libro a mano
+
+### Historia 2.10: Buscar Libros por título o autor
+
+Como Lector,
+quiero buscar por título, autor o ISBN,
+para agregar Libros que no tengo a la mano (FR-5).
+
+**Criterios de aceptación:**
+
+**Given** la pantalla "Agregar"
+**When** el Lector escribe un texto y busca
+**Then** `catalog-lookup` en modo texto devuelve resultados de fuentes externas y de Libros comunitarios aprobados, sin duplicados por ISBN
+
+**Given** los resultados
+**When** el Lector toca uno
+**Then** ve el detalle y puede guardarlo con un Estado como en la Historia 2.2; si ya está en su Biblioteca, se indica
+
+**Given** una búsqueda sin resultados
+**When** termina
+**Then** ve un mensaje claro y la opción de crear el Libro a mano con el texto prellenado en el título
+
+**Given** el Lector escribe rápido
+**When** cambia el texto varias veces
+**Then** la app espera a que deje de escribir antes de consultar y descarta respuestas viejas
