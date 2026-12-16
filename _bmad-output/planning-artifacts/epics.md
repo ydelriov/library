@@ -1,6 +1,6 @@
 ---
 status: draft
-stepsCompleted: [1, 2]
+stepsCompleted: [1, 2, 3]
 inputDocuments:
   - _bmad-output/planning-artifacts/prds/prd-library-2026-10-22/prd.md
   - _bmad-output/planning-artifacts/architecture/architecture-library-2026-12-15/ARCHITECTURE-SPINE.md
@@ -941,3 +941,517 @@ para quitar del Catálogo lo que no debe estar (FR-7, FR-8).
 **Given** la guía de moderación en `docs/`
 **When** el fundador la consulta
 **Then** incluye cómo resolver reportes
+
+## Épica 6: Registrar mi lectura
+
+El Lector cronometra Sesiones de lectura, actualiza su progreso, guarda notas y citas, y califica y reseña (FR-15 a FR-18). Primera épica del hito H2. Gobernada por AD-7 y AD-8.
+
+### Historia 6.1: Iniciar y terminar una Sesión de lectura
+
+Como Lector,
+quiero tocar "Empezar" en el libro que estoy leyendo y "Terminar" cuando acabo,
+para registrar cuánto leí (FR-15, UJ-2).
+
+**Criterios de aceptación:**
+
+**Given** la tabla `reading_sessions` (columnas comunes + `user_book_id`, `started_at`, `ended_at`, `paused_ranges`, `local_date`, `tz`, `end_page`, `end_percent`) en Postgres y SQLite, con id UUID v7
+**When** se revisan las migraciones
+**Then** ambas cambiaron en el mismo commit y RLS limita la lectura a su dueño
+
+**Given** la pestaña Leyendo
+**When** el Lector la abre
+**Then** ve sus Libros en Estado Leyendo, el más reciente primero, con botón "Empezar"
+
+**Given** un Libro en Leyendo y ninguna sesión activa
+**When** el Lector toca "Empezar"
+**Then** se crea una sesión con `started_at`, `ended_at` nulo, `local_date` y `tz` del dispositivo, y se ve el temporizador
+
+**Given** una sesión activa
+**When** el Lector cierra la app o reinicia el teléfono y vuelve
+**Then** encuentra la sesión activa con el tiempo correcto, calculado siempre desde las marcas de tiempo (AD-8)
+
+**Given** una sesión activa
+**When** el Lector intenta empezar otra en otro Libro
+**Then** la app le pide terminar primero la actual; nunca hay dos activas
+
+**Given** una sesión activa
+**When** el Lector toca "Terminar"
+**Then** la app pide página final (si el Libro tiene páginas) o porcentaje
+**And** en una sola transacción guarda `ended_at` y `end_page`/`end_percent` en la sesión y actualiza `current_page`/`progress_percent` en `user_books` (AD-7)
+
+**Given** el teléfono sin conexión
+**When** el Lector empieza y termina una sesión
+**Then** todo funciona y se sincroniza después
+
+**Given** un Libro que no está en Leyendo
+**When** el Lector abre su Ficha
+**Then** no ve "Empezar", sino la opción de pasarlo a Leyendo
+
+### Historia 6.2: Pausar y reanudar la Sesión
+
+Como Lector,
+quiero pausar la sesión si me interrumpen,
+para que el tiempo registrado sea solo el que leí (FR-15).
+
+**Criterios de aceptación:**
+
+**Given** una sesión activa
+**When** el Lector toca "Pausar" y luego "Seguir"
+**Then** se agrega un rango a `paused_ranges` y el temporizador excluye ese tiempo
+
+**Given** una sesión pausada
+**When** el Lector cierra y abre la app
+**Then** la sesión sigue pausada con el mismo tiempo
+
+**Given** una función pura en `src/domain` que calcula la duración activa
+**When** se ejecutan las pruebas
+**Then** cubre sin pausas, varias pausas, pausa abierta y cambio de zona horaria
+
+**Given** dos sesiones activas que aparecen al sincronizar dos teléfonos
+**When** se aplica la bajada
+**Then** `src/domain` cierra la más antigua en el momento de su última actividad (AD-8)
+
+### Historia 6.3: Progreso del Libro
+
+Como Lector,
+quiero ver y ajustar a mano en qué parte del libro voy,
+para que el progreso sea correcto aunque no use el temporizador (FR-16).
+
+**Criterios de aceptación:**
+
+**Given** la Ficha de un Libro en Leyendo
+**When** el Lector la abre
+**Then** ve el progreso en páginas (si el Libro tiene número de páginas) o en porcentaje, leído solo de `user_books`
+
+**Given** la Ficha
+**When** el Lector actualiza la página o el porcentaje a mano
+**Then** se guarda en `user_books` por la cola de escritura
+
+**Given** un Libro sin número de páginas
+**When** el Lector actualiza el progreso
+**Then** solo puede usar porcentaje y puede agregar el número de páginas a su `user_book`
+
+**Given** el progreso llega al 100%
+**When** se guarda
+**Then** la app sugiere cambiar el Estado a Leído y calificar; si acepta, se guarda la fecha de fin de lectura
+
+### Historia 6.4: Historial de Sesiones del Libro
+
+Como Lector,
+quiero ver las Sesiones de un Libro y borrar una equivocada,
+para corregir errores sin afectar mi registro.
+
+**Criterios de aceptación:**
+
+**Given** la Ficha de un Libro
+**When** el Lector abre "Sesiones"
+**Then** ve cada sesión terminada con fecha, duración activa y páginas leídas
+
+**Given** una sesión terminada
+**When** el Lector la borra y confirma
+**Then** se pone `deleted_at`; el progreso de `user_books` no cambia
+
+**Given** una sesión terminada
+**When** el Lector intenta editarla
+**Then** no hay opción de editar; solo borrar (AD-8)
+
+### Historia 6.5: Notas del Libro
+
+Como Lector,
+quiero escribir notas sobre un Libro,
+para guardar lo que pienso mientras lo leo (FR-17).
+
+**Criterios de aceptación:**
+
+**Given** la tabla `notes` (columnas comunes + `user_book_id`, `body`) con id UUID v7 en Postgres y SQLite
+**When** el Lector crea, edita o borra una nota desde la Ficha
+**Then** el cambio pasa por la cola de escritura, con o sin conexión
+
+**Given** la Ficha
+**When** el Lector la abre
+**Then** ve sus notas, la más reciente primero
+
+**Given** cualquier evento de analítica o error
+**When** se envía
+**Then** nunca incluye el texto de la nota (AD-14)
+
+### Historia 6.6: Citas con página
+
+Como Lector,
+quiero guardar citas del Libro con su página,
+para encontrarlas después (FR-17).
+
+**Criterios de aceptación:**
+
+**Given** la tabla `quotes` (columnas comunes + `user_book_id`, `text`, `page` opcional) con id UUID v7 en Postgres y SQLite
+**When** el Lector crea, edita o borra una cita desde la Ficha
+**Then** el cambio pasa por la cola de escritura, con o sin conexión
+
+**Given** la Ficha
+**When** el Lector abre "Citas"
+**Then** las ve ordenadas por página, y las sin página al final
+
+**Given** una página mayor que el número de páginas del Libro
+**When** intenta guardar
+**Then** ve un mensaje claro
+
+### Historia 6.7: Calificar y reseñar
+
+Como Lector,
+quiero darle estrellas y escribir una reseña privada a un Libro que terminé o abandoné,
+para recordar qué me pareció (FR-18).
+
+**Criterios de aceptación:**
+
+**Given** las columnas `rating` (1 a 5) y `review` en `user_books`
+**When** el Lector califica o reseña un Libro en Leído o Abandonado desde la Ficha
+**Then** se guarda por la cola de escritura
+
+**Given** un Libro en otro Estado
+**When** el Lector abre la Ficha
+**Then** no ve la opción de calificar
+
+**Given** la reseña
+**When** se guarda
+**Then** no existe ninguna forma de publicarla y nunca sale en analítica (NFR-5)
+
+**Given** VoiceOver o TalkBack
+**When** el Lector llega a las estrellas
+**Then** puede ajustar la calificación como control accesible con su valor anunciado
+
+## Épica 7: Metas, estadísticas y Racha
+
+El Lector define Metas y ve su Racha y estadísticas (FR-19, FR-20). Completa UJ-2. Todo se calcula en `src/domain/stats.ts`; nada se guarda (AD-9).
+
+### Historia 7.1: Racha y resumen de la Sesión
+
+Como Lector,
+quiero ver al terminar una sesión cuánto leí y cuántos días seguidos llevo,
+para sentir que mantengo el hábito (FR-20, UJ-2).
+
+**Criterios de aceptación:**
+
+**Given** `src/domain/stats.ts`
+**When** se calcula la Racha
+**Then** cuenta días consecutivos según `local_date` con al menos una sesión de 60 segundos o más de duración activa (AD-9)
+
+**Given** las pruebas unitarias de la Racha
+**When** se ejecutan
+**Then** cubren: sesión de 59 s (no cuenta), varias sesiones el mismo día, día sin lectura que corta la Racha, Racha que sigue viva hoy aunque aún no se haya leído, y un cambio de zona horaria que no altera días pasados
+
+**Given** el Lector termina una sesión
+**When** guarda la página final
+**Then** ve el resumen: minutos, páginas leídas, progreso del Libro y Racha actualizada
+
+**Given** la pestaña Leyendo
+**When** el Lector la abre
+**Then** ve su Racha actual
+
+**Given** cualquier pantalla
+**When** se muestra la Racha
+**Then** no hay mensajes que premien leer más minutos (SM-C2)
+
+### Historia 7.2: Metas anual y diaria
+
+Como Lector,
+quiero ponerme una meta de libros al año y de minutos al día,
+para tener un objetivo propio (FR-19).
+
+**Criterios de aceptación:**
+
+**Given** la tabla `goals` (columnas comunes + `kind` (`yearly_books`, `daily_minutes`), `period`, `target`) con id UUID v5 de `user_id` + `kind` + `period`
+**When** el mismo Lector define la misma Meta en dos teléfonos
+**Then** queda una sola fila
+
+**Given** Perfil o la pestaña Leyendo
+**When** el Lector define, cambia o quita una Meta
+**Then** se guarda por la cola de escritura; ambas Metas son opcionales
+
+**Given** Metas definidas
+**When** el Lector abre Leyendo
+**Then** ve el avance: Libros Leídos este año contra la Meta anual y minutos de hoy contra la Meta diaria, calculados en `src/domain/stats.ts`
+
+### Historia 7.3: Estadísticas de lectura
+
+Como Lector,
+quiero ver mi tiempo leído, páginas, ritmo y Libros terminados por semana, mes y año,
+para entender cómo leo (FR-20).
+
+**Criterios de aceptación:**
+
+**Given** la pantalla Estadísticas
+**When** el Lector elige semana, mes o año
+**Then** ve tiempo leído, páginas, ritmo (páginas por hora), Racha más larga y Libros terminados del periodo
+
+**Given** `src/domain/stats.ts`
+**When** se ejecutan las pruebas
+**Then** cubren periodos vacíos, sesiones sin página final y sesiones borradas (no cuentan)
+
+**Given** gráficos en la pantalla
+**When** se usan con VoiceOver o TalkBack
+**Then** cada valor tiene una alternativa en texto (NFR-7)
+
+## Épica 8: Extras del teléfono
+
+Live Activity (iPhone), widget y captura de citas con la cámara (FR-21 a FR-23). Hito H3. Antes de empezar se confirman la madurez de `expo-widgets` y la compatibilidad de la librería de OCR con el SDK en uso (Deferred de la arquitectura).
+
+### Historia 8.1: Widget de inicio
+
+Como Lector,
+quiero un widget con el libro que estoy leyendo y el avance de mi Meta,
+para verlo sin abrir la app (FR-22).
+
+**Criterios de aceptación:**
+
+**Given** el inicio de la historia
+**When** se evalúa `expo-widgets` con el SDK en uso
+**Then** se documenta en la arquitectura cómo comparten datos app y widget (App Group en iOS, almacenamiento compartido en Android) y si Android queda soportado
+
+**Given** la app
+**When** cambia el Libro en Leyendo más reciente o el avance de la Meta
+**Then** escribe una instantánea de solo lectura para el widget; el widget nunca escribe en la base (AD-8)
+
+**Given** el widget en la pantalla de inicio
+**When** el Lector lo ve
+**Then** muestra portada, título y avance de la Meta
+
+**Given** el widget
+**When** el Lector lo toca
+**Then** se abre la pestaña Leyendo
+
+### Historia 8.2: Live Activity de la Sesión (iPhone)
+
+Como Lector con iPhone,
+quiero ver la sesión activa en la pantalla bloqueada y la Dynamic Island,
+para controlar el tiempo sin desbloquear el teléfono (FR-21).
+
+**Criterios de aceptación:**
+
+**Given** un iPhone y una sesión que empieza
+**When** el Lector toca "Empezar"
+**Then** aparece una Live Activity con el Libro y el tiempo transcurrido, calculado desde `started_at` y `paused_ranges`
+
+**Given** la Live Activity
+**When** el Lector toca "Pausar"
+**Then** se envía una intención que la app ejecuta en la cola de escritura; la Live Activity no escribe en la base (AD-8)
+
+**Given** iOS termina la Live Activity por límite de tiempo
+**When** el Lector abre la app
+**Then** la sesión sigue registrada y activa
+
+**Given** un teléfono Android
+**When** el Lector empieza una sesión
+**Then** no se intenta crear Live Activity
+
+### Historia 8.3: Capturar una cita con la cámara
+
+Como Lector,
+quiero fotografiar una página y convertir el texto en cita,
+para no copiarla a mano (FR-23).
+
+**Criterios de aceptación:**
+
+**Given** el inicio de la historia
+**When** se evalúa la librería de OCR (candidata: `expo-text-extractor`)
+**Then** se confirma que corre en el dispositivo, en iOS y Android, con el SDK en uso, y se registra en la arquitectura
+
+**Given** la pantalla de nueva cita
+**When** el Lector toca "Desde la cámara" y toma la foto
+**Then** el texto reconocido aparece en el campo de la cita, editable antes de guardar
+
+**Given** una foto sin texto legible
+**When** termina el reconocimiento
+**Then** ve un mensaje claro y puede escribir la cita a mano
+
+**Given** la foto
+**When** se guarda la cita
+**Then** la foto no se sube ni se conserva
+
+## Épica 9: Seguir autores
+
+El Lector sigue autores, ve su bibliografía y recibe avisos de Libros nuevos (FR-24, FR-25). Hito H3. FR-25 depende de P-3.
+
+### Historia 9.1: Ver la bibliografía de un autor
+
+Como Lector,
+quiero tocar un autor y ver sus Libros,
+para descubrir qué más ha escrito (FR-24).
+
+**Criterios de aceptación:**
+
+**Given** `catalog-lookup` con un modo por autor
+**When** la app lo llama
+**Then** devuelve los Libros del autor de las fuentes externas y los guarda en `books` como en la Historia 2.1
+
+**Given** la Ficha de un Libro
+**When** el Lector toca el nombre del autor
+**Then** ve su bibliografía, marcando los Libros que ya están en su Biblioteca
+
+**Given** la bibliografía
+**When** el Lector selecciona uno o varios Libros y toca "Agregar a Quiero"
+**Then** se crean sus `user_books` en Estado `want`; los que ya tenía no cambian
+
+### Historia 9.2: Seguir autores
+
+Como Lector,
+quiero seguir a un autor,
+para tener a mano a los que me interesan (FR-24).
+
+**Criterios de aceptación:**
+
+**Given** la tabla `author_follows` con id UUID v5 de `user_id` + `author_id`
+**When** el Lector toca "Seguir" en la bibliografía
+**Then** se guarda por la cola de escritura; dejar de seguir pone `deleted_at` y volver a seguir usa `restore`
+
+**Given** Perfil
+**When** el Lector abre "Autores seguidos"
+**Then** ve la lista y puede abrir la bibliografía de cada uno
+
+### Historia 9.3: Aviso de Libro nuevo de un autor seguido
+
+Como Lector,
+quiero una notificación cuando un autor que sigo publica un Libro nuevo,
+para enterarme a tiempo (FR-25).
+
+**Criterios de aceptación:**
+
+**Given** el inicio de la historia
+**When** se responde P-3 (fuente fiable de Libros nuevos)
+**Then** si no hay fuente fiable, la historia se cancela, FR-25 se retira del PRD y se registra la decisión
+
+**Given** una fuente fiable
+**When** corre una tarea programada en el backend
+**Then** compara la bibliografía de cada autor seguido con lo ya conocido y detecta Libros nuevos
+
+**Given** un Libro nuevo detectado
+**When** el Lector aceptó notificaciones
+**Then** recibe una notificación con autor y título que abre la bibliografía
+**And** las notificaciones nunca empujan a comprar (SM-C1)
+
+**Given** el Lector
+**When** entra a Perfil
+**Then** puede desactivar estos avisos
+
+## Épica 10: Mis datos y lanzamiento
+
+El Lector borra su cuenta, importa desde Goodreads o CSV y exporta su Biblioteca (FR-2, FR-26 a FR-28). Incluye la preparación del lanzamiento público. Hito H4.
+
+### Historia 10.1: Borrar mi cuenta
+
+Como Lector,
+quiero borrar mi cuenta y todos mis datos desde Perfil,
+para ejercer mi derecho de supresión (FR-2, Ley 1581, App Store y Google Play).
+
+**Criterios de aceptación:**
+
+**Given** Perfil
+**When** el Lector toca "Borrar cuenta"
+**Then** ve qué se borrará y debe confirmar de forma explícita
+
+**Given** la confirmación
+**When** la app procede
+**Then** detiene el sync, intenta vaciar el outbox y llama a la Edge Function `delete-account`
+
+**Given** `delete-account`
+**When** se ejecuta
+**Then** revoca el token de Apple si existe (si el revoke falla, el borrado sigue), pone `created_by = null` en sus Libros comunitarios y elimina el usuario de Auth; las tablas del Lector se borran en cascada (prueba SQL)
+
+**Given** el borrado terminó
+**When** la app recibe la respuesta
+**Then** borra el archivo SQLite y la sesión del teléfono y vuelve a la pantalla de entrada
+
+**Given** otro teléfono con la misma cuenta
+**When** intenta sincronizar
+**Then** recibe `account_deleted` y borra su base local (AD-11)
+
+### Historia 10.2: Exportar mi Biblioteca
+
+Como Lector,
+quiero exportar mi Biblioteca a CSV,
+para llevarme mis datos (FR-28).
+
+**Criterios de aceptación:**
+
+**Given** Perfil
+**When** el Lector toca "Exportar"
+**Then** la app genera desde SQLite un CSV UTF-8 con título, autores, ISBN, Estado, Listas, calificación, reseña, fechas de lectura y progreso de cada Libro
+
+**Given** el archivo generado
+**When** está listo
+**Then** se abre la hoja de compartir del sistema
+
+**Given** textos con comas, comillas, saltos de línea o tildes
+**When** se exportan
+**Then** el CSV se abre bien en Excel y Google Sheets (pruebas unitarias del generador)
+
+### Historia 10.3: Importar un CSV genérico
+
+Como Lector,
+quiero importar un CSV con título y autor (ISBN y Estado opcionales),
+para traer mi lista desde otra app o una hoja de cálculo (FR-27).
+
+**Criterios de aceptación:**
+
+**Given** un CSV con columnas reconocibles
+**When** el Lector lo elige
+**Then** la app muestra una vista previa con el mapeo de columnas antes de importar
+
+**Given** la importación
+**When** corre
+**Then** agrupa los ISBN en lotes de hasta 50 hacia `catalog-lookup` y crea filas con ids deterministas (AD-4, AD-15)
+
+**Given** el mismo archivo importado dos veces
+**When** termina la segunda
+**Then** no hay duplicados
+
+**Given** filas sin coincidencia en el Catálogo
+**When** se importan
+**Then** se crean Libros con `source = 'import'` y `moderation_status = 'private'`, sin entrar a la cola de moderación
+
+**Given** la importación terminó
+**When** el Lector ve el resumen
+**Then** ve importados, duplicados y fallidos, con la lista de fallidos y el motivo
+
+### Historia 10.4: Importar desde Goodreads
+
+Como Lector que viene de Goodreads,
+quiero importar su exportación CSV,
+para no empezar de cero (FR-26).
+
+**Criterios de aceptación:**
+
+**Given** el inicio de la historia
+**When** se responde P-5
+**Then** se confirma el formato actual del CSV de Goodreads con un archivo real de ejemplo guardado en las pruebas
+
+**Given** un CSV de Goodreads
+**When** el Lector lo importa
+**Then** los estantes se mapean a Estados (`to-read` → `want`, `currently-reading` → `reading`, `read` → `read`; otros estantes se ofrecen como Listas) y se conservan calificaciones y fechas de lectura en `user_books`
+
+**Given** la importación
+**When** termina
+**Then** usa el mismo motor y resumen de la Historia 10.3 y nunca crea `reading_sessions` (AD-15)
+
+### Historia 10.5: Preparar el lanzamiento público
+
+Como fundador,
+quiero el entorno de producción, los respaldos y las fichas de las tiendas listos,
+para publicar la app en App Store y Google Play.
+
+**Criterios de aceptación:**
+
+**Given** el proyecto Supabase `prod` en la cuenta personal del fundador
+**When** se configura
+**Then** tiene todas las migraciones aplicadas con `supabase db push`, los secretos de Edge Functions, los proveedores Apple y Google, y los datos semilla de `stores` y `app_config`
+
+**Given** `prod` en plan gratuito
+**When** pasa una semana
+**Then** un workflow de GitHub Actions ejecuta `pg_dump` hacia almacenamiento privado del fundador
+
+**Given** las fichas de App Store y Google Play
+**When** se envían a revisión
+**Then** incluyen etiquetas de privacidad y de seguridad de datos coherentes con AD-14, política de privacidad publicada y capturas en español
+
+**Given** la revisión legal de la política (Ley 1581, datos alojados fuera de Colombia)
+**When** el abogado la aprueba
+**Then** su versión se usa en `accept-consent` y se publica
