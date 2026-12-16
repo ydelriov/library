@@ -1,6 +1,6 @@
 ---
 status: draft
-stepsCompleted: [1, 2, 3]
+stepsCompleted: [1, 2, 3, 4]
 inputDocuments:
   - _bmad-output/planning-artifacts/prds/prd-library-2026-10-22/prd.md
   - _bmad-output/planning-artifacts/architecture/architecture-library-2026-12-15/ARCHITECTURE-SPINE.md
@@ -285,7 +285,7 @@ para que la app sepa qué Librerías mostrarme y cumpla la Ley 1581.
 
 **Given** el Lector que terminó el onboarding
 **When** abre Perfil
-**Then** ve su país, el enlace a la política de privacidad, un canal de contacto para consultas y reclamos, y "Cerrar sesión"
+**Then** ve el enlace a la política de privacidad, un canal de contacto para consultas y reclamos, y "Cerrar sesión" (el país se muestra desde la base local en la Historia 1.5)
 
 ### Historia 1.5: Base local por Lector
 
@@ -412,7 +412,7 @@ para no perderlo si cambio de teléfono.
 **When** el motor recibe la respuesta
 **Then** la mueve a `outbox_dead`, la UI muestra un aviso, se registra `outbox_dead_added` y el resto de la cola sigue
 
-**Given** una app cuyo `schema_version` está por debajo de `app_config.min_supported_version`
+**Given** la tabla `app_config` (solo lectura para clientes) creada en esta historia con `min_supported_version`, y una app cuyo `schema_version` está por debajo de ese valor
 **When** llama a `sync_push`
 **Then** recibe un código estable y la app muestra la pantalla de actualización obligatoria
 
@@ -753,6 +753,10 @@ para decidir dónde comprarlo sin abrir cinco webs (FR-14).
 **When** un cliente intenta escribirla
 **Then** RLS lo impide (prueba SQL)
 
+**Given** `stores` con columnas de sincronización (`server_seq` asignado por trigger y `deleted_at`) para que el motor de sync la baje
+**When** se revisa la migración
+**Then** la bajada de `stores` usa el mismo cursor `server_seq` que las demás tablas
+
 **Given** una migración de datos semilla
 **When** se aplica
 **Then** `stores` tiene para Colombia: Buscalibre, Bubok, Librería Nacional, Panamericana y Lerner, cada una con plantilla de búsqueda que usa `{isbn}` o `{query}`, verificada a mano abriendo la URL resultante
@@ -812,7 +816,7 @@ para ajustar la lista sin pasar por App Store ni Google Play (FR-14).
 
 **Criterios de aceptación:**
 
-**Given** la tabla `stores` con columnas de sincronización (`server_seq` asignado por trigger y `deleted_at`)
+**Given** la tabla `stores` sincronizable de la Historia 4.1
 **When** el fundador cambia una fila en el panel de Supabase
 **Then** la siguiente bajada del sync lleva el cambio a los teléfonos
 
