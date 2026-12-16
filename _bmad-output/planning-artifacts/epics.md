@@ -155,11 +155,11 @@ El Lector sigue autores, ve su bibliografía y recibe avisos de Libros nuevos.
 El Lector borra su cuenta, importa desde Goodreads o CSV y exporta su Biblioteca.
 **FR cubiertas:** FR-2, FR-26, FR-27, FR-28
 
-## Épica 1: Entrar a la app y crear mi cuenta
+## Epic 1: Entrar a la app y crear mi cuenta
 
 El Lector instala la app en iPhone o Android, entra con Apple o Google, elige su país y acepta el tratamiento de datos; la sesión persiste. Al cerrar la épica, el fundador tiene la app corriendo en sus dos teléfonos con una cuenta real en el proyecto Supabase `dev`.
 
-### Historia 1.1: Crear el proyecto base de la app
+### Story 1.1: Crear el proyecto base de la app
 
 Como fundador,
 quiero el proyecto Expo creado con la estructura y las herramientas que fija la arquitectura,
@@ -190,7 +190,7 @@ para que cada historia siguiente se construya sobre la misma base en iPhone y An
 **Then** existen los perfiles `development`, `preview` y `production`
 **And** `.env.local` está en `.gitignore` y un `.env.example` lista solo variables `EXPO_PUBLIC_*` sin valores
 
-### Historia 1.2: Iniciar sesión con Google
+### Story 1.2: Iniciar sesión con Google
 
 Como Lector,
 quiero entrar con mi cuenta de Google en iPhone o Android,
@@ -224,7 +224,7 @@ para crear mi cuenta sin inventar otra contraseña.
 **When** toca "Cerrar sesión"
 **Then** la sesión se borra de `expo-secure-store` y vuelve a la pantalla de entrada
 
-### Historia 1.3: Iniciar sesión con Apple
+### Story 1.3: Iniciar sesión con Apple
 
 Como Lector,
 quiero entrar con mi cuenta de Apple,
@@ -254,7 +254,7 @@ para usar la opción que App Store exige junto a Google.
 **When** vuelve a la app
 **Then** sigue en la pantalla de entrada con un mensaje claro, sin errores sin traducir
 
-### Historia 1.4: Onboarding con país y consentimiento de datos
+### Story 1.4: Onboarding con país y consentimiento de datos
 
 Como Lector nuevo,
 quiero elegir mi país y aceptar la política de tratamiento de datos al empezar,
@@ -287,7 +287,7 @@ para que la app sepa qué Librerías mostrarme y cumpla la Ley 1581.
 **When** abre Perfil
 **Then** ve el enlace a la política de privacidad, un canal de contacto para consultas y reclamos, y "Cerrar sesión" (el país se muestra desde la base local en la Historia 1.5)
 
-### Historia 1.5: Base local por Lector
+### Story 1.5: Base local por Lector
 
 Como Lector,
 quiero que mis datos vivan en mi teléfono separados de los de otra cuenta,
@@ -316,11 +316,11 @@ para usar la app sin conexión y no mezclar Bibliotecas si cambio de cuenta.
 **When** se ejecutan las pruebas unitarias
 **Then** pasan para el perfil
 
-## Épica 2: Agregar libros y verlos en mi Biblioteca
+## Epic 2: Agregar libros y verlos en mi Biblioteca
 
 El Lector escanea, busca o crea Libros, los guarda con un Estado, filtra su Biblioteca y abre la Ficha del libro, con o sin conexión. Aquí nacen el Catálogo (Edge Functions), la cola de escritura con outbox y el motor de sincronización (AD-1 a AD-7).
 
-### Historia 2.1: Consultar un Libro por ISBN en el Catálogo
+### Story 2.1: Consultar un Libro por ISBN en el Catálogo
 
 Como Lector,
 quiero escribir un ISBN y ver la portada, el título y el autor del Libro,
@@ -358,7 +358,7 @@ para confirmar que es el que tengo en la mano.
 **Then** ve portada, título y autor
 **And** el módulo `src/data/analytics/events.ts` (PostHog, sin PII) registra `catalog_lookup_completed` con `source` (`cache`, `google`, `openlibrary`, `none`) y `duration_ms`, para medir NFR-3 y SM-5
 
-### Historia 2.2: Guardar un Libro en mi Biblioteca con un Estado
+### Story 2.2: Guardar un Libro en mi Biblioteca con un Estado
 
 Como Lector,
 quiero guardar el Libro que encontré eligiendo su Estado,
@@ -387,7 +387,7 @@ para empezar a armar mi Biblioteca aunque no tenga señal.
 **When** se muestran
 **Then** vienen de i18n; en código y base solo existen los cinco códigos
 
-### Historia 2.3: Subir mis cambios al servidor
+### Story 2.3: Subir mis cambios al servidor
 
 Como Lector,
 quiero que lo que guardo en el teléfono quede respaldado en el servidor,
@@ -424,7 +424,7 @@ para no perderlo si cambio de teléfono.
 **When** el sync falla
 **Then** reintenta con espera creciente y registra `sync_failed` en PostHog, sin datos personales
 
-### Historia 2.4: Ver mi Biblioteca en otro teléfono
+### Story 2.4: Ver mi Biblioteca en otro teléfono
 
 Como Lector,
 quiero que mi Biblioteca aparezca al entrar en otro teléfono,
@@ -449,7 +449,7 @@ para tener los mismos datos en todas partes.
 **When** el motor corre
 **Then** sube y baja sin acción del Lector, y la UI se refresca por el bus de cambios
 
-### Historia 2.5: Cerrar sesión sin perder cambios
+### Story 2.5: Cerrar sesión sin perder cambios
 
 Como Lector,
 quiero que la app no borre cambios que aún no se subieron cuando cierro sesión,
@@ -470,7 +470,7 @@ para no perder nada por accidente (FR-1, NFR-2).
 **When** cierra sesión
 **Then** la sesión se borra de `expo-secure-store` y el archivo SQLite de su `uid` se elimina
 
-### Historia 2.6: Filtrar mi Biblioteca y cambiar Estados
+### Story 2.6: Filtrar mi Biblioteca y cambiar Estados
 
 Como Lector,
 quiero filtrar mi Biblioteca por Estado y cambiar el Estado con un gesto,
@@ -494,7 +494,7 @@ para encontrar rápido lo que quiero leer o comprar (FR-9).
 **When** el Lector recorre la Biblioteca
 **Then** cada Libro anuncia título, autor y Estado, y el cambio de Estado está disponible como acción accesible (NFR-7)
 
-### Historia 2.7: Ficha del libro
+### Story 2.7: Ficha del libro
 
 Como Lector,
 quiero abrir la Ficha de un Libro de mi Biblioteca,
@@ -522,7 +522,7 @@ para ver sus datos y gestionarlo en un solo lugar (FR-12).
 **When** se revisa su estructura
 **Then** tiene espacios para las secciones que agregan épicas posteriores (Listas, Dónde comprarlo, progreso, notas) sin que una feature importe de otra
 
-### Historia 2.8: Crear un Libro a mano
+### Story 2.8: Crear un Libro a mano
 
 Como Lector,
 quiero crear un Libro que no aparece en el Catálogo,
@@ -552,7 +552,7 @@ para tenerlo en mi Biblioteca de inmediato (FR-6).
 **When** se sube con conexión
 **Then** se comprime (lado mayor ≤ 1024 px, JPEG) y se guarda en el bucket `covers` de Supabase Storage con la misma regla de lectura que su fila de `books`
 
-### Historia 2.9: Escanear el ISBN con la cámara
+### Story 2.9: Escanear el ISBN con la cámara
 
 Como Lector en una librería,
 quiero escanear el código de barras de un Libro,
@@ -585,7 +585,7 @@ para guardarlo en menos de 10 segundos (FR-4, UJ-1).
 **When** el Lector escanea
 **Then** ve un aviso claro y la opción de crear el Libro a mano
 
-### Historia 2.10: Buscar Libros por título o autor
+### Story 2.10: Buscar Libros por título o autor
 
 Como Lector,
 quiero buscar por título, autor o ISBN,
@@ -609,11 +609,11 @@ para agregar Libros que no tengo a la mano (FR-5).
 **When** cambia el texto varias veces
 **Then** la app espera a que deje de escribir antes de consultar y descarta respuestas viejas
 
-## Épica 3: Organizar mi Biblioteca con Listas y Prestados
+## Epic 3: Organizar mi Biblioteca con Listas y Prestados
 
 El Lector agrupa Libros en Listas propias y marca los que prestó. Completa UJ-3. Todo pasa por la cola de escritura y el sync de la Épica 2; nada es visible para otros Lectores (NFR-5).
 
-### Historia 3.1: Marcar un Libro como Prestado
+### Story 3.1: Marcar un Libro como Prestado
 
 Como Lector,
 quiero anotar a quién le presté un Libro y desde cuándo,
@@ -649,7 +649,7 @@ para acordarme de pedirlo de vuelta (FR-10).
 **When** involucra un Libro Prestado
 **Then** nunca incluye el nombre de la persona (AD-14)
 
-### Historia 3.2: Crear, renombrar y borrar Listas
+### Story 3.2: Crear, renombrar y borrar Listas
 
 Como Lector,
 quiero crear Listas con el nombre que yo quiera,
@@ -677,7 +677,7 @@ para agrupar Libros por motivo, como "Para regalar" (FR-11).
 **When** el Lector la borra y confirma
 **Then** se pone `deleted_at` en la Lista, sus Libros siguen en la Biblioteca con su mismo Estado
 
-### Historia 3.3: Agregar y quitar Libros de Listas
+### Story 3.3: Agregar y quitar Libros de Listas
 
 Como Lector,
 quiero poner un Libro en una o varias Listas desde su Ficha,
@@ -709,7 +709,7 @@ para organizarlo sin cambiar su Estado (FR-11, UJ-3).
 **When** el Lector la abre
 **Then** ve en qué Listas está el Libro
 
-### Historia 3.4: Ver una Lista
+### Story 3.4: Ver una Lista
 
 Como Lector,
 quiero abrir una Lista y ver solo sus Libros con su Estado,
@@ -737,11 +737,11 @@ para usarla, por ejemplo, al buscar un regalo (UJ-3).
 **When** el Lector recorre las Listas
 **Then** cada una anuncia su nombre y número de Libros (NFR-7)
 
-## Épica 4: Dónde comprarlo
+## Epic 4: Dónde comprarlo
 
 El Lector abre en un toque la búsqueda del Libro en las Librerías de su país, con enlaces de afiliado medidos (AD-10). Completa UJ-1 y habilita la métrica principal SM-1. Antes de activar los parámetros de afiliado de Buscalibre conviene haber resuelto P-1 (si sus términos permiten enlaces desde una app).
 
-### Historia 4.1: Ver "Dónde comprarlo" en la Ficha
+### Story 4.1: Ver "Dónde comprarlo" en la Ficha
 
 Como Lector,
 quiero ver en la Ficha las Librerías de mi país donde buscar el Libro,
@@ -775,7 +775,7 @@ para decidir dónde comprarlo sin abrir cinco webs (FR-14).
 **When** abre la Ficha
 **Then** el bloque muestra un mensaje claro de que aún no hay Librerías para su país
 
-### Historia 4.2: Abrir el Enlace de librería
+### Story 4.2: Abrir el Enlace de librería
 
 Como Lector,
 quiero tocar una Librería y llegar a la búsqueda de ese Libro en su web,
@@ -808,7 +808,7 @@ para comprarlo ahí (FR-14, UJ-1).
 **When** el Lector llega a una Librería
 **Then** se anuncia como "Buscar en <Librería>, abre el navegador" (NFR-7)
 
-### Historia 4.3: Cambiar las Librerías sin publicar la app
+### Story 4.3: Cambiar las Librerías sin publicar la app
 
 Como fundador,
 quiero activar, desactivar, reordenar o agregar Librerías y códigos de afiliado desde el panel de Supabase,
@@ -832,7 +832,7 @@ para ajustar la lista sin pasar por App Store ni Google Play (FR-14).
 **When** el fundador la consulta
 **Then** hay una guía breve en `docs/` para editar `stores` sin romper las plantillas
 
-### Historia 4.4: Cambiar mi país desde Perfil
+### Story 4.4: Cambiar mi país desde Perfil
 
 Como Lector,
 quiero cambiar mi país en Perfil,
@@ -856,11 +856,11 @@ para ver las Librerías correctas si me mudo (FR-13).
 **When** se muestra
 **Then** los nombres vienen de i18n y Colombia aparece primero
 
-## Épica 5: Catálogo comunitario confiable
+## Epic 5: Catálogo comunitario confiable
 
 El fundador aprueba o rechaza Libros creados a mano y los Lectores reportan Libros problemáticos (FR-7, FR-8; guía 1.2 de App Store). La moderación se hace en el panel de Supabase, sin pantalla interna (Deferred de la arquitectura). Cierra el hito H1.
 
-### Historia 5.1: Aprobar o rechazar Libros comunitarios
+### Story 5.1: Aprobar o rechazar Libros comunitarios
 
 Como fundador,
 quiero revisar los Libros creados a mano, del más antiguo al más nuevo, y aprobarlos o rechazarlos,
@@ -892,7 +892,7 @@ para que el Catálogo compartido tenga datos confiables (FR-7).
 **When** el fundador la consulta
 **Then** hay una guía corta de moderación: dónde está la cola, qué aprobar, qué rechazar y con qué frecuencia revisarla (semanal)
 
-### Historia 5.2: Reportar un Libro comunitario
+### Story 5.2: Reportar un Libro comunitario
 
 Como Lector,
 quiero reportar un Libro comunitario con contenido ofensivo o datos falsos,
@@ -921,7 +921,7 @@ para ayudar a mantener limpio el Catálogo (FR-8).
 **When** cualquier Lector lo busca
 **Then** sigue visible hasta que el fundador decida
 
-### Historia 5.3: Resolver reportes
+### Story 5.3: Resolver reportes
 
 Como fundador,
 quiero ver los reportes pendientes junto con la cola de Libros y resolverlos,
@@ -946,11 +946,11 @@ para quitar del Catálogo lo que no debe estar (FR-7, FR-8).
 **When** el fundador la consulta
 **Then** incluye cómo resolver reportes
 
-## Épica 6: Registrar mi lectura
+## Epic 6: Registrar mi lectura
 
 El Lector cronometra Sesiones de lectura, actualiza su progreso, guarda notas y citas, y califica y reseña (FR-15 a FR-18). Primera épica del hito H2. Gobernada por AD-7 y AD-8.
 
-### Historia 6.1: Iniciar y terminar una Sesión de lectura
+### Story 6.1: Iniciar y terminar una Sesión de lectura
 
 Como Lector,
 quiero tocar "Empezar" en el libro que estoy leyendo y "Terminar" cuando acabo,
@@ -991,7 +991,7 @@ para registrar cuánto leí (FR-15, UJ-2).
 **When** el Lector abre su Ficha
 **Then** no ve "Empezar", sino la opción de pasarlo a Leyendo
 
-### Historia 6.2: Pausar y reanudar la Sesión
+### Story 6.2: Pausar y reanudar la Sesión
 
 Como Lector,
 quiero pausar la sesión si me interrumpen,
@@ -1015,7 +1015,7 @@ para que el tiempo registrado sea solo el que leí (FR-15).
 **When** se aplica la bajada
 **Then** `src/domain` cierra la más antigua en el momento de su última actividad (AD-8)
 
-### Historia 6.3: Progreso del Libro
+### Story 6.3: Progreso del Libro
 
 Como Lector,
 quiero ver y ajustar a mano en qué parte del libro voy,
@@ -1039,7 +1039,7 @@ para que el progreso sea correcto aunque no use el temporizador (FR-16).
 **When** se guarda
 **Then** la app sugiere cambiar el Estado a Leído y calificar; si acepta, se guarda la fecha de fin de lectura
 
-### Historia 6.4: Historial de Sesiones del Libro
+### Story 6.4: Historial de Sesiones del Libro
 
 Como Lector,
 quiero ver las Sesiones de un Libro y borrar una equivocada,
@@ -1059,7 +1059,7 @@ para corregir errores sin afectar mi registro.
 **When** el Lector intenta editarla
 **Then** no hay opción de editar; solo borrar (AD-8)
 
-### Historia 6.5: Notas del Libro
+### Story 6.5: Notas del Libro
 
 Como Lector,
 quiero escribir notas sobre un Libro,
@@ -1079,7 +1079,7 @@ para guardar lo que pienso mientras lo leo (FR-17).
 **When** se envía
 **Then** nunca incluye el texto de la nota (AD-14)
 
-### Historia 6.6: Citas con página
+### Story 6.6: Citas con página
 
 Como Lector,
 quiero guardar citas del Libro con su página,
@@ -1099,7 +1099,7 @@ para encontrarlas después (FR-17).
 **When** intenta guardar
 **Then** ve un mensaje claro
 
-### Historia 6.7: Calificar y reseñar
+### Story 6.7: Calificar y reseñar
 
 Como Lector,
 quiero darle estrellas y escribir una reseña privada a un Libro que terminé o abandoné,
@@ -1123,11 +1123,11 @@ para recordar qué me pareció (FR-18).
 **When** el Lector llega a las estrellas
 **Then** puede ajustar la calificación como control accesible con su valor anunciado
 
-## Épica 7: Metas, estadísticas y Racha
+## Epic 7: Metas, estadísticas y Racha
 
 El Lector define Metas y ve su Racha y estadísticas (FR-19, FR-20). Completa UJ-2. Todo se calcula en `src/domain/stats.ts`; nada se guarda (AD-9).
 
-### Historia 7.1: Racha y resumen de la Sesión
+### Story 7.1: Racha y resumen de la Sesión
 
 Como Lector,
 quiero ver al terminar una sesión cuánto leí y cuántos días seguidos llevo,
@@ -1155,7 +1155,7 @@ para sentir que mantengo el hábito (FR-20, UJ-2).
 **When** se muestra la Racha
 **Then** no hay mensajes que premien leer más minutos (SM-C2)
 
-### Historia 7.2: Metas anual y diaria
+### Story 7.2: Metas anual y diaria
 
 Como Lector,
 quiero ponerme una meta de libros al año y de minutos al día,
@@ -1175,7 +1175,7 @@ para tener un objetivo propio (FR-19).
 **When** el Lector abre Leyendo
 **Then** ve el avance: Libros Leídos este año contra la Meta anual y minutos de hoy contra la Meta diaria, calculados en `src/domain/stats.ts`
 
-### Historia 7.3: Estadísticas de lectura
+### Story 7.3: Estadísticas de lectura
 
 Como Lector,
 quiero ver mi tiempo leído, páginas, ritmo y Libros terminados por semana, mes y año,
@@ -1195,11 +1195,11 @@ para entender cómo leo (FR-20).
 **When** se usan con VoiceOver o TalkBack
 **Then** cada valor tiene una alternativa en texto (NFR-7)
 
-## Épica 8: Extras del teléfono
+## Epic 8: Extras del teléfono
 
 Live Activity (iPhone), widget y captura de citas con la cámara (FR-21 a FR-23). Hito H3. Antes de empezar se confirman la madurez de `expo-widgets` y la compatibilidad de la librería de OCR con el SDK en uso (Deferred de la arquitectura).
 
-### Historia 8.1: Widget de inicio
+### Story 8.1: Widget de inicio
 
 Como Lector,
 quiero un widget con el libro que estoy leyendo y el avance de mi Meta,
@@ -1223,7 +1223,7 @@ para verlo sin abrir la app (FR-22).
 **When** el Lector lo toca
 **Then** se abre la pestaña Leyendo
 
-### Historia 8.2: Live Activity de la Sesión (iPhone)
+### Story 8.2: Live Activity de la Sesión (iPhone)
 
 Como Lector con iPhone,
 quiero ver la sesión activa en la pantalla bloqueada y la Dynamic Island,
@@ -1247,7 +1247,7 @@ para controlar el tiempo sin desbloquear el teléfono (FR-21).
 **When** el Lector empieza una sesión
 **Then** no se intenta crear Live Activity
 
-### Historia 8.3: Capturar una cita con la cámara
+### Story 8.3: Capturar una cita con la cámara
 
 Como Lector,
 quiero fotografiar una página y convertir el texto en cita,
@@ -1271,11 +1271,11 @@ para no copiarla a mano (FR-23).
 **When** se guarda la cita
 **Then** la foto no se sube ni se conserva
 
-## Épica 9: Seguir autores
+## Epic 9: Seguir autores
 
 El Lector sigue autores, ve su bibliografía y recibe avisos de Libros nuevos (FR-24, FR-25). Hito H3. FR-25 depende de P-3.
 
-### Historia 9.1: Ver la bibliografía de un autor
+### Story 9.1: Ver la bibliografía de un autor
 
 Como Lector,
 quiero tocar un autor y ver sus Libros,
@@ -1295,7 +1295,7 @@ para descubrir qué más ha escrito (FR-24).
 **When** el Lector selecciona uno o varios Libros y toca "Agregar a Quiero"
 **Then** se crean sus `user_books` en Estado `want`; los que ya tenía no cambian
 
-### Historia 9.2: Seguir autores
+### Story 9.2: Seguir autores
 
 Como Lector,
 quiero seguir a un autor,
@@ -1311,7 +1311,7 @@ para tener a mano a los que me interesan (FR-24).
 **When** el Lector abre "Autores seguidos"
 **Then** ve la lista y puede abrir la bibliografía de cada uno
 
-### Historia 9.3: Aviso de Libro nuevo de un autor seguido
+### Story 9.3: Aviso de Libro nuevo de un autor seguido
 
 Como Lector,
 quiero una notificación cuando un autor que sigo publica un Libro nuevo,
@@ -1336,11 +1336,11 @@ para enterarme a tiempo (FR-25).
 **When** entra a Perfil
 **Then** puede desactivar estos avisos
 
-## Épica 10: Mis datos y lanzamiento
+## Epic 10: Mis datos y lanzamiento
 
 El Lector borra su cuenta, importa desde Goodreads o CSV y exporta su Biblioteca (FR-2, FR-26 a FR-28). Incluye la preparación del lanzamiento público. Hito H4.
 
-### Historia 10.1: Borrar mi cuenta
+### Story 10.1: Borrar mi cuenta
 
 Como Lector,
 quiero borrar mi cuenta y todos mis datos desde Perfil,
@@ -1368,7 +1368,7 @@ para ejercer mi derecho de supresión (FR-2, Ley 1581, App Store y Google Play).
 **When** intenta sincronizar
 **Then** recibe `account_deleted` y borra su base local (AD-11)
 
-### Historia 10.2: Exportar mi Biblioteca
+### Story 10.2: Exportar mi Biblioteca
 
 Como Lector,
 quiero exportar mi Biblioteca a CSV,
@@ -1388,7 +1388,7 @@ para llevarme mis datos (FR-28).
 **When** se exportan
 **Then** el CSV se abre bien en Excel y Google Sheets (pruebas unitarias del generador)
 
-### Historia 10.3: Importar un CSV genérico
+### Story 10.3: Importar un CSV genérico
 
 Como Lector,
 quiero importar un CSV con título y autor (ISBN y Estado opcionales),
@@ -1416,7 +1416,7 @@ para traer mi lista desde otra app o una hoja de cálculo (FR-27).
 **When** el Lector ve el resumen
 **Then** ve importados, duplicados y fallidos, con la lista de fallidos y el motivo
 
-### Historia 10.4: Importar desde Goodreads
+### Story 10.4: Importar desde Goodreads
 
 Como Lector que viene de Goodreads,
 quiero importar su exportación CSV,
@@ -1436,7 +1436,7 @@ para no empezar de cero (FR-26).
 **When** termina
 **Then** usa el mismo motor y resumen de la Historia 10.3 y nunca crea `reading_sessions` (AD-15)
 
-### Historia 10.5: Preparar el lanzamiento público
+### Story 10.5: Preparar el lanzamiento público
 
 Como fundador,
 quiero el entorno de producción, los respaldos y las fichas de las tiendas listos,
