@@ -736,3 +736,118 @@ para usarla, por ejemplo, al buscar un regalo (UJ-3).
 **Given** VoiceOver o TalkBack activos
 **When** el Lector recorre las Listas
 **Then** cada una anuncia su nombre y número de Libros (NFR-7)
+
+## Épica 4: Dónde comprarlo
+
+El Lector abre en un toque la búsqueda del Libro en las Librerías de su país, con enlaces de afiliado medidos (AD-10). Completa UJ-1 y habilita la métrica principal SM-1. Antes de activar los parámetros de afiliado de Buscalibre conviene haber resuelto P-1 (si sus términos permiten enlaces desde una app).
+
+### Historia 4.1: Ver "Dónde comprarlo" en la Ficha
+
+Como Lector,
+quiero ver en la Ficha las Librerías de mi país donde buscar el Libro,
+para decidir dónde comprarlo sin abrir cinco webs (FR-14).
+
+**Criterios de aceptación:**
+
+**Given** la tabla `stores` (`id`, `country`, `name`, `search_url_template`, `affiliate_params`, `sort_order`, `active`) creada por migración, de solo lectura para clientes
+**When** un cliente intenta escribirla
+**Then** RLS lo impide (prueba SQL)
+
+**Given** una migración de datos semilla
+**When** se aplica
+**Then** `stores` tiene para Colombia: Buscalibre, Bubok, Librería Nacional, Panamericana y Lerner, cada una con plantilla de búsqueda que usa `{isbn}` o `{query}`, verificada a mano abriendo la URL resultante
+**And** `affiliate_params` queda vacío hasta que el fundador tenga sus códigos de afiliado
+
+**Given** un Lector de Colombia
+**When** el motor de sync baja datos
+**Then** baja la tabla `stores` completa de su país a SQLite (AD-1)
+
+**Given** la Ficha de cualquier Libro de un Lector de Colombia
+**When** la abre, con o sin conexión
+**Then** ve el bloque "Dónde comprarlo" con las Librerías activas en orden de `sort_order`
+**And** no hay precios, disponibilidad, banners ni notificaciones para empujar compras (SM-C1)
+
+**Given** un Lector de un país sin Librerías
+**When** abre la Ficha
+**Then** el bloque muestra un mensaje claro de que aún no hay Librerías para su país
+
+### Historia 4.2: Abrir el Enlace de librería
+
+Como Lector,
+quiero tocar una Librería y llegar a la búsqueda de ese Libro en su web,
+para comprarlo ahí (FR-14, UJ-1).
+
+**Criterios de aceptación:**
+
+**Given** un Libro con ISBN
+**When** el Lector toca una Librería cuya plantilla usa `{isbn}`
+**Then** se abre el navegador del sistema con la URL de búsqueda con el ISBN-13
+
+**Given** un Libro sin ISBN o una plantilla que usa `{query}`
+**When** el Lector toca la Librería
+**Then** la búsqueda usa título y autor, codificados para URL
+
+**Given** una Librería con `affiliate_params`
+**When** se construye el Enlace
+**Then** los parámetros de afiliado se agregan a la URL; sin parámetros, el Enlace funciona igual
+
+**Given** la construcción de Enlaces
+**When** se ejecutan las pruebas unitarias
+**Then** una función pura cubre ISBN, sin ISBN, caracteres especiales (tildes, ñ, comillas) y con y sin afiliado
+
+**Given** cualquier toque en una Librería
+**When** se abre el Enlace
+**Then** se registra `store_link_tapped` con `store_id` y `book_id`, sin título ni datos personales (AD-14, SM-1)
+**And** si no hay conexión, el evento queda en cola y se envía después
+
+**Given** VoiceOver o TalkBack activos
+**When** el Lector llega a una Librería
+**Then** se anuncia como "Buscar en <Librería>, abre el navegador" (NFR-7)
+
+### Historia 4.3: Cambiar las Librerías sin publicar la app
+
+Como fundador,
+quiero activar, desactivar, reordenar o agregar Librerías y códigos de afiliado desde el panel de Supabase,
+para ajustar la lista sin pasar por App Store ni Google Play (FR-14).
+
+**Criterios de aceptación:**
+
+**Given** la tabla `stores` con columnas de sincronización (`server_seq` asignado por trigger y `deleted_at`)
+**When** el fundador cambia una fila en el panel de Supabase
+**Then** la siguiente bajada del sync lleva el cambio a los teléfonos
+
+**Given** una Librería con `active = false`
+**When** el Lector abre la Ficha
+**Then** ya no aparece
+
+**Given** el fundador agrega su código de afiliado de Buscalibre en `affiliate_params`
+**When** el Lector toca Buscalibre después de sincronizar
+**Then** el Enlace lleva el parámetro
+
+**Given** la documentación del proyecto
+**When** el fundador la consulta
+**Then** hay una guía breve en `docs/` para editar `stores` sin romper las plantillas
+
+### Historia 4.4: Cambiar mi país desde Perfil
+
+Como Lector,
+quiero cambiar mi país en Perfil,
+para ver las Librerías correctas si me mudo (FR-13).
+
+**Criterios de aceptación:**
+
+**Given** `profiles` con las columnas comunes de sincronización
+**When** el Lector cambia su país en Perfil
+**Then** el cambio pasa por la cola de escritura y el outbox, con o sin conexión (AD-2)
+
+**Given** el nuevo país guardado
+**When** el sync baja datos
+**Then** baja las `stores` del nuevo país y el bloque "Dónde comprarlo" se actualiza
+
+**Given** un país sin Librerías
+**When** el Lector lo elige
+**Then** Perfil le avisa que el bloque quedará vacío hasta que haya Librerías ahí
+
+**Given** el selector de países
+**When** se muestra
+**Then** los nombres vienen de i18n y Colombia aparece primero
