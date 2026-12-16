@@ -608,3 +608,131 @@ para agregar Libros que no tengo a la mano (FR-5).
 **Given** el Lector escribe rápido
 **When** cambia el texto varias veces
 **Then** la app espera a que deje de escribir antes de consultar y descarta respuestas viejas
+
+## Épica 3: Organizar mi Biblioteca con Listas y Prestados
+
+El Lector agrupa Libros en Listas propias y marca los que prestó. Completa UJ-3. Todo pasa por la cola de escritura y el sync de la Épica 2; nada es visible para otros Lectores (NFR-5).
+
+### Historia 3.1: Marcar un Libro como Prestado
+
+Como Lector,
+quiero anotar a quién le presté un Libro y desde cuándo,
+para acordarme de pedirlo de vuelta (FR-10).
+
+**Criterios de aceptación:**
+
+**Given** las columnas `loaned_to` y `loaned_since` agregadas a `user_books` en Postgres y SQLite en el mismo commit (migración aditiva)
+**When** se revisan las migraciones
+**Then** `sync_push` y la bajada las incluyen con su reloj por columna
+
+**Given** un Libro en Estado Tengo, Leyendo o Leído
+**When** el Lector toca "Marcar como prestado" en la Ficha, escribe un nombre y elige la fecha (hoy por defecto)
+**Then** la marca se guarda por la cola de escritura y la Ficha la muestra
+
+**Given** un Libro en Estado Quiero o Abandonado
+**When** el Lector abre la Ficha
+**Then** la opción de Prestado no está disponible
+
+**Given** un Libro Prestado
+**When** el Lector cambia su Estado a Quiero o Abandonado
+**Then** la marca se quita y la app muestra un aviso con "Deshacer"
+
+**Given** un Libro Prestado
+**When** el Lector toca "Me lo devolvieron"
+**Then** la marca se borra
+
+**Given** la Biblioteca
+**When** el Lector elige el filtro "Prestados"
+**Then** ve solo esos Libros, con a quién y desde cuándo
+
+**Given** cualquier evento de analítica o reporte de error
+**When** involucra un Libro Prestado
+**Then** nunca incluye el nombre de la persona (AD-14)
+
+### Historia 3.2: Crear, renombrar y borrar Listas
+
+Como Lector,
+quiero crear Listas con el nombre que yo quiera,
+para agrupar Libros por motivo, como "Para regalar" (FR-11).
+
+**Criterios de aceptación:**
+
+**Given** la tabla `lists` (columnas comunes + `name`) en Postgres y SQLite, con RLS por `user_id`
+**When** otro Lector intenta leerla
+**Then** RLS lo impide (prueba SQL)
+
+**Given** la sección Listas de la Biblioteca
+**When** el Lector toca "Nueva lista" y escribe un nombre
+**Then** se crea una Lista con id UUID v7 y aparece de inmediato, con o sin conexión
+
+**Given** un nombre vacío o igual al de otra Lista suya
+**When** intenta guardar
+**Then** ve un mensaje claro y no se crea
+
+**Given** una Lista existente
+**When** el Lector la renombra
+**Then** el nuevo nombre se ve en todas partes
+
+**Given** una Lista con Libros
+**When** el Lector la borra y confirma
+**Then** se pone `deleted_at` en la Lista, sus Libros siguen en la Biblioteca con su mismo Estado
+
+### Historia 3.3: Agregar y quitar Libros de Listas
+
+Como Lector,
+quiero poner un Libro en una o varias Listas desde su Ficha,
+para organizarlo sin cambiar su Estado (FR-11, UJ-3).
+
+**Criterios de aceptación:**
+
+**Given** la tabla `list_books` (`list_id`, `user_book_id`, columnas comunes) en Postgres y SQLite
+**When** se agrega un Libro a una Lista
+**Then** la fila usa id UUID v5 de `list_id` + `user_book_id`
+
+**Given** la Ficha de un Libro
+**When** el Lector toca "Agregar a lista"
+**Then** ve sus Listas con una marca en las que ya contienen el Libro, y puede marcar varias o crear una nueva ahí mismo
+
+**Given** un Libro en una Lista
+**When** el Lector lo desmarca
+**Then** sale de la Lista y su Estado no cambia
+
+**Given** un Libro que se quitó de una Lista
+**When** el Lector lo vuelve a agregar
+**Then** se usa `restore` sobre la misma fila
+
+**Given** un Libro quitado de la Biblioteca (Historia 2.7)
+**When** se borra
+**Then** sus `list_books` se borran en la misma transacción y ya no aparece en ninguna Lista
+
+**Given** la Ficha
+**When** el Lector la abre
+**Then** ve en qué Listas está el Libro
+
+### Historia 3.4: Ver una Lista
+
+Como Lector,
+quiero abrir una Lista y ver solo sus Libros con su Estado,
+para usarla, por ejemplo, al buscar un regalo (UJ-3).
+
+**Criterios de aceptación:**
+
+**Given** la sección Listas
+**When** el Lector la abre
+**Then** ve sus Listas con el número de Libros de cada una
+
+**Given** una Lista
+**When** el Lector la toca
+**Then** ve solo sus Libros, cada uno con su Estado visible, leídos desde SQLite
+
+**Given** un Libro dentro de la Lista
+**When** el Lector lo toca
+**Then** se abre su Ficha
+
+**Given** una Lista vacía
+**When** se abre
+**Then** muestra un mensaje que explica cómo agregar Libros desde la Ficha
+
+**Given** VoiceOver o TalkBack activos
+**When** el Lector recorre las Listas
+**Then** cada una anuncia su nombre y número de Libros (NFR-7)
