@@ -851,3 +851,93 @@ para ver las Librerías correctas si me mudo (FR-13).
 **Given** el selector de países
 **When** se muestra
 **Then** los nombres vienen de i18n y Colombia aparece primero
+
+## Épica 5: Catálogo comunitario confiable
+
+El fundador aprueba o rechaza Libros creados a mano y los Lectores reportan Libros problemáticos (FR-7, FR-8; guía 1.2 de App Store). La moderación se hace en el panel de Supabase, sin pantalla interna (Deferred de la arquitectura). Cierra el hito H1.
+
+### Historia 5.1: Aprobar o rechazar Libros comunitarios
+
+Como fundador,
+quiero revisar los Libros creados a mano, del más antiguo al más nuevo, y aprobarlos o rechazarlos,
+para que el Catálogo compartido tenga datos confiables (FR-7).
+
+**Criterios de aceptación:**
+
+**Given** `books.moderation_status` con los valores `approved`, `pending`, `private` y `rejected` (este último se agrega a los de AD-6 por migración aditiva)
+**When** se revisa la migración
+**Then** la regla de lectura de `books` trata `rejected` igual que `pending`: solo lo ve su creador o quien ya lo tiene en su Biblioteca
+
+**Given** una vista `moderation_queue` sin acceso para clientes
+**When** el fundador la abre en el panel de Supabase
+**Then** ve los Libros `pending` ordenados por `created_at` ascendente, con título, autor, ISBN, portada y fecha
+
+**Given** un Libro `pending`
+**When** el fundador cambia `moderation_status` a `approved`
+**Then** el Libro aparece en `catalog-lookup` (por ISBN y por texto) para todos los Lectores
+
+**Given** un Libro `pending`
+**When** el fundador lo cambia a `rejected`
+**Then** sigue en la Biblioteca de su creador y no aparece en búsquedas de otros (prueba SQL)
+
+**Given** un cliente con la clave publishable
+**When** intenta cambiar `moderation_status`
+**Then** RLS lo impide (AD-5)
+
+**Given** la carpeta `docs/`
+**When** el fundador la consulta
+**Then** hay una guía corta de moderación: dónde está la cola, qué aprobar, qué rechazar y con qué frecuencia revisarla (semanal)
+
+### Historia 5.2: Reportar un Libro comunitario
+
+Como Lector,
+quiero reportar un Libro comunitario con contenido ofensivo o datos falsos,
+para ayudar a mantener limpio el Catálogo (FR-8).
+
+**Criterios de aceptación:**
+
+**Given** la tabla `reports` (id UUID v7, `user_id`, `book_id`, `reason`, `comment` opcional, `status`, `created_at`) de solo inserción para clientes
+**When** un cliente intenta leer o cambiar reportes
+**Then** RLS lo impide (prueba SQL)
+
+**Given** la Ficha de un Libro comunitario aprobado que no creó el Lector
+**When** toca "Reportar", elige un motivo ("Contenido ofensivo" o "Datos falsos") y confirma
+**Then** el reporte se guarda por la cola de escritura y se sube con el sync, con o sin conexión
+**And** el Lector ve una confirmación de que el fundador lo revisará
+
+**Given** un Libro externo (de Google Books u Open Library) o uno creado por el mismo Lector
+**When** el Lector abre su Ficha
+**Then** no aparece la opción de reportar
+
+**Given** un Lector que ya reportó ese Libro
+**When** vuelve a la Ficha
+**Then** ve "Ya lo reportaste" en lugar del botón
+
+**Given** un Libro con reporte pendiente
+**When** cualquier Lector lo busca
+**Then** sigue visible hasta que el fundador decida
+
+### Historia 5.3: Resolver reportes
+
+Como fundador,
+quiero ver los reportes pendientes junto con la cola de Libros y resolverlos,
+para quitar del Catálogo lo que no debe estar (FR-7, FR-8).
+
+**Criterios de aceptación:**
+
+**Given** la vista `moderation_queue`
+**When** el fundador la abre
+**Then** también ve los Libros con reportes pendientes, con el número de reportes y sus motivos, ordenados por el reporte más antiguo
+
+**Given** un Libro reportado
+**When** el fundador decide retirarlo
+**Then** cambia el Libro a `rejected` y marca sus reportes como `resolved`; deja de aparecer en búsquedas de otros Lectores
+**And** quienes ya lo tienen en su Biblioteca lo conservan
+
+**Given** un Libro reportado
+**When** el fundador decide mantenerlo
+**Then** marca sus reportes como `dismissed` y el Libro sigue `approved`
+
+**Given** la guía de moderación en `docs/`
+**When** el fundador la consulta
+**Then** incluye cómo resolver reportes
