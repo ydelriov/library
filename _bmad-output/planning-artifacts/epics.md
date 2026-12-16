@@ -1,6 +1,6 @@
 ---
 status: draft
-stepsCompleted: [1]
+stepsCompleted: [1, 2]
 inputDocuments:
   - _bmad-output/planning-artifacts/prds/prd-library-2026-10-22/prd.md
   - _bmad-output/planning-artifacts/architecture/architecture-library-2026-12-15/ARCHITECTURE-SPINE.md
@@ -84,8 +84,234 @@ No hay documento de UX. Las decisiones de navegación y sistema de diseño queda
 
 ### Mapa de cobertura de FR
 
-{{requirements_coverage_map}}
+FR-1: Épica 1 - Iniciar sesión con Apple o Google (el cierre de sesión con cambios pendientes se completa en la Épica 2, cuando existe el outbox)
+FR-2: Épica 10 - Borrar cuenta
+FR-3: Épica 1 - Consentimiento de datos
+FR-4: Épica 2 - Escanear ISBN
+FR-5: Épica 2 - Buscar Libros
+FR-6: Épica 2 - Crear Libro a mano
+FR-7: Épica 5 - Moderar Libros comunitarios
+FR-8: Épica 5 - Reportar un Libro comunitario
+FR-9: Épica 2 - Estados
+FR-10: Épica 3 - Prestado
+FR-11: Épica 3 - Listas
+FR-12: Épica 2 - Ficha del libro (base; cada épica posterior agrega su sección)
+FR-13: Épica 1 - Elegir país en el onboarding; Épica 4 - cambiarlo desde Perfil
+FR-14: Épica 4 - Enlaces de librería
+FR-15: Épica 6 - Sesión de lectura
+FR-16: Épica 6 - Progreso
+FR-17: Épica 6 - Notas y citas
+FR-18: Épica 6 - Calificar y reseñar
+FR-19: Épica 7 - Metas
+FR-20: Épica 7 - Estadísticas y Racha
+FR-21: Épica 8 - Live Activity
+FR-22: Épica 8 - Widget
+FR-23: Épica 8 - Cita con la cámara
+FR-24: Épica 9 - Seguir autores
+FR-25: Épica 9 - Aviso de Libro nuevo
+FR-26: Épica 10 - Importar Goodreads
+FR-27: Épica 10 - Importar CSV genérico
+FR-28: Épica 10 - Exportar
 
 ## Lista de épicas
 
-{{epics_list}}
+### Épica 1: Entrar a la app y crear mi cuenta (H1)
+El Lector instala la app en iPhone o Android, entra con Apple o Google, elige su país y acepta el tratamiento de datos; la sesión persiste.
+**FR cubiertas:** FR-1, FR-3, FR-13
+
+### Épica 2: Agregar libros y verlos en mi Biblioteca (H1)
+El Lector escanea, busca o crea Libros, los guarda con un Estado, filtra su Biblioteca y abre la Ficha del libro, con o sin conexión.
+**FR cubiertas:** FR-4, FR-5, FR-6, FR-9, FR-12
+
+### Épica 3: Organizar mi Biblioteca con Listas y Prestados (H1)
+El Lector agrupa Libros en Listas propias y marca los que prestó.
+**FR cubiertas:** FR-10, FR-11
+
+### Épica 4: Dónde comprarlo (H1)
+El Lector abre en un toque la búsqueda del Libro en las Librerías de su país, con enlaces de afiliado medidos.
+**FR cubiertas:** FR-13 (cambio en Perfil), FR-14
+
+### Épica 5: Catálogo comunitario confiable (H1)
+El fundador aprueba o rechaza Libros creados a mano y los Lectores reportan Libros problemáticos.
+**FR cubiertas:** FR-7, FR-8
+
+### Épica 6: Registrar mi lectura (H2)
+El Lector cronometra Sesiones de lectura, actualiza su progreso, guarda notas y citas, y califica y reseña.
+**FR cubiertas:** FR-15, FR-16, FR-17, FR-18
+
+### Épica 7: Metas, estadísticas y Racha (H2)
+El Lector define Metas y ve su Racha y estadísticas.
+**FR cubiertas:** FR-19, FR-20
+
+### Épica 8: Extras del teléfono (H3)
+Live Activity (iPhone), widget y captura de citas con la cámara.
+**FR cubiertas:** FR-21, FR-22, FR-23
+
+### Épica 9: Seguir autores (H3)
+El Lector sigue autores, ve su bibliografía y recibe avisos de Libros nuevos.
+**FR cubiertas:** FR-24, FR-25
+
+### Épica 10: Mis datos y lanzamiento (H4)
+El Lector borra su cuenta, importa desde Goodreads o CSV y exporta su Biblioteca.
+**FR cubiertas:** FR-2, FR-26, FR-27, FR-28
+
+## Épica 1: Entrar a la app y crear mi cuenta
+
+El Lector instala la app en iPhone o Android, entra con Apple o Google, elige su país y acepta el tratamiento de datos; la sesión persiste. Al cerrar la épica, el fundador tiene la app corriendo en sus dos teléfonos con una cuenta real en el proyecto Supabase `dev`.
+
+### Historia 1.1: Crear el proyecto base de la app
+
+Como fundador,
+quiero el proyecto Expo creado con la estructura y las herramientas que fija la arquitectura,
+para que cada historia siguiente se construya sobre la misma base en iPhone y Android.
+
+**Criterios de aceptación:**
+
+**Given** el repositorio `ydelriov/library`
+**When** se crea el proyecto con `npx create-expo-app` (Expo SDK 58.1.x, Expo Router, TypeScript ~6.0.3) en la raíz
+**Then** existen `app/`, `src/features/`, `src/ui/`, `src/domain/`, `src/data/{db,repositories,hooks,sync,supabase,analytics}/`, `src/i18n/` y `supabase/`
+**And** las dependencias se instalan con `npx expo install` y coinciden con la tabla Stack de la arquitectura
+
+**Given** el proyecto creado
+**When** se ejecuta el lint
+**Then** una regla de límites de importación falla si una feature importa de otra feature, o si `src/domain` importa React, Expo o Supabase
+
+**Given** el proyecto creado
+**When** se ejecutan las pruebas unitarias
+**Then** el runner de pruebas corre al menos una prueba de ejemplo en `src/domain`
+
+**Given** el proyecto creado
+**When** se abre la app en un development build (no Expo Go) en simulador de iOS y emulador de Android
+**Then** se ve una pantalla de bienvenida con su texto en español servido por i18n (`es-CO`)
+**And** el texto respeta el tamaño de letra del sistema y tiene etiqueta accesible
+
+**Given** el archivo `eas.json`
+**When** se revisa
+**Then** existen los perfiles `development`, `preview` y `production`
+**And** `.env.local` está en `.gitignore` y un `.env.example` lista solo variables `EXPO_PUBLIC_*` sin valores
+
+### Historia 1.2: Iniciar sesión con Google
+
+Como Lector,
+quiero entrar con mi cuenta de Google en iPhone o Android,
+para crear mi cuenta sin inventar otra contraseña.
+
+**Criterios de aceptación:**
+
+**Given** un proyecto Supabase `dev` en la cuenta personal del fundador, con el proveedor Google activo
+**When** la app arranca
+**Then** el cliente de Supabase usa solo la URL del proyecto y la clave publishable (`sb_publishable_…`) desde `EXPO_PUBLIC_*`
+**And** no aparece ninguna clave `anon`, `service_role` ni secret en el repositorio
+
+**Given** un Lector sin sesión en la pantalla de entrada
+**When** toca "Continuar con Google" y completa el inicio nativo (`@react-native-google-signin/google-signin`)
+**Then** la app obtiene una sesión de Supabase Auth y avanza al onboarding
+**And** la sesión se guarda en `expo-secure-store`, no en SQLite
+
+**Given** un Lector con sesión iniciada
+**When** cierra la app por completo y la vuelve a abrir
+**Then** entra directo sin volver a iniciar sesión (FR-1)
+
+**Given** un Lector que entra por segunda vez con la misma cuenta de Google
+**When** completa el inicio
+**Then** recupera el mismo usuario de Supabase (mismo `uid`)
+
+**Given** el Lector cancela el inicio de Google o no hay conexión
+**When** vuelve a la app
+**Then** ve un mensaje en español con código de error estable y puede reintentar
+
+**Given** un Lector con sesión iniciada
+**When** toca "Cerrar sesión"
+**Then** la sesión se borra de `expo-secure-store` y vuelve a la pantalla de entrada
+
+### Historia 1.3: Iniciar sesión con Apple
+
+Como Lector,
+quiero entrar con mi cuenta de Apple,
+para usar la opción que App Store exige junto a Google.
+
+**Criterios de aceptación:**
+
+**Given** un iPhone en la pantalla de entrada
+**When** el Lector toca "Continuar con Apple" y completa `expo-apple-authentication`
+**Then** la app obtiene una sesión de Supabase Auth con el `identityToken`
+**And** envía el `authorizationCode` a la Edge Function `apple-token-exchange`, que guarda el refresh token en `apple_tokens`
+
+**Given** la tabla `apple_tokens`
+**When** un cliente intenta leerla o escribirla con la clave publishable
+**Then** RLS lo impide (prueba SQL en `supabase/tests/`)
+
+**Given** la Edge Function `apple-token-exchange`
+**When** recibe una llamada sin JWT válido
+**Then** responde 401 y no guarda nada
+**And** la clave `.p8` de Apple vive solo como secreto de Edge Functions
+
+**Given** un teléfono Android en la pantalla de entrada
+**When** el Lector toca "Continuar con Apple"
+**Then** se abre el flujo OAuth web de Apple y al volver por deep link la app tiene sesión de Supabase
+
+**Given** el Lector cancela el inicio de Apple
+**When** vuelve a la app
+**Then** sigue en la pantalla de entrada con un mensaje claro, sin errores sin traducir
+
+### Historia 1.4: Onboarding con país y consentimiento de datos
+
+Como Lector nuevo,
+quiero elegir mi país y aceptar la política de tratamiento de datos al empezar,
+para que la app sepa qué Librerías mostrarme y cumpla la Ley 1581.
+
+**Criterios de aceptación:**
+
+**Given** un Lector con sesión pero sin consentimiento registrado
+**When** abre la app
+**Then** entra al onboarding y no puede llegar a ninguna otra pantalla hasta terminarlo (FR-3)
+
+**Given** el onboarding
+**When** el Lector elige su país (Colombia preseleccionada) y acepta la política, con enlace para leerla completa
+**Then** la app llama a la Edge Function `accept-consent` con el país y la versión de la política
+**And** la función crea en la misma transacción `consents` (fecha y versión) y `profiles` (`id = auth.uid()`, `country`)
+
+**Given** `consents` y `profiles` creadas por migración en `supabase/migrations/`
+**When** un cliente intenta escribir en ellas directamente
+**Then** RLS lo impide; `consents` no es legible por clientes y `profiles` solo es legible por su dueño (pruebas SQL)
+
+**Given** el Lector sin conexión en el paso de aceptar
+**When** toca "Aceptar"
+**Then** ve un aviso de que necesita conexión y el consentimiento no se da por registrado
+
+**Given** un Lector que ya aceptó
+**When** vuelve a abrir la app o inicia sesión en otro teléfono
+**Then** no ve el onboarding otra vez
+
+**Given** el Lector que terminó el onboarding
+**When** abre Perfil
+**Then** ve su país, el enlace a la política de privacidad, un canal de contacto para consultas y reclamos, y "Cerrar sesión"
+
+### Historia 1.5: Base local por Lector
+
+Como Lector,
+quiero que mis datos vivan en mi teléfono separados de los de otra cuenta,
+para usar la app sin conexión y no mezclar Bibliotecas si cambio de cuenta.
+
+**Criterios de aceptación:**
+
+**Given** un Lector que termina el onboarding
+**When** la app abre la base local
+**Then** usa un archivo SQLite nombrado por su `uid` (AD-11)
+**And** aplica las migraciones numeradas de `src/data/db/migrations/` según `PRAGMA user_version`
+
+**Given** la base local
+**When** se inicializa por primera vez
+**Then** guarda el `profile` del Lector (país incluido) y Perfil lo lee desde SQLite mediante un hook de `src/data/hooks` (AD-1)
+
+**Given** la capa `src/data`
+**When** una operación falla
+**Then** devuelve `Result<T, AppError>` con un `code` estable y no lanza excepciones a las features
+
+**Given** un Lector A que cierra sesión y entra un Lector B en el mismo teléfono
+**When** B abre Perfil
+**Then** ve solo sus datos; el archivo de A no se abre
+
+**Given** las funciones de conversión `snake_case` ↔ `camelCase` de `src/data`
+**When** se ejecutan las pruebas unitarias
+**Then** pasan para el perfil
