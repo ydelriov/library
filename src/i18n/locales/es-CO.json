@@ -1,0 +1,11 @@
+{
+  "welcome": {
+    "title": "Biblioteca",
+    "greeting": {
+      "morning": "Buenos días",
+      "afternoon": "Buenas tardes",
+      "evening": "Buenas noches"
+    },
+    "body": "Tu biblioteca personal, siempre contigo. Muy pronto podrás guardar y organizar tus libros aquí."
+  }
+}

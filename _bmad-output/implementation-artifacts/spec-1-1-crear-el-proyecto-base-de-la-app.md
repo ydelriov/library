@@ -2,7 +2,8 @@
 title: 'Historia 1.1: Crear el proyecto base de la app'
 type: 'chore'
 created: '2026-12-16'
-status: 'draft'
+status: 'done'
+baseline_commit: '663e75e83f7ea0b186d2d33f3275a69c60cbe221'
 route: 'dispatch'
 review_loop_iteration: 0
 context:
@@ -37,17 +38,17 @@ context:
 ## Tasks & Acceptance
 
 **Execution:**
-- [ ] raíz -- generar con `npx create-expo-app@latest --template default@sdk-58` en temporal y mover; quitar ejemplos -- base oficial SDK 58
-- [ ] `app.json` -- nombre, `slug`, `scheme`, `bundleIdentifier`/`package` según respuestas; `userInterfaceStyle: automatic` -- identidad de la app
-- [ ] `app/_layout.tsx`, `app/index.tsx` -- layout raíz que inicializa i18n y pantalla de bienvenida con título y texto accesibles -- AC de bienvenida
-- [ ] `src/{features,ui,domain,data/{db,repositories,hooks,sync,supabase,analytics},i18n}/`, `supabase/{migrations,functions,tests}/` -- carpetas con `README.md` de una línea sobre su responsabilidad -- estructura de la arquitectura
-- [ ] `src/i18n/index.ts`, `src/i18n/locales/es-CO.json` -- i18next + react-i18next, idioma `es-CO` por defecto y respaldo -- NFR-4
-- [ ] `src/domain/greeting.ts` + `src/domain/__tests__/greeting.test.ts` -- función pura de ejemplo y su prueba -- prueba que el runner corre en `src/domain`
-- [ ] `eslint.config.js` -- `eslint-config-expo` + `eslint-plugin-boundaries` con tipos app/feature/ui/data/domain y la matriz de dependencias de la arquitectura; `no-restricted-imports` de react/expo/@supabase en `src/domain` -- regla de límites
-- [ ] `jest.config.js`, scripts `test`, `lint`, `typecheck` en `package.json` -- verificación local
-- [ ] `eas.json` -- perfiles `development` (developmentClient, distribución interna), `preview` (interna; APK en Android), `production` -- builds
-- [ ] `.gitignore`, `.env.example` -- ignorar `.env*.local`; listar `EXPO_PUBLIC_SUPABASE_URL`, `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `EXPO_PUBLIC_POSTHOG_KEY` sin valores -- AD-13
-- [ ] `README.md` -- sección "Cómo correr la app" (development build, `npx expo run:ios` / `run:android`, lint, test) -- el fundador la abre en su Mac
+- [x] raíz -- generar con `npx create-expo-app@latest --template default@sdk-58` en temporal y mover; quitar ejemplos -- base oficial SDK 58
+- [x] `app.json` -- nombre, `slug`, `scheme`, `bundleIdentifier`/`package` según respuestas; `userInterfaceStyle: automatic` -- identidad de la app
+- [x] `app/_layout.tsx`, `app/index.tsx` -- layout raíz que inicializa i18n y pantalla de bienvenida con título y texto accesibles -- AC de bienvenida
+- [x] `src/{features,ui,domain,data/{db,repositories,hooks,sync,supabase,analytics},i18n}/`, `supabase/{migrations,functions,tests}/` -- carpetas con `README.md` de una línea sobre su responsabilidad -- estructura de la arquitectura
+- [x] `src/i18n/index.ts`, `src/i18n/locales/es-CO.json` -- i18next + react-i18next, idioma `es-CO` por defecto y respaldo -- NFR-4
+- [x] `src/domain/greeting.ts` + `src/domain/__tests__/greeting.test.ts` -- función pura de ejemplo y su prueba -- prueba que el runner corre en `src/domain`
+- [x] `eslint.config.js` -- `eslint-config-expo` + `eslint-plugin-boundaries` con tipos app/feature/ui/data/domain y la matriz de dependencias de la arquitectura; `no-restricted-imports` de react/expo/@supabase en `src/domain` -- regla de límites
+- [x] `jest.config.js`, scripts `test`, `lint`, `typecheck` en `package.json` -- verificación local
+- [x] `eas.json` -- perfiles `development` (developmentClient, distribución interna), `preview` (interna; APK en Android), `production` -- builds
+- [x] `.gitignore`, `.env.example` -- ignorar `.env*.local`; listar `EXPO_PUBLIC_SUPABASE_URL`, `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `EXPO_PUBLIC_POSTHOG_KEY` sin valores -- AD-13
+- [x] `README.md` -- sección "Cómo correr la app" (development build, `npx expo run:ios` / `run:android`, lint, test) -- el fundador la abre en su Mac
 
 **Acceptance Criteria:**
 - Given el repo, when se corre `npm run lint`, then pasa; y si se agrega un import de una feature a otra, o de `expo`/`react` en `src/domain`, el lint falla.
@@ -58,9 +59,34 @@ context:
 
 ## Implementation Notes
 
+- La plantilla `default@sdk-58` trae las rutas en `src/app/`; se movieron a `app/` en la raíz como pide la arquitectura. No se copiaron de la plantilla `src/components`, `src/hooks`, `src/constants`, `scripts/reset-project.js`, `AGENTS.md`, `LICENSE`, `.vscode/` ni `.claude/settings.json`; de `assets/images` solo los íconos y el splash.
+- `api.expo.dev` está bloqueado en el contenedor: `npx expo install` y `--check` se corrieron con `EXPO_OFFLINE=1` (usa el mapa de versiones del paquete `expo`). En el Mac, con red, conviene repetir `npx expo install --check`.
+- Se agregó `expo-dev-client` (lo requiere el perfil `development` con `developmentClient: true`).
+- i18n usa una instancia propia (`createInstance`) para evitar la advertencia de lint sobre `i18n.use`; elige el idioma del dispositivo si está soportado y si no `es-CO`.
+- `tsconfig.json` declara `"types": ["jest"]` (TypeScript 6 ya no incluye `@types/*` por defecto).
+- Límites probados con archivos temporales (feature→otra feature, ui→feature, data→feature, domain→react/expo/@supabase/i18n): todos fallan; se borraron después.
+
 ## Spec Change Log
 
 ## Review Triage Log
+
+| # | Hallazgo | Veredicto | Ruta | Evidencia |
+|---|---|---|---|---|
+| 1 | La regla de límites no tiene prueba permanente (VG, BH) | medium | patch | Solo se probó con archivos temporales; un cambio de config la apagaría sin que `npm run lint` falle. Corregido con `tests/eslint-boundaries.test.ts`. |
+| 2 | Falta prueba de que cada `GreetingPeriod` tenga traducción (VG, BH) | low | defer | Real pero solo afecta el texto provisional de bienvenida; anotado en `deferred-work.md`. |
+| 3 | `sprint-status.yaml` en `in-progress` mientras la spec está `in-review` (BH) | false | — | El paso 5 del flujo sincroniza el estado `review` al presentar. |
+| 4 | No hay CI (BH) | false | — | La arquitectura difiere la CI más allá de EAS hasta abrir a probadores. |
+| 5 | Dependencias de la plantilla sin uso (BH) | low | defer | Ningún import las usa; podar requiere confirmar cuáles exige expo-router. |
+| 6 | `web.output: server` y marca de la plantilla (BH) | low | defer | Sin efecto en iOS/Android; ícono provisional ya previsto. |
+| 7 | Claves de i18n sin tipos (BH) | low | defer | Mismo origen que #2. |
+| 8 | Falta `engines` de Node (BH) | low | rechazado | Improbable en el día a día; el README ya pide Node 22. |
+| 9 | README no explica variables EXPO_PUBLIC_* en EAS (BH) | low | defer | Aplica cuando existan claves (Historia 1.2). |
+| 10 | `.gitignore` no ignora `.env` ni `coverage/` (BH, EC) | medium | patch | Expo también carga `.env`; claves podrían subirse a git. Corregido. |
+| 11 | Saludo no cambia si la pantalla queda abierta al cruzar una hora límite (EC) | low | rechazado | Pantalla provisional; el arreglo agrega estado y temporizador. |
+| 12 | `getGreetingPeriod` con fecha inválida devuelve evening (EC) | false | — | El único llamador pasa `new Date()`, nunca inválida. |
+| 13 | Carpetas no clasificadas (`src/utils`) escapan a los límites (EC) | medium | patch | Verificado por el revisor. Corregido con `no-unknown-files` y `no-unknown-dependencies`. |
+| 14 | Archivos `.js/.jsx` no pasan por las reglas de capas (EC) | medium | patch | Verificado por el revisor. Corregido ampliando los globs. |
+| 15 | `require('react')` en `src/domain` solo da advertencia (EC) | low | patch | Arreglo directo de una línea: `no-require-imports` como error. |
 
 ## Design Notes
 
