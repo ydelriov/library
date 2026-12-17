@@ -2,7 +2,8 @@
 title: 'Historia 1.2: Iniciar sesión con Google'
 type: 'feature'
 created: '2026-12-17'
-status: 'draft'
+status: 'done'
+baseline_commit: 'e3a84b5c65e7a0a07c8e289247f343e14d5cf91d'
 route: 'dispatch'
 review_loop_iteration: 0
 context:
@@ -55,16 +56,16 @@ context:
 ## Tasks & Acceptance
 
 **Execution:**
-- [ ] dependencias -- `npx expo install @supabase/supabase-js expo-secure-store @react-native-google-signin/google-signin` (supabase-js 2.120.x, google-signin 17.0.0) -- stack de la arquitectura
-- [ ] `src/domain/result.ts` + prueba -- tipo `Result<T, AppError>`, `ok`/`err`, códigos `AppErrorCode` de auth -- convención de errores
-- [ ] `src/data/supabase/secure-storage.ts` + prueba -- adaptador de almacenamiento de Supabase sobre `expo-secure-store` que parte valores > 2000 bytes en trozos y limpia los sobrantes -- límite de secure-store en Android
-- [ ] `src/data/supabase/client.ts` -- `createClient` con URL y clave publishable, `persistSession`, `autoRefreshToken` ligado a `AppState`, `detectSessionInUrl: false`; `isSupabaseConfigured()` -- AD-13
-- [ ] `src/data/auth/google.ts` + prueba con las simulaciones del paquete -- `signInWithGoogle()` y `signOut()` que mapean cada caso de la matriz a `Result` -- AD-11
-- [ ] `src/data/hooks/use-session.ts` -- estado de sesión (`loading`/`signedIn`/`signedOut`) suscrito a `onAuthStateChange` -- guard de rutas
-- [ ] `src/features/auth/SignInScreen.tsx` -- botón "Continuar con Google" accesible, estado de carga, mensaje de error traducido con reintento -- UI de entrada
-- [ ] `app/_layout.tsx`, `app/sign-in.tsx`, `app/index.tsx` -- `Stack.Protected` según la sesión; inicio provisional con saludo y "Cerrar sesión" -- navegación
-- [ ] `app.config.ts`, `.env.example` -- plugin de Google con `iosUrlScheme` derivado de `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID`; variables `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID` y `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID` -- configuración nativa
-- [ ] `docs/setup-google-supabase.md` -- pasos para el fundador: proyecto Supabase personal `dev`, IDs OAuth de Google (web, iOS, Android con SHA-1), activar el proveedor Google en Supabase, llenar `.env.local` -- conectar las claves reales
+- [x] dependencias -- `npx expo install @supabase/supabase-js expo-secure-store @react-native-google-signin/google-signin` (supabase-js 2.120.x, google-signin 17.0.0) -- stack de la arquitectura
+- [x] `src/domain/result.ts` + prueba -- tipo `Result<T, AppError>`, `ok`/`err`, códigos `AppErrorCode` de auth -- convención de errores
+- [x] `src/data/supabase/secure-storage.ts` + prueba -- adaptador de almacenamiento de Supabase sobre `expo-secure-store` que parte valores > 2000 bytes en trozos y limpia los sobrantes -- límite de secure-store en Android
+- [x] `src/data/supabase/client.ts` -- `createClient` con URL y clave publishable, `persistSession`, `autoRefreshToken` ligado a `AppState`, `detectSessionInUrl: false`; `isSupabaseConfigured()` -- AD-13
+- [x] `src/data/auth/google.ts` + prueba con las simulaciones del paquete -- `signInWithGoogle()` y `signOut()` que mapean cada caso de la matriz a `Result` -- AD-11
+- [x] `src/data/hooks/use-session.ts` -- estado de sesión (`loading`/`signedIn`/`signedOut`) suscrito a `onAuthStateChange` -- guard de rutas
+- [x] `src/features/auth/SignInScreen.tsx` -- botón "Continuar con Google" accesible, estado de carga, mensaje de error traducido con reintento -- UI de entrada
+- [x] `app/_layout.tsx`, `app/sign-in.tsx`, `app/index.tsx` -- `Stack.Protected` según la sesión; inicio provisional con saludo y "Cerrar sesión" -- navegación
+- [x] `app.config.ts`, `.env.example` -- plugin de Google con `iosUrlScheme` derivado de `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID`; variables `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID` y `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID` -- configuración nativa
+- [x] `docs/setup-google-supabase.md` -- pasos para el fundador: proyecto Supabase personal `dev`, IDs OAuth de Google (web, iOS, Android con SHA-1), activar el proveedor Google en Supabase, llenar `.env.local` -- conectar las claves reales
 
 **Acceptance Criteria:**
 - Given el código, when se busca, then ningún archivo fuera de `src/data` importa `@supabase/*` o el SDK de Google, y no hay claves `anon`, `service_role` ni secret.
@@ -76,6 +77,27 @@ context:
 ## Spec Change Log
 
 ## Review Triage Log
+
+| # | Hallazgo | Veredicto | Ruta | Evidencia |
+|---|---|---|---|---|
+| 1 | Cerrar sesión sin red no borra la sesión pero responde ok (BH) | false | — | En la versión instalada de auth-js, `_signOut` con `scope: 'local'` borra la sesión antes de llamar al servidor, y también cuando el refresh falla sin red. |
+| 2 | Tras reabrir la app no se cierra la sesión de Google (BH, EC, VG) | medium | patch | `googleConfigured` solo se activaba al iniciar sesión en el mismo proceso. Corregido, con prueba de arranque en frío. |
+| 3 | URL de Supabase mal escrita hace que `createClient` lance y la app se caiga; `signInWithGoogle` rompe su contrato (EC) | medium | patch | Corregido: URL inválida cuenta como no configurada. |
+| 4 | Pantalla de entrada o botón de cerrar sesión quedan trabados si la función lanza (EC) | false | — | Tras #3, `signInWithGoogle` y `signOut` capturan todo y nunca rechazan. |
+| 5 | `SignOutButton` ignora el `Result` de error (BH, EC) | low | rechazado | Solo ocurre si `signOut` de Supabase lanza, lo que no se observa en uso normal; mostrarlo agrega estado de error. |
+| 6 | Escritura de trozos interrumpida mezcla trozos viejos y nuevos (BH, EC) | low | rechazado | Requiere matar la app en medio de una escritura de refresh; el efecto es pedir iniciar sesión de nuevo. El arreglo agrega generaciones o checksums. |
+| 7 | Escrituras concurrentes en el adaptador; borrado interrumpido deja trozos huérfanos (EC) | low | rechazado | supabase-js serializa sus escrituras con su propio lock; huérfanos sin efecto visible. |
+| 8 | Si falla Supabase tras Google, el reintento reusa la cuenta sin selector (EC) | low | rechazado | Reusar la misma cuenta es el comportamiento esperado al reintentar. |
+| 9 | Respaldo de entrada sin red (`readStoredUserId`, `useSession`) sin pruebas (BH, VG) | medium | patch | Agregado `session.test.ts`; la prueba del hook queda con las pruebas de componentes diferidas. |
+| 10 | El filtro de claves `sb_publishable_` no tiene prueba (VG) | medium | patch | Agregado `client.test.ts`. |
+| 11 | `SignInScreen` y el guard de rutas sin pruebas de componente (BH, VG) | low | defer | No hay `@testing-library/react-native` en el repo; anotado en `deferred-work.md`. |
+| 12 | `toIosUrlScheme` y el plugin de Google solo se verifican a mano; build iOS sin variable no avisa (BH, VG) | low | defer | Anotado en `deferred-work.md`. |
+| 13 | Ninguna regla impide importar Supabase o Google fuera de `src/data` (VG) | medium | patch | Es un criterio de aceptación. Agregada regla de lint y casos de prueba. |
+| 14 | Pruebas de Google dependen del orden (BH, VG) | low | patch | Arreglo directo junto con #2: módulos aislados por prueba. |
+| 15 | La causa de `auth_unknown` no se registra (BH) | low | defer | Útil para diagnosticar la configuración real; anotado. |
+| 16 | La sesión del Keychain sobrevive a reinstalar en iOS (BH) | low | defer | Anotado para decidir. |
+| 17 | La guía no explica el efecto de "Skip nonce checks" (BH) | low | defer | Anotado para revisar antes de producción. |
+| 18 | Estado distinto entre spec y sprint-status (BH) | false | — | El paso de presentación sincroniza `review`. |
 
 ## Design Notes
 

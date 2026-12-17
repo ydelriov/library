@@ -63,6 +63,30 @@ describe('layer boundaries lint', () => {
     expect(ids).toContain('no-restricted-imports');
   });
 
+  it('fails when a feature imports @supabase/supabase-js', async () => {
+    const ids = await ruleIds(
+      "import { createClient } from '@supabase/supabase-js';\nexport const x = createClient;\n",
+      'src/features/loans/x.ts',
+    );
+    expect(ids).toContain('no-restricted-imports');
+  });
+
+  it('fails when app/ imports the Google Sign-In SDK', async () => {
+    const ids = await ruleIds(
+      "import { GoogleSignin } from '@react-native-google-signin/google-signin';\nexport const x = GoogleSignin;\n",
+      'app/x.tsx',
+    );
+    expect(ids).toContain('no-restricted-imports');
+  });
+
+  it('allows src/data to import @supabase/supabase-js', async () => {
+    const ids = await ruleIds(
+      "import { createClient } from '@supabase/supabase-js';\nexport const x = createClient;\n",
+      'src/data/x.ts',
+    );
+    expect(ids).not.toContain('no-restricted-imports');
+  });
+
   it('fails when src/ui imports a feature', async () => {
     const ids = await ruleIds(
       fixtureImport,

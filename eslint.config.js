@@ -81,6 +81,23 @@ module.exports = defineConfig([
     },
   },
   {
+    // Only src/data talks to Supabase and the Google SDK.
+    files: ['app/**/*.{js,jsx,ts,tsx}', 'src/features/**/*.{js,jsx,ts,tsx}', 'src/ui/**/*.{js,jsx,ts,tsx}'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              regex: '^(@supabase|@react-native-google-signin)(/.*)?$',
+              message: 'Supabase y Google Sign-In solo se usan desde src/data.',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
     files: ['src/domain/**/*.{js,jsx,ts,tsx}'],
     rules: {
       '@typescript-eslint/no-require-imports': 'error',
