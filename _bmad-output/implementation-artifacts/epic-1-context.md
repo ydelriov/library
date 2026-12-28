@@ -1,10 +1,10 @@
 # Epic 1 Context: Entrar a la app y crear mi cuenta
 
-<!-- Compiled from planning artifacts. Edit freely. Regenerate with compile-epic-context if planning docs change. -->
+<!-- Generated from planning artifacts. Regenerate with compile-epic-context if planning docs change. -->
 
 ## Goal
 
-El Lector usa la app en iPhone, Android o el navegador web, entra con Apple o Google, elige su país y acepta el tratamiento de datos (Ley 1581); la sesión persiste entre aperturas. Esta épica también deja la base técnica sobre la que se construye todo lo demás: proyecto Expo con la estructura por capas, i18n, lint de límites, pruebas, base SQLite por Lector y el patrón `Result<T, AppError>`. Al cerrarla, el fundador tiene la app corriendo en sus dos teléfonos con una cuenta real en el proyecto Supabase `dev`. No existe documento de UX todavía.
+El Lector instala la app en iPhone o Android, o la abre en el navegador web, entra con Apple o Google, elige su país y acepta el tratamiento de datos (Ley 1581); la sesión persiste. Esta épica deja la base de todo el producto: el proyecto Expo con su estructura de capas, el inicio de sesión en las tres plataformas, el onboarding con consentimiento demostrable y la base local por usuario sobre la que se construye el modelo local-first. Al cerrarla, el fundador tiene la app funcionando en sus dos teléfonos y en una URL web de vista previa, con una cuenta real en el proyecto Supabase `dev`.
 
 ## Stories
 
@@ -18,39 +18,42 @@ El Lector usa la app en iPhone, Android o el navegador web, entra con Apple o Go
 
 ## Requirements & Constraints
 
-- Inicio de sesión solo con Apple o Google, en ambas plataformas (sin correo en el MVP). El primer inicio crea la cuenta; los siguientes recuperan el mismo usuario (`uid`). La sesión persiste al cerrar y reabrir la app.
-- Sign in with Apple es obligatorio junto a Google para App Store.
-- Sin consentimiento registrado (fecha y versión de la política) no hay cuenta: el Lector no pasa del onboarding. El registro requiere conexión; sin ella se avisa y no se da por aceptado. Quien ya aceptó no vuelve a ver el onboarding (tampoco en otro teléfono).
-- En el onboarding se elige país (Colombia preseleccionada). Cambiarlo desde Perfil queda para la Épica 4.
-- Perfil muestra enlace a la política de privacidad, un canal de contacto para consultas y reclamos, y "Cerrar sesión". La política debe informar que los datos se alojan fuera de Colombia.
-- El cierre de sesión con cambios pendientes de sincronizar (sincronizar primero o pedir confirmación) se completa en la Épica 2, cuando exista el outbox; aquí cerrar sesión solo borra la sesión y vuelve a la entrada.
-- Errores (cancelación, sin conexión) se muestran en español con código estable, sin textos sin traducir, y permiten reintentar.
-- Accesibilidad: toda cadena respeta el tamaño de letra del sistema, todo control tiene etiqueta accesible, contraste WCAG AA. Español (`es-CO`) como idioma principal, textos preparados para traducción.
-- Un solo código para iPhone y Android; versiones mínimas las de Expo SDK 58. Infraestructura en planes gratuitos (USD 0/mes).
+- **Plataformas:** iPhone, Android y web desde H1 con un solo código. En web, las dos últimas versiones de Safari, Chrome, Edge y Firefox (escritorio y navegador del teléfono). Toda historia con UI se verifica también en web.
+- **Cuenta:** solo Apple y Google (sin correo en el MVP). El primer inicio crea la cuenta; los siguientes recuperan el mismo `uid`, también entre teléfono y web. La sesión persiste al cerrar y reabrir. Cancelar el inicio deja al Lector en la entrada sin errores sin traducir; un error de red permite reintentar. Cerrar sesión con cambios pendientes se completa en la Épica 2 (cuando exista el outbox).
+- **Consentimiento:** sin aceptación registrada (fecha y versión de la política) no se crea la cuenta ni se pasa del onboarding. Aceptar requiere conexión; sin ella se avisa y no se da por registrado. Quien ya aceptó no vuelve a ver el onboarding (en ningún dispositivo).
+- **País:** se elige en el onboarding (Colombia preseleccionada); define las Librerías. Cambiarlo desde Perfil es de la Épica 4.
+- **Perfil:** enlace a la política de privacidad, canal de contacto para consultas y reclamos, y "Cerrar sesión".
+- **Sin conexión en web:** mejor esfuerzo; requiere haber abierto la app antes en ese navegador y una sola pestaña activa (la segunda muestra aviso y no escribe).
+- **Idioma y accesibilidad:** todo texto en español vía i18n (`es-CO`), preparado para traducción; tamaño de letra del sistema, lectores de pantalla, contraste WCAG AA; en web, uso completo solo con teclado y contenido centrado con ancho máximo legible en pantallas anchas.
+- **Privacidad:** ningún dato del Lector visible para otros; analítica sin PII (solo ids y códigos).
+- **Costo:** infraestructura en USD 0/mes (planes gratuitos de Supabase, EAS, PostHog, Cloudflare Pages).
 
 ## Technical Decisions
 
-- **Proyecto:** `npx create-expo-app` en la raíz del repo; Expo SDK 58.1.x, Expo Router, TypeScript ~6.0.3; dependencias siempre con `npx expo install`. Solo development build (Expo Go no soportado). `eas.json` con perfiles `development`, `preview`, `production`.
-- **Stack relevante:** React Native 0.88.2, React 19.3.0, expo-sqlite ~58.0, expo-secure-store ~58.0, expo-apple-authentication ~58.0.3, expo-crypto ~58.0.9, uuid 14.0.3, @react-native-google-signin/google-signin 17.0.0, @supabase/supabase-js 2.120.0, @supabase/server 1.10.0 (Edge Functions), posthog-react-native 5.2.x.
-- **Estructura y capas:** `app/` (rutas) → `src/features/*` → `src/data/{db,repositories,hooks,sync,supabase,analytics}` → `src/domain`; además `src/ui`, `src/i18n`, `supabase/{migrations,functions,tests}`. Features previstas aquí: `auth`, `onboarding`, `profile`. Regla de lint: una feature no importa de otra; `src/domain` no importa React, Expo ni Supabase. Lo que combina features se compone en `app/`.
-- **Lectura local:** la UI lee solo de SQLite mediante hooks de `src/data` (refrescados por un bus de cambios por tabla). Auth y consentimiento son de los pocos caminos que tocan la red, siempre vía `src/data`.
-- **Autenticación:** Supabase Auth. Google con SDK nativo en ambas plataformas. Apple nativo en iOS (`identityToken`) y OAuth web en Android con regreso por deep link. En iOS el `authorizationCode` se envía a la Edge Function `apple-token-exchange`, que guarda el refresh token en `apple_tokens`. La sesión de Supabase vive en `expo-secure-store`, nunca en SQLite.
-- **Consentimiento:** Edge Function `accept-consent` recibe país y versión de la política y crea en una transacción `consents` (fecha, versión) y `profiles` (`id = auth.uid()`, `country`), ambas con FK a `auth.users`.
-- **Seguridad (RLS):** `apple_tokens` y `consents` sin ningún acceso de cliente (solo Edge Functions); `profiles` legible solo por su dueño; los clientes no escriben directamente. Las Edge Functions validan el JWT en código (sin JWT válido → 401, nada guardado). Pruebas SQL de RLS en `supabase/tests/`.
-- **Claves:** la app usa solo URL del proyecto, clave publishable (`sb_publishable_…`) y clave pública de PostHog vía `EXPO_PUBLIC_*`. Clave secret de Supabase y `.p8` de Apple solo como secretos de Edge Functions (`supabase secrets set`). Nunca claves `anon`/`service_role`. `.env.local` en `.gitignore`; `.env.example` lista solo `EXPO_PUBLIC_*` sin valores.
-- **Base local:** un archivo SQLite por usuario, nombrado por `uid`; cambiar de cuenta nunca abre el archivo de otro Lector. Migraciones numeradas en `src/data/db/migrations/` con `PRAGMA user_version`; Postgres cambia solo con `supabase/migrations/` (aditivas). Un cambio a una tabla sincronizada toca ambos en el mismo commit. SQL directo con `expo-sqlite`, sin ORM; repositorios tipados en `src/data/repositories`.
-- **Ids:** `profiles.id = auth.uid()`; generación de ids centralizada en `src/domain/ids.ts` (gemelo en `supabase/functions/_shared/ids.ts`).
-- **Convenciones:** `snake_case` en BD, `PascalCase`/`camelCase` en TS, conversión solo en `src/data` (con pruebas unitarias). Componentes `PascalCase.tsx`, resto `kebab-case.ts`. Vocabulario en código en inglés (`Reader`, etc.). Fechas ISO 8601 UTC en SQLite/TS, `timestamptz` en Postgres. `src/data` devuelve `Result<T, AppError>` y no lanza a las features; `AppError.code` estable traducido por i18n. Toda cadena visible pasa por i18n. Pruebas unitarias obligatorias en `src/domain`.
-- **Analítica:** eventos solo declarados en `src/data/analytics/events.ts`, sin PII (solo ids y códigos; nunca correos).
-- **Operación:** proyectos Supabase `dev` y `prod` separados, plan gratuito, en la cuenta personal del fundador (no la institucional); migraciones primero a `dev`. Apple: Services ID primero en los Client IDs del proveedor Apple y URL de redirección del deep link registrada; el client secret de Apple para OAuth (Android) se rota cada 6 meses.
-- **Web (desde H1):** mismo alcance que el móvil salvo funciones del teléfono. Sitio estático (`npx expo export -p web`, `web.output: "static"`, Metro empaqueta `.wasm`) en Cloudflare Pages (`dev` con vista previa por rama, `prod`), con encabezados `Cross-Origin-Opener-Policy: same-origin` y `Cross-Origin-Embedder-Policy: credentialless` (`crossOriginIsolated` verdadero). Login web: `signInWithOAuth` de Supabase con PKCE y redirección a la URL web, para Google y Apple; sin SDK nativo ni `apple-token-exchange` (solo iPhone). Sesión en `localStorage` (adaptador `.web.ts`, sin `expo-secure-store`). SQLite en OPFS, un archivo por `uid`, mismas migraciones. En web no existe `withExclusiveTransactionAsync`: la cola de escritura usa una cola en memoria + `withTransactionAsync`. Una sola pestaña activa: la segunda muestra un aviso y no escribe. Diferencias por plataforma solo en archivos `*.web.ts`/`*.native.ts` dentro de `src/data` (y `src/ui` si es visual), nunca `Platform.OS` repartido por las features. URLs web registradas en las Redirect URLs de Supabase y en el Services ID de Apple. Cada historia con UI se verifica también en web (pantalla ancha, uso con teclado).
-- **Fuera de alcance:** vincular cuentas Apple y Google del mismo Lector (son cuentas distintas en el MVP); sistema de diseño y navegación detallada (pendiente de UX).
+- **Base del proyecto:** plantilla por defecto de Expo (`npx create-expo-app`), SDK 58.1.x, Expo Router, TypeScript ~6.0.3; dependencias con `npx expo install`; development build obligatorio (Expo Go no soportado); perfiles EAS `development`, `preview`, `production`.
+- **Capas y límites:** `app/` → `src/features/*` → `src/data` → `src/domain` (más `src/ui` compartido). Una feature no importa de otra; `src/domain` no importa React, Expo ni Supabase. Regla de lint de límites de importación lo hace cumplir. Features de esta épica: `auth`, `onboarding`, `profile`.
+- **Diferencias por plataforma:** solo en archivos `*.web.ts` / `*.native.ts` dentro de `src/data` (y `src/ui` si es visual); nunca `Platform.OS` repartido en features.
+- **Claves:** la app usa solo URL de Supabase, clave publishable (`sb_publishable_…`) y clave pública de PostHog vía `EXPO_PUBLIC_*`. Nunca claves `anon`/`service_role`/secret en el repo. Clave `.p8` de Apple y clave secret solo como secretos de Edge Functions. Las Edge Functions validan el JWT en código. `.env.local` fuera de git; `.env.example` sin valores.
+- **Auth móvil:** Supabase Auth. Google con SDK nativo (`@react-native-google-signin/google-signin`) en iOS y Android. Apple nativo en iOS (`expo-apple-authentication`, sesión con `identityToken`, `authorizationCode` enviado a la Edge Function `apple-token-exchange` que guarda el refresh token en `apple_tokens`); en Android, OAuth web de Apple con regreso por deep link. Sesión en `expo-secure-store`, nunca en SQLite.
+- **Auth web:** `signInWithOAuth` con PKCE y redirección a la URL web para Google y Apple; sin SDK nativos ni `apple-token-exchange`. Sesión en `localStorage` mediante adaptador `.web.ts`; el bundle web no debe cargar `expo-secure-store` ni los SDK nativos.
+- **Web y despliegue:** sitio estático (`npx expo export -p web`, `web.output: "static"`); Metro empaqueta `.wasm`. Cloudflare Pages (proyecto `dev` con vista previa por rama; `prod` en Épica 10) con encabezados `Cross-Origin-Opener-Policy: same-origin` y `Cross-Origin-Embedder-Policy: credentialless` (archivo `_headers`); `crossOriginIsolated` debe ser verdadero. La web siempre sirve la última versión (`min_supported_version` solo aplica a móvil). Riesgo a verificar: COOP/COEP pueden romper recursos de terceros (portadas de Google Books, PostHog).
+- **Consentimiento:** Edge Function `accept-consent` recibe país y versión de la política y crea en una sola transacción `consents` (fecha, versión) y `profiles` (`id = auth.uid()`, `country`), ambas con FK a `auth.users`.
+- **RLS:** `apple_tokens` y `consents` sin acceso de clientes (solo Edge Functions); `profiles` legible solo por su dueño y sin escritura directa del cliente. Pruebas SQL en `supabase/tests/`.
+- **Base local:** un archivo SQLite por `uid` (`expo-sqlite`); en web, archivo por `uid` en OPFS con las mismas migraciones. Migraciones numeradas en `src/data/db/migrations/` con `PRAGMA user_version`; Postgres cambia solo con `supabase/migrations/` (aditivas). Un cambio a tabla sincronizada toca ambos en el mismo commit. En web, OPFS admite una sola conexión, de ahí el bloqueo de segunda pestaña. `withExclusiveTransactionAsync` no existe en web (la cola de escritura web es tema de la Épica 2).
+- **Lectura y errores:** la UI lee solo de SQLite mediante hooks de `src/data/hooks` (Perfil incluido); solo auth, consentimiento, Catálogo y borrado de cuenta tocan la red. `src/data` devuelve `Result<T, AppError>` con `code` estable traducido por i18n y no lanza excepciones a las features.
+- **Convenciones:** `snake_case` en BD, `PascalCase`/`camelCase` en TS con conversión solo en `src/data`; SQL directo sin ORM; componentes `PascalCase.tsx`, resto `kebab-case.ts`; todo control con etiqueta accesible. Pruebas unitarias obligatorias en `src/domain` (y conversiones de `src/data`).
+- **Operación:** proyectos Supabase `dev` y `prod` separados, en una cuenta personal del fundador; migraciones primero a `dev`; secretos con `supabase secrets set`. Services ID de Apple registrado en el proveedor Apple; URLs de redirección (deep link y web) registradas en Supabase, Google y el Services ID.
+
+## UX & Interaction Patterns
+
+- No existe documento de UX; navegación y sistema de diseño quedan pendientes. Usar la accesibilidad de la arquitectura y diseñar pensando también en pantallas anchas.
+- Flujo: bienvenida → entrada ("Continuar con Google" / "Continuar con Apple") → onboarding obligatorio (país + aceptar política con enlace a texto completo) → app. Sesión existente con consentimiento entra directo.
+- En web, hasta la Historia 1.5, el botón de Google aparece deshabilitado con un mensaje.
+- Cancelar un inicio: silencio/mensaje claro y seguir en la entrada; error de red: mensaje en español con código estable y opción de reintentar.
 
 ## Cross-Story Dependencies
 
-- 1.1 es la base de todas: estructura, i18n, lint, runner de pruebas y perfiles EAS.
-- 1.2 y 1.3 necesitan el proyecto Supabase `dev` y el cliente de `src/data/supabase`; 1.2 establece la pantalla de entrada, la persistencia de sesión y "Cerrar sesión" que 1.3 reutiliza.
-- 1.4 depende de 1.1 y 1.2 (cliente de Supabase): deja el sitio web estático, los encabezados COOP/COEP, el adaptador de sesión web y la URL de vista previa; el botón de Google queda deshabilitado en web hasta 1.5.
-- 1.5 depende de 1.4 y reutiliza el camino OAuth + PKCE de Android de 1.3; mismo `uid` que en el teléfono.
-- 1.6 depende de tener sesión (1.2/1.3, y 1.5 en web) y crea `consents`/`profiles`; el país en Perfil se muestra desde la base local en 1.7.
-- 1.7 depende de 1.6 (perfil creado), cubre también web (OPFS, una sola pestaña) y deja SQLite, migraciones, hooks y `Result<T, AppError>` listos para la Épica 2, que añade outbox y sync y completa el cierre de sesión con cambios pendientes. La Épica 4 añade el cambio de país en Perfil y la tabla `stores`.
+- 1.1 es base de todas. 1.2 y 1.3 comparten la pantalla de entrada; el camino OAuth + PKCE de Apple en Android (1.3) se reutiliza en el login web (1.5).
+- 1.4 (web base, adaptador de sesión `.web.ts`, despliegue) precede a 1.5; 1.5 requiere la guía en `docs/` para registrar URLs web en Supabase, Google y el Services ID de Apple.
+- 1.6 necesita sesión (1.2/1.3/1.5) y crea `profiles`; 1.7 guarda ese `profile` en SQLite y Perfil pasa a leer el país desde la base local.
+- Hacia adelante: la Épica 2 construye outbox, cola de escritura (con variante web) y sincronización sobre la base local de 1.7, y completa el cierre de sesión con cambios pendientes; la Épica 4 agrega cambiar el país desde Perfil; la Épica 10 agrega borrado de cuenta (usa `apple_tokens`) y el despliegue web de producción.
