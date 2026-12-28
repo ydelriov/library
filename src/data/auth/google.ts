@@ -32,6 +32,11 @@ export function isGoogleSignInConfigured(): boolean {
   return isSupabaseConfigured() && readGoogleConfig() !== null;
 }
 
+/** Whether "Continuar con Google" works on this platform (see google.web.ts for the web). */
+export function isGoogleSignInSupported(): boolean {
+  return true;
+}
+
 let googleConfigured = false;
 let inFlight = false;
 

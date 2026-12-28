@@ -50,6 +50,14 @@ beforeEach(() => {
   mockAuth.signOut.mockResolvedValue({ error: null });
 });
 
+describe('isGoogleSignInSupported', () => {
+  it('is supported on iOS and Android', () => {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports -- same module as the other tests
+    const { isGoogleSignInSupported } = require('../google') as typeof GoogleModule;
+    expect(isGoogleSignInSupported()).toBe(true);
+  });
+});
+
 describe('signInWithGoogle', () => {
   it('exchanges the Google idToken for a Supabase session', async () => {
     const result = await signInWithGoogle();

@@ -1,0 +1,10 @@
+# Cloudflare Pages: cross-origin isolation, needed by SQLite on the web (expo-sqlite, Historia 1.7).
+# COEP `credentialless` (not `require-corp`) still loads third-party covers without CORP headers.
+# The last three are basic hardening (the session lives in localStorage on the web).
+# scripts/serve-web.mjs reads this same file, so the local preview serves identical headers.
+/*
+  Cross-Origin-Opener-Policy: same-origin
+  Cross-Origin-Embedder-Policy: credentialless
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  X-Frame-Options: DENY

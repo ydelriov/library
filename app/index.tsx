@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next';
-import { ScrollView, StyleSheet, Text, useColorScheme } from 'react-native';
+import { ScrollView, StyleSheet, Text, useColorScheme, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { getGreetingPeriod } from '@/domain/greeting';
@@ -19,12 +19,14 @@ export default function HomeScreen() {
   return (
     <SafeAreaView style={[styles.safeArea, { backgroundColor: colors.background }]}>
       <ScrollView contentContainerStyle={styles.content}>
-        <Text accessibilityRole="header" style={[styles.title, { color: colors.text }]}>
-          {t('welcome.title')}
-        </Text>
-        <Text style={[styles.greeting, { color: colors.text }]}>{greeting}</Text>
-        <Text style={[styles.body, { color: colors.muted }]}>{t('welcome.body')}</Text>
-        <SignOutButton />
+        <View style={styles.column}>
+          <Text accessibilityRole="header" style={[styles.title, { color: colors.text }]}>
+            {t('welcome.title')}
+          </Text>
+          <Text style={[styles.greeting, { color: colors.text }]}>{greeting}</Text>
+          <Text style={[styles.body, { color: colors.muted }]}>{t('welcome.body')}</Text>
+          <SignOutButton />
+        </View>
       </ScrollView>
     </SafeAreaView>
   );
@@ -32,7 +34,9 @@ export default function HomeScreen() {
 
 const styles = StyleSheet.create({
   safeArea: { flex: 1 },
-  content: { flexGrow: 1, justifyContent: 'center', padding: 24, gap: 12 },
+  content: { flexGrow: 1, justifyContent: 'center', padding: 24 },
+  // Readable column on wide screens (web, tablets); full width on phones.
+  column: { width: '100%', maxWidth: 480, alignSelf: 'center', gap: 12 },
   title: { fontSize: 34, fontWeight: '700' },
   greeting: { fontSize: 22, fontWeight: '600' },
   body: { fontSize: 17 },

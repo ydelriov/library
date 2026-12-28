@@ -16,11 +16,12 @@
     "apple": "Continuar con Apple",
     "appleHint": "Abre la ventana de Apple para iniciar sesión",
     "loading": "Entrando…",
-    "retry": "Reintentar"
+    "retry": "Reintentar",
+    "webSoon": "Pronto podrás entrar desde la web"
   },
   "home": {
     "signOut": "Cerrar sesión",
-    "signOutHint": "Sales de tu cuenta en este teléfono",
+    "signOutHint": "Sales de tu cuenta en este dispositivo",
     "signingOut": "Cerrando sesión…"
   },
   "errors": {

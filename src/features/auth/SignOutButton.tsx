@@ -28,9 +28,11 @@ export function SignOutButton() {
       accessibilityState={{ disabled: loading, busy: loading }}
       disabled={loading}
       onPress={handlePress}
-      style={({ pressed }) => [
+      // react-native-web also reports keyboard focus (absent on native).
+      style={({ pressed, focused }: { pressed: boolean; focused?: boolean }) => [
         styles.button,
         { borderColor: dark ? '#F2F2F2' : '#1A1A1A', opacity: loading || pressed ? 0.6 : 1 },
+        focused ? [styles.focusRing, { outlineColor: dark ? '#A8C7FA' : '#0B57D0' }] : null,
       ]}
     >
       <Text style={[styles.text, { color: dark ? '#F2F2F2' : '#1A1A1A' }]}>
@@ -52,4 +54,5 @@ const styles = StyleSheet.create({
     alignSelf: 'flex-start',
   },
   text: { fontSize: 17, fontWeight: '600' },
+  focusRing: { outlineStyle: 'solid', outlineWidth: 3, outlineOffset: 2 },
 });

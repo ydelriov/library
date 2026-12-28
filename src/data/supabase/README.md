@@ -1,1 +1,1 @@
-Cliente de Supabase (sesión en expo-secure-store) y llamadas a Edge Functions.
+Cliente de Supabase (sesión en expo-secure-store; en web, `localStorage` con `secure-storage.web.ts`) y llamadas a Edge Functions.
