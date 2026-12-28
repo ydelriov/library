@@ -7,7 +7,7 @@ paradigm: 'local-first con outbox + módulos por feature sobre capas app → fea
 scope: 'MVP completo (hitos H1–H4) de la app móvil iOS + Android y su backend Supabase'
 status: final
 created: '2026-12-15'
-updated: '2026-12-15'
+updated: '2026-12-28'
 binds: [FR-1..FR-28, NFR-1..NFR-8, UJ-1, UJ-2, UJ-3]
 sources:
   - _bmad-output/planning-artifacts/prds/prd-library-2026-10-22/prd.md
@@ -59,7 +59,7 @@ Una feature no importa de otra feature. Una pantalla que combina varias features
 - **Binds:** FR-6, FR-9 a FR-11, FR-15 a FR-19, FR-24, FR-26, FR-27; NFR-2
 - **Prevents:** escrituras directas a Supabase que se pierden sin conexión o que el sync luego sobrescribe.
 - **Rule:**
-  - Hay una sola cola de escritura serializada en `src/data/db` (`withExclusiveTransactionAsync`). Cada escritura es una transacción que modifica la fila, actualiza su reloj por columna (AD-3) y agrega una entrada al outbox.
+  - Hay una sola cola de escritura serializada en `src/data/db`. En iPhone y Android usa `withExclusiveTransactionAsync`; en web, que no lo tiene, una cola en memoria serializa las escrituras y cada una corre en `withTransactionAsync`. Las features no ven la diferencia. Cada escritura es una transacción que modifica la fila, actualiza su reloj por columna (AD-3) y agrega una entrada al outbox.
   - Entrada del outbox: `seq` autoincremental, `table`, `row_id`, `op` (`upsert`, `delete`, `restore`), `columns` (solo las columnas cambiadas, congeladas al encolar).
   - Solo el motor de sync (`src/data/sync`) sube cambios, en orden de `seq`, por lotes, a la RPC `sync_push`. Las features nunca escriben en Supabase.
   - `sync_push` es idempotente. Un error permanente mueve la entrada a `outbox_dead` y la UI muestra un aviso; nunca bloquea el resto de la cola.
@@ -164,6 +164,8 @@ Una feature no importa de otra feature. Una pantalla que combina varias features
   - Borrar la cuenta: la app detiene el sync, intenta vaciar el outbox y llama a `delete-account`. La función revoca el token de Apple si existe (la falla del revoke no detiene el borrado), pone `created_by = null` en sus Libros comunitarios y elimina el usuario de Auth (las tablas del Lector se borran en cascada).
   - Si `sync_push` recibe un usuario inexistente, responde `account_deleted` y la app borra su base local.
   - Cada usuario tiene su propio archivo SQLite (nombrado por `uid`). La sesión de Supabase se guarda en `expo-secure-store`, separada de SQLite.
+  - En web, Google y Apple usan el flujo OAuth de Supabase con PKCE y redirección a la misma URL web; no hay SDK nativo ni `apple-token-exchange` (solo aplica a iPhone). La sesión de Supabase se guarda en `localStorage` del navegador. La base local de cada usuario vive en OPFS, nombrada por `uid`.
+  - Web usa una sola pestaña activa: si otra pestaña ya tiene la base abierta, la nueva muestra un aviso y no escribe.
 
 ### AD-12 — Esquema, versiones y release
 
@@ -174,6 +176,7 @@ Una feature no importa de otra feature. Una pantalla que combina varias features
   - Migraciones de Postgres solo aditivas (expand/contract): una columna o tabla se elimina solo cuando `app_config.min_supported_version` ya excluye a las apps que la usan.
   - `sync_push` recibe `schema_version`. Una app por debajo de `min_supported_version` muestra una pantalla de actualización obligatoria.
   - Actualizaciones OTA con EAS Update; `runtimeVersion` = versión de la app `[ASSUMPTION]`.
+  - La web se publica como sitio estático (`expo export -p web`, `web.output: "static"`) en Cloudflare Pages, con los encabezados `Cross-Origin-Embedder-Policy: credentialless` y `Cross-Origin-Opener-Policy: same-origin`. La web siempre sirve la última versión; `min_supported_version` aplica solo a iPhone y Android.
 
 ### AD-13 — Claves y secretos
 
@@ -216,6 +219,7 @@ Una feature no importa de otra feature. Una pantalla que combina varias features
 | Errores | `src/data` devuelve `Result<T, AppError>` y no lanza excepciones a las features. `AppError.code` es estable y la UI lo traduce con i18n |
 | Textos | Toda cadena visible pasa por i18n (`es-CO` por defecto) |
 | Accesibilidad | Todo control interactivo tiene etiqueta accesible; los textos respetan el tamaño de letra del sistema (NFR-7) |
+| Diferencias por plataforma | Solo en archivos `*.web.ts`/`*.native.ts` dentro de `src/data` (y `src/ui` si es visual); nunca `Platform.OS` repartido por las features |
 | Pruebas | `src/domain` y el motor de sync con pruebas unitarias obligatorias; RLS y `sync_push` con pruebas SQL en `supabase/tests/` |
 
 ## Stack
@@ -243,6 +247,8 @@ Verificado en npm el 2026-12-15. Instalar con `npx expo install` para respetar l
 | posthog-react-native | 5.2.x |
 | Supabase (Postgres 17, Auth, Edge Functions, Storage) | plataforma gestionada |
 | EAS Build / Submit / Update | plan gratuito hasta abrir a probadores |
+| react-native-web, react-dom | ya instalados (vienen con la plantilla) |
+| Cloudflare Pages (hosting web) | plan gratuito |
 
 Todo módulo nativo exige development build; Expo Go no es un objetivo soportado. SDK 59 se evalúa después de H1.
 
@@ -326,6 +332,7 @@ library/
 | Monitoreo | Captura de errores y eventos de salud del sync en PostHog (AD-14); alertas de uso de cuota en Supabase |
 | Tareas periódicas | Rotar el client secret de Apple para OAuth cada 6 meses (Android). Revisar la cola de moderación semanalmente |
 | Configuración de Apple | Services ID primero en los Client IDs del proveedor Apple, en `dev` y `prod`; URL de redirección del deep link registrada |
+| Web | Proyectos de Cloudflare Pages `dev` (vista previa por rama) y `prod`; URLs web registradas en las Redirect URLs de Supabase y en el Services ID de Apple |
 
 **Costo:** USD 0 al mes en infraestructura; Supabase, EAS, PostHog y Google Books en plan gratuito. Riesgo aceptado: un proyecto gratuito de Supabase se pausa tras 7 días de baja actividad; con Lectores activos no ocurre, y si ocurre se restaura desde el panel.
 
@@ -358,3 +365,4 @@ library/
 - **CI más allá de EAS:** al abrir a probadores.
 - **Sistema de diseño y navegación detallada:** `bmad-ux`.
 - **Inglés:** i18n preparado; traducción posterior al MVP.
+- **Notificaciones web (push) y PWA instalable:** después del MVP.

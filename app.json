@@ -9,7 +9,8 @@
     "userInterfaceStyle": "automatic",
     "ios": {
       "icon": "./assets/expo.icon",
-      "bundleIdentifier": "com.ydelriov.library"
+      "bundleIdentifier": "com.ydelriov.library",
+      "usesAppleSignIn": true
     },
     "android": {
       "package": "com.ydelriov.library",
@@ -36,7 +37,8 @@
         }
       ],
       "expo-localization",
-      "expo-secure-store"
+      "expo-secure-store",
+      "expo-apple-authentication"
     ],
     "experiments": {
       "typedRoutes": true,

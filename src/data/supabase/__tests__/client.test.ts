@@ -49,3 +49,48 @@ describe('isSupabaseConfigured', () => {
     },
   );
 });
+
+describe('getSupabase', () => {
+  beforeEach(() => {
+    process.env.EXPO_PUBLIC_SUPABASE_URL = VALID_URL;
+    process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY = PUBLISHABLE;
+  });
+
+  afterEach(() => {
+    jest.dontMock('@supabase/supabase-js');
+  });
+
+  it('creates the client with the PKCE flow (Android Apple sign-in)', () => {
+    const createClient = jest.fn(() => ({
+      auth: { startAutoRefresh: jest.fn(), stopAutoRefresh: jest.fn() },
+    }));
+    jest.isolateModules(() => {
+      jest.doMock('@supabase/supabase-js', () => ({ createClient }));
+      // eslint-disable-next-line @typescript-eslint/no-require-imports -- fresh module instance
+      (require('../client') as typeof ClientModule).getSupabase();
+    });
+    expect(createClient).toHaveBeenCalledWith(
+      VALID_URL,
+      PUBLISHABLE,
+      expect.objectContaining({ auth: expect.objectContaining({ flowType: 'pkce' }) }),
+    );
+  });
+
+  it('installs the crypto polyfill when the runtime lacks it', () => {
+    const g = globalThis as { crypto?: unknown };
+    const saved = Object.getOwnPropertyDescriptor(globalThis, 'crypto');
+    Object.defineProperty(globalThis, 'crypto', { value: undefined, configurable: true, writable: true });
+    try {
+      jest.isolateModules(() => {
+        // eslint-disable-next-line @typescript-eslint/no-require-imports -- fresh module instance
+        require('../client');
+      });
+      const crypto = g.crypto as Partial<Crypto> | undefined;
+      expect(typeof crypto?.getRandomValues).toBe('function');
+      expect(typeof crypto?.subtle?.digest).toBe('function');
+    } finally {
+      if (saved) Object.defineProperty(globalThis, 'crypto', saved);
+      else delete g.crypto;
+    }
+  });
+});

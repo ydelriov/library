@@ -13,6 +13,8 @@
     "body": "Entra para guardar y organizar tus libros.",
     "google": "Continuar con Google",
     "googleHint": "Abre la ventana de Google para elegir tu cuenta",
+    "apple": "Continuar con Apple",
+    "appleHint": "Abre la ventana de Apple para iniciar sesión",
     "loading": "Entrando…",
     "retry": "Reintentar"
   },

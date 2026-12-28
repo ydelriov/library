@@ -10,7 +10,9 @@ inputDocuments:
 
 ## Resumen
 
-Este documento desglosa en épicas e historias los requisitos del PRD (v0.3) y de la arquitectura (spine final). No existe documento de UX todavía (`bmad-ux` no se ha ejecutado). El detalle de historias se concentra primero en el hito H1 – Mi biblioteca; los demás hitos quedan mapeados.
+Este documento desglosa en épicas e historias los requisitos del PRD (v0.4) y de la arquitectura (spine final). No existe documento de UX todavía (`bmad-ux` no se ha ejecutado). El detalle de historias se concentra primero en el hito H1 – Mi biblioteca; los demás hitos quedan mapeados.
+
+**Regla transversal (web):** Toda historia funciona en iPhone, Android y web, salvo las marcadas como solo móvil (2.9, 8.1, 8.2, 8.3, 9.3). Cada historia con UI se verifica también en web.
 
 ## Inventario de requisitos
 
@@ -84,7 +86,7 @@ No hay documento de UX. Las decisiones de navegación y sistema de diseño queda
 
 ### Mapa de cobertura de FR
 
-FR-1: Épica 1 - Iniciar sesión con Apple o Google (el cierre de sesión con cambios pendientes se completa en la Épica 2, cuando existe el outbox)
+FR-1: Épica 1 - Iniciar sesión con Apple o Google; Épica 1 (1.5: web) (el cierre de sesión con cambios pendientes se completa en la Épica 2, cuando existe el outbox)
 FR-2: Épica 10 - Borrar cuenta
 FR-3: Épica 1 - Consentimiento de datos
 FR-4: Épica 2 - Escanear ISBN
@@ -116,7 +118,7 @@ FR-28: Épica 10 - Exportar
 ## Lista de épicas
 
 ### Épica 1: Entrar a la app y crear mi cuenta (H1)
-El Lector instala la app en iPhone o Android, entra con Apple o Google, elige su país y acepta el tratamiento de datos; la sesión persiste.
+El Lector instala la app en iPhone o Android, o la abre en el navegador web, entra con Apple o Google, elige su país y acepta el tratamiento de datos; la sesión persiste.
 **FR cubiertas:** FR-1, FR-3, FR-13
 
 ### Épica 2: Agregar libros y verlos en mi Biblioteca (H1)
@@ -157,7 +159,7 @@ El Lector borra su cuenta, importa desde Goodreads o CSV y exporta su Biblioteca
 
 ## Epic 1: Entrar a la app y crear mi cuenta
 
-El Lector instala la app en iPhone o Android, entra con Apple o Google, elige su país y acepta el tratamiento de datos; la sesión persiste. Al cerrar la épica, el fundador tiene la app corriendo en sus dos teléfonos con una cuenta real en el proyecto Supabase `dev`.
+El Lector instala la app en iPhone o Android, o la abre en el navegador web, entra con Apple o Google, elige su país y acepta el tratamiento de datos; la sesión persiste. Al cerrar la épica, el fundador tiene la app corriendo en sus dos teléfonos con una cuenta real en el proyecto Supabase `dev`.
 
 ### Story 1.1: Crear el proyecto base de la app
 
@@ -254,7 +256,72 @@ para usar la opción que App Store exige junto a Google.
 **When** vuelve a la app
 **Then** sigue en la pantalla de entrada con un mensaje claro, sin errores sin traducir
 
-### Story 1.4: Onboarding con país y consentimiento de datos
+### Story 1.4: Versión web base y despliegue
+
+Como Lector,
+quiero abrir la app en el navegador,
+para usar mi Biblioteca también en el computador.
+
+**Criterios de aceptación:**
+
+**Given** el proyecto
+**When** se ejecuta `npx expo export -p web`
+**Then** genera un sitio estático (`web.output: "static"`) con la bienvenida y la entrada
+**And** Metro empaqueta `.wasm`
+
+**Given** el sitio en Cloudflare Pages (o el servidor de desarrollo)
+**When** se abre
+**Then** responde con COOP `same-origin` y COEP `credentialless`
+**And** `crossOriginIsolated` es verdadero
+
+**Given** la web
+**When** la sesión de Supabase se guarda
+**Then** usa `localStorage` mediante el adaptador `.web.ts`, sin cargar `expo-secure-store`
+
+**Given** la web
+**When** se carga
+**Then** no importa los SDK nativos de Google ni Apple
+**And** el botón de Google queda deshabilitado con un mensaje hasta la Historia 1.5
+
+**Given** una pantalla ancha
+**When** se ve la entrada
+**Then** el contenido queda centrado con ancho máximo legible
+**And** se puede usar solo con teclado
+
+**Given** la rama de trabajo
+**When** se publica
+**Then** existe una URL de vista previa documentada en `docs/`
+
+### Story 1.5: Iniciar sesión en la web con Google y Apple
+
+Como Lector en el navegador,
+quiero entrar con Google o Apple,
+para ver la misma Biblioteca que en mi teléfono.
+
+**Criterios de aceptación:**
+
+**Given** la web
+**When** el Lector toca "Continuar con Google" o "Continuar con Apple"
+**Then** se usa `signInWithOAuth` con PKCE y redirección a la URL web
+**And** al volver se canjea el código por la sesión
+
+**Given** el mismo usuario que entró en el teléfono
+**When** entra en web con la misma cuenta
+**Then** obtiene el mismo `uid`
+
+**Given** el Lector cancela o falla la red
+**When** vuelve
+**Then** se comporta como en la Historia 1.2 (silencio al cancelar, reintentar en error de red)
+
+**Given** la web
+**When** se cierra sesión
+**Then** se borra la sesión del navegador y vuelve a la entrada
+
+**Given** la guía de `docs/`
+**When** el fundador la sigue
+**Then** sabe registrar las URLs web en Supabase, Google y el Services ID de Apple
+
+### Story 1.6: Onboarding con país y consentimiento de datos
 
 Como Lector nuevo,
 quiero elegir mi país y aceptar la política de tratamiento de datos al empezar,
@@ -285,9 +352,9 @@ para que la app sepa qué Librerías mostrarme y cumpla la Ley 1581.
 
 **Given** el Lector que terminó el onboarding
 **When** abre Perfil
-**Then** ve el enlace a la política de privacidad, un canal de contacto para consultas y reclamos, y "Cerrar sesión" (el país se muestra desde la base local en la Historia 1.5)
+**Then** ve el enlace a la política de privacidad, un canal de contacto para consultas y reclamos, y "Cerrar sesión" (el país se muestra desde la base local en la Historia 1.7)
 
-### Story 1.5: Base local por Lector
+### Story 1.7: Base local por Lector
 
 Como Lector,
 quiero que mis datos vivan en mi teléfono separados de los de otra cuenta,
@@ -315,6 +382,14 @@ para usar la app sin conexión y no mezclar Bibliotecas si cambio de cuenta.
 **Given** las funciones de conversión `snake_case` ↔ `camelCase` de `src/data`
 **When** se ejecutan las pruebas unitarias
 **Then** pasan para el perfil
+
+**Given** la web
+**When** se abre la base
+**Then** usa un archivo por `uid` en OPFS y las mismas migraciones
+
+**Given** la web con otra pestaña ya abierta
+**When** se abre una segunda pestaña
+**Then** muestra un aviso de "la app ya está abierta en otra pestaña" y no escribe
 
 ## Epic 2: Agregar libros y verlos en mi Biblioteca
 
@@ -386,6 +461,11 @@ para empezar a armar mi Biblioteca aunque no tenga señal.
 **Given** las etiquetas de Estado
 **When** se muestran
 **Then** vienen de i18n; en código y base solo existen los cinco códigos
+
+**Given** la web
+**When** se guarda un Libro
+**Then** la cola usa la variante web (cola en memoria + `withTransactionAsync`) con el mismo resultado
+**And** las pruebas del motor corren para ambas variantes
 
 ### Story 2.3: Subir mis cambios al servidor
 
@@ -552,11 +632,13 @@ para tenerlo en mi Biblioteca de inmediato (FR-6).
 **When** se sube con conexión
 **Then** se comprime (lado mayor ≤ 1024 px, JPEG) y se guarda en el bucket `covers` de Supabase Storage con la misma regla de lectura que su fila de `books`
 
-### Story 2.9: Escanear el ISBN con la cámara
+### Story 2.9: Escanear el ISBN con la cámara (solo móvil)
 
 Como Lector en una librería,
 quiero escanear el código de barras de un Libro,
 para guardarlo en menos de 10 segundos (FR-4, UJ-1).
+
+Solo iPhone y Android.
 
 **Criterios de aceptación:**
 
@@ -584,6 +666,10 @@ para guardarlo en menos de 10 segundos (FR-4, UJ-1).
 **Given** sin conexión
 **When** el Lector escanea
 **Then** ve un aviso claro y la opción de crear el Libro a mano
+
+**Given** la web
+**When** el Lector toca "+"
+**Then** se abre la entrada de ISBN escrito y la búsqueda
 
 ### Story 2.10: Buscar Libros por título o autor
 
@@ -1199,7 +1285,7 @@ para entender cómo leo (FR-20).
 
 Live Activity (iPhone), widget y captura de citas con la cámara (FR-21 a FR-23). Hito H3. Antes de empezar se confirman la madurez de `expo-widgets` y la compatibilidad de la librería de OCR con el SDK en uso (Deferred de la arquitectura).
 
-### Story 8.1: Widget de inicio
+### Story 8.1: Widget de inicio (solo móvil)
 
 Como Lector,
 quiero un widget con el libro que estoy leyendo y el avance de mi Meta,
@@ -1223,7 +1309,7 @@ para verlo sin abrir la app (FR-22).
 **When** el Lector lo toca
 **Then** se abre la pestaña Leyendo
 
-### Story 8.2: Live Activity de la Sesión (iPhone)
+### Story 8.2: Live Activity de la Sesión (iPhone) (solo móvil)
 
 Como Lector con iPhone,
 quiero ver la sesión activa en la pantalla bloqueada y la Dynamic Island,
@@ -1247,7 +1333,7 @@ para controlar el tiempo sin desbloquear el teléfono (FR-21).
 **When** el Lector empieza una sesión
 **Then** no se intenta crear Live Activity
 
-### Story 8.3: Capturar una cita con la cámara
+### Story 8.3: Capturar una cita con la cámara (solo móvil)
 
 Como Lector,
 quiero fotografiar una página y convertir el texto en cita,
@@ -1311,7 +1397,7 @@ para tener a mano a los que me interesan (FR-24).
 **When** el Lector abre "Autores seguidos"
 **Then** ve la lista y puede abrir la bibliografía de cada uno
 
-### Story 9.3: Aviso de Libro nuevo de un autor seguido
+### Story 9.3: Aviso de Libro nuevo de un autor seguido (solo móvil)
 
 Como Lector,
 quiero una notificación cuando un autor que sigo publica un Libro nuevo,
@@ -1388,6 +1474,10 @@ para llevarme mis datos (FR-28).
 **When** se exportan
 **Then** el CSV se abre bien en Excel y Google Sheets (pruebas unitarias del generador)
 
+**Given** la web
+**When** el archivo está listo
+**Then** se descarga con el nombre `biblioteca-<fecha>.csv`
+
 ### Story 10.3: Importar un CSV genérico
 
 Como Lector,
@@ -1459,3 +1549,8 @@ para publicar la app en App Store y Google Play.
 **Given** la revisión legal de la política (Ley 1581, datos alojados fuera de Colombia)
 **When** el abogado la aprueba
 **Then** su versión se usa en `accept-consent` y se publica
+
+**Given** el proyecto de Cloudflare Pages `prod` con dominio propio
+**When** se publica
+**Then** sirve la versión de producción con los encabezados COOP/COEP
+**And** su URL está en las Redirect URLs de Supabase y del Services ID de Apple

@@ -1,12 +1,12 @@
 ---
-title: "PRD – App de biblioteca y lectura (iOS y Android)"
+title: "PRD – App de biblioteca y lectura (iOS, Android y web)"
 status: draft
 created: 2026-10-21
-updated: 2026-12-15
-version: 0.3
+updated: 2026-12-28
+version: 0.4
 ---
 
-# PRD: App de biblioteca y lectura (iOS y Android)
+# PRD: App de biblioteca y lectura (iOS, Android y web)
 *Nombre de trabajo — por confirmar.*
 
 ## 0. Propósito del documento
@@ -15,7 +15,7 @@ Este PRD define qué debe hacer la app y cómo sabremos que funciona. Lo usan el
 
 ## 1. Visión
 
-Una app móvil para iPhone y Android, en español, donde los lectores de Colombia llevan su **Biblioteca** y su registro de lectura, y llegan en un toque a las librerías de su país para comprar los libros que quieren.
+Una app para iPhone, Android y navegador web, en español, donde los lectores de Colombia llevan su **Biblioteca** y su registro de lectura, y llegan en un toque a las librerías de su país para comprar los libros que quieren.
 
 La tesis: el registro de lectura es el hábito diario que trae al lector de vuelta; la conexión con librerías locales cierra el ciclo "lo vi → lo quiero → lo compro" que hoy se rompe, porque Goodreads y StoryGraph enlazan a Amazon y tiendas de EE. UU., y sus catálogos fallan con ediciones latinoamericanas.
 
@@ -99,7 +99,7 @@ Estos términos se usan exactamente así en todo el PRD y en los documentos que 
 **Descripción:** el Lector entra con Apple o Google, acepta el tratamiento de datos y puede borrar todo cuando quiera. Ningún dato de lectura es público.
 
 #### FR-1: Iniciar sesión con Apple o Google
-El Lector crea su cuenta e inicia sesión con Apple o con Google, en iPhone y en Android.
+El Lector crea su cuenta e inicia sesión con Apple o con Google, en iPhone, Android y web.
 **Consecuencias (verificables):**
 - Primer inicio de sesión crea la cuenta; los siguientes recuperan la misma Biblioteca.
 - La sesión persiste al cerrar y reabrir la app.
@@ -130,6 +130,7 @@ El Lector agrega un Libro escaneando su código de barras.
 - Muestra portada, título y autor, y permite elegir Estado antes de guardar.
 - Si el Libro ya está en la Biblioteca, lo indica y abre su Ficha en vez de duplicarlo.
 - Sin resultado: ofrece crearlo a mano con el ISBN ya llenado (FR-6).
+- Solo en iPhone y Android. En web, el botón "+" abre la entrada de ISBN escrito y la búsqueda (FR-5).
 
 #### FR-5: Buscar Libros
 El Lector busca por título, autor o ISBN.
@@ -255,12 +256,12 @@ En iPhone, la Sesión de lectura activa se ve en la pantalla bloqueada y la Dyna
 - Si iOS termina la Live Activity por límite de tiempo, la Sesión sigue registrada en la app.
 
 #### FR-22: Widget
-Un widget de inicio muestra el Libro en Estado Leyendo más reciente y el avance de la Meta.
+Un widget de inicio muestra el Libro en Estado Leyendo más reciente y el avance de la Meta. Solo en iPhone y Android.
 **Consecuencias:**
 - Tocarlo abre la pestaña Leyendo.
 
 #### FR-23: Capturar cita con la cámara
-El Lector fotografía una página y la app reconoce el texto para crear una cita.
+El Lector fotografía una página y la app reconoce el texto para crear una cita. Solo en iPhone y Android.
 **Consecuencias:**
 - El texto reconocido es editable antes de guardar.
 
@@ -271,7 +272,7 @@ El Lector ve la bibliografía de un autor, lo sigue y agrega uno o varios de sus
 - Perfil lista los Autores seguidos.
 
 #### FR-25: Aviso de Libro nuevo
-El Lector recibe una notificación cuando un Autor seguido tiene un Libro nuevo en el Catálogo.
+El Lector recibe una notificación cuando un Autor seguido tiene un Libro nuevo en el Catálogo. Solo en iPhone y Android.
 **Consecuencias:**
 - `[SUPUESTO]` Se detecta comparando periódicamente la bibliografía del autor en las fuentes externas; si no hay fuente fiable, esta FR se retira (ver P-3).
 
@@ -294,17 +295,17 @@ El Lector importa un CSV con al menos título y autor (ISBN y Estado opcionales)
 El Lector exporta su Biblioteca a CSV desde Perfil.
 **Consecuencias:**
 - Incluye Estado, Listas, calificación, reseña, fechas y progreso de cada Libro.
-- El archivo se comparte con la hoja de compartir del sistema.
+- En iPhone y Android el archivo se comparte con la hoja de compartir del sistema; en web se descarga.
 
 ## 5. Requisitos no funcionales transversales
 
-- **NFR-1 Plataforma:** iPhone y Android desde el lanzamiento, con un solo código. Versiones mínimas: las que soporte Expo SDK 58.
-- **NFR-2 Sin conexión:** Biblioteca, Listas y Sesiones de lectura funcionan sin conexión y se sincronizan al reconectar. Ningún cambio local se pierde por un conflicto ni por cerrar sesión (ver FR-1). Las reglas de resolución de conflictos las define la arquitectura.
+- **NFR-1 Plataforma:** iPhone, Android y web desde el lanzamiento, con un solo código. Versiones mínimas: las que soporte Expo SDK 58; en web, las dos últimas versiones de Safari, Chrome, Edge y Firefox, en escritorio y en el navegador del teléfono.
+- **NFR-2 Sin conexión:** Biblioteca, Listas y Sesiones de lectura funcionan sin conexión y se sincronizan al reconectar. Ningún cambio local se pierde por un conflicto ni por cerrar sesión (ver FR-1). Las reglas de resolución de conflictos las define la arquitectura. En web, el uso sin conexión requiere haber abierto la app antes en ese navegador, y se usa en una sola pestaña a la vez; una segunda pestaña muestra un aviso.
 - **NFR-3 Rapidez:** escanear o buscar muestra resultado en menos de 2 segundos en el 90% de los casos con conexión 4G.
 - **NFR-4 Idioma:** español como idioma principal; textos preparados para traducción.
 - **NFR-5 Privacidad:** ningún dato de lectura, Lista, nota ni reseña es visible para otros Lectores. Solo los Libros comunitarios aprobados son compartidos.
 - **NFR-6 Fuentes de datos:** no se hace scraping que viole términos de las tiendas o fuentes.
-- **NFR-7 Accesibilidad:** Dynamic Type, VoiceOver en todos los flujos de UJ-1 a UJ-3, y contraste WCAG AA.
+- **NFR-7 Accesibilidad:** Dynamic Type, VoiceOver en todos los flujos de UJ-1 a UJ-3, y contraste WCAG AA. En web, todos los flujos de UJ-1 a UJ-3 se pueden hacer solo con teclado y con lectores de pantalla.
 - **NFR-8 Costo:** infraestructura por debajo de USD 25 al mes hasta 1.000 Lectores activos mensuales. `[SUPUESTO]` cifra a validar en arquitectura.
 
 ## 6. Cumplimiento
@@ -331,7 +332,7 @@ El Lector exporta su Biblioteca a CSV desde Perfil.
 
 ### 9.1 Dentro, por hitos
 
-Cada hito se publica en TestFlight y el fundador lo usa a diario antes de pasar al siguiente.
+Cada hito se publica en TestFlight o en un build interno de Android, y en una URL web de vista previa; el fundador lo usa a diario antes de pasar al siguiente.
 
 | Hito | Contenido | FR |
 |---|---|---|

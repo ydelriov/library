@@ -1,7 +1,10 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { AppState, Platform } from 'react-native';
 
+import { installCryptoPolyfill } from './crypto-polyfill';
 import { createSecureStorage } from './secure-storage';
+
+installCryptoPolyfill();
 
 /** Fixed key so the stored session can be found without knowing the project ref. */
 export const SESSION_STORAGE_KEY = 'sb-library-auth';
@@ -47,6 +50,9 @@ export function getSupabase(): SupabaseClient | null {
       persistSession: true,
       autoRefreshToken: true,
       detectSessionInUrl: false,
+      // PKCE: the Android Apple flow returns a one-time `code` through the deep link, exchanged
+      // with the verifier kept in secure-store (never tokens in the URL).
+      flowType: 'pkce',
     },
   });
 

@@ -4,7 +4,7 @@
   summary: Verificar que toda clave de i18n usada en pantallas exista en es-CO (tipar las claves con CustomTypeOptions o una prueba compartida).
   evidence: app/index.tsx arma la clave del saludo desde GreetingPeriod; un renombre en es-CO.json mostraría la clave cruda y ninguna prueba ni typecheck lo detecta.
 - source_spec: `_bmad-output/implementation-artifacts/spec-1-1-crear-el-proyecto-base-de-la-app.md`
-  summary: Podar dependencias de la plantilla que la app no usa (@expo/ui, expo-glass-effect, expo-symbols, expo-device, expo-image, expo-web-browser, react-native-web, react-dom) y el bloque web de app.json.
+  summary: Podar dependencias de la plantilla que la app no usa (@expo/ui, expo-glass-effect, expo-symbols, expo-device, expo-image, expo-web-browser). No quitar react-native-web, react-dom ni el bloque web de app.json: desde 2026-12-28 son necesarios para la versión web (Historia 1.4; ver sprint-change-proposal-2026-12-28.md).
   evidence: ningún archivo las importa; agrandan los builds nativos. Hay que confirmar cuáles exige expo-router antes de quitarlas.
 - source_spec: `_bmad-output/implementation-artifacts/spec-1-1-crear-el-proyecto-base-de-la-app.md`
   summary: Reemplazar ícono, splash y colores de la plantilla por la marca "Biblioteca" (incluido splash oscuro).
@@ -27,3 +27,18 @@
 - source_spec: `_bmad-output/implementation-artifacts/spec-1-2-iniciar-sesion-con-google.md`
   summary: Revisar antes de producción la opción "Skip nonce checks" de Supabase para Google y documentar su efecto.
   evidence: docs/setup-google-supabase.md la recomienda para iOS nativo; reduce la protección contra reutilización de tokens.
+- source_spec: `_bmad-output/implementation-artifacts/spec-1-3-iniciar-sesion-con-apple.md`
+  summary: Decidir cómo revocar Apple para Lectores que entraron desde Android o web (sin authorizationCode no hay refresh token en apple_tokens).
+  evidence: El flujo OAuth web de Apple no entrega authorizationCode; la Historia 10.1 no podrá revocar a esos Lectores.
+- source_spec: `_bmad-output/implementation-artifacts/spec-1-3-iniciar-sesion-con-apple.md`
+  summary: Cifrar apple_tokens.refresh_token (Supabase Vault o pgsodium) o documentar por qué no, antes de producción.
+  evidence: Es una credencial de larga duración guardada como texto; RLS no protege de respaldos ni de quien tenga la clave secret.
+- source_spec: `_bmad-output/implementation-artifacts/spec-1-3-iniciar-sesion-con-apple.md`
+  summary: Cargar los secretos de apple-token-exchange dentro del handler y responder 500 con log config_missing si faltan.
+  evidence: Hoy un secreto faltante tumba la función al arrancar y solo queda el error genérico de arranque.
+- source_spec: `_bmad-output/implementation-artifacts/spec-1-3-iniciar-sesion-con-apple.md`
+  summary: Completar la guía de Apple con el dominio de correo para la retransmisión privada y el endpoint de notificaciones servidor a servidor.
+  evidence: Sin ellos no llegan correos a direcciones @privaterelay.appleid.com y la app no se entera si el Lector revoca Apple.
+- source_spec: `_bmad-output/implementation-artifacts/spec-1-3-iniciar-sesion-con-apple.md`
+  summary: Botón de Apple con estilo de marca en Android.
+  evidence: Android usa el botón genérico de la app; solo iOS usa el oficial.

@@ -98,6 +98,14 @@ module.exports = defineConfig([
     },
   },
   {
+    // Edge Functions run on Deno: outside the app layers, with npm:/jsr: specifiers that Node's
+    // resolver does not know. They are type-checked by `npm run test:functions`.
+    files: ['supabase/functions/**/*.ts'],
+    rules: {
+      'import/no-unresolved': ['error', { ignore: ['^npm:', '^jsr:', '^node:'] }],
+    },
+  },
+  {
     files: ['src/domain/**/*.{js,jsx,ts,tsx}'],
     rules: {
       '@typescript-eslint/no-require-imports': 'error',

@@ -4,15 +4,17 @@
 
 ## Goal
 
-El Lector instala la app en iPhone o Android, entra con Apple o Google, elige su país y acepta el tratamiento de datos (Ley 1581); la sesión persiste entre aperturas. Esta épica también deja la base técnica sobre la que se construye todo lo demás: proyecto Expo con la estructura por capas, i18n, lint de límites, pruebas, base SQLite por Lector y el patrón `Result<T, AppError>`. Al cerrarla, el fundador tiene la app corriendo en sus dos teléfonos con una cuenta real en el proyecto Supabase `dev`. No existe documento de UX todavía.
+El Lector usa la app en iPhone, Android o el navegador web, entra con Apple o Google, elige su país y acepta el tratamiento de datos (Ley 1581); la sesión persiste entre aperturas. Esta épica también deja la base técnica sobre la que se construye todo lo demás: proyecto Expo con la estructura por capas, i18n, lint de límites, pruebas, base SQLite por Lector y el patrón `Result<T, AppError>`. Al cerrarla, el fundador tiene la app corriendo en sus dos teléfonos con una cuenta real en el proyecto Supabase `dev`. No existe documento de UX todavía.
 
 ## Stories
 
 - Story 1.1: Crear el proyecto base de la app
 - Story 1.2: Iniciar sesión con Google
 - Story 1.3: Iniciar sesión con Apple
-- Story 1.4: Onboarding con país y consentimiento de datos
-- Story 1.5: Base local por Lector
+- Story 1.4: Versión web base y despliegue
+- Story 1.5: Iniciar sesión en la web con Google y Apple
+- Story 1.6: Onboarding con país y consentimiento de datos
+- Story 1.7: Base local por Lector
 
 ## Requirements & Constraints
 
@@ -41,11 +43,14 @@ El Lector instala la app en iPhone o Android, entra con Apple o Google, elige su
 - **Convenciones:** `snake_case` en BD, `PascalCase`/`camelCase` en TS, conversión solo en `src/data` (con pruebas unitarias). Componentes `PascalCase.tsx`, resto `kebab-case.ts`. Vocabulario en código en inglés (`Reader`, etc.). Fechas ISO 8601 UTC en SQLite/TS, `timestamptz` en Postgres. `src/data` devuelve `Result<T, AppError>` y no lanza a las features; `AppError.code` estable traducido por i18n. Toda cadena visible pasa por i18n. Pruebas unitarias obligatorias en `src/domain`.
 - **Analítica:** eventos solo declarados en `src/data/analytics/events.ts`, sin PII (solo ids y códigos; nunca correos).
 - **Operación:** proyectos Supabase `dev` y `prod` separados, plan gratuito, en la cuenta personal del fundador (no la institucional); migraciones primero a `dev`. Apple: Services ID primero en los Client IDs del proveedor Apple y URL de redirección del deep link registrada; el client secret de Apple para OAuth (Android) se rota cada 6 meses.
+- **Web (desde H1):** mismo alcance que el móvil salvo funciones del teléfono. Sitio estático (`npx expo export -p web`, `web.output: "static"`, Metro empaqueta `.wasm`) en Cloudflare Pages (`dev` con vista previa por rama, `prod`), con encabezados `Cross-Origin-Opener-Policy: same-origin` y `Cross-Origin-Embedder-Policy: credentialless` (`crossOriginIsolated` verdadero). Login web: `signInWithOAuth` de Supabase con PKCE y redirección a la URL web, para Google y Apple; sin SDK nativo ni `apple-token-exchange` (solo iPhone). Sesión en `localStorage` (adaptador `.web.ts`, sin `expo-secure-store`). SQLite en OPFS, un archivo por `uid`, mismas migraciones. En web no existe `withExclusiveTransactionAsync`: la cola de escritura usa una cola en memoria + `withTransactionAsync`. Una sola pestaña activa: la segunda muestra un aviso y no escribe. Diferencias por plataforma solo en archivos `*.web.ts`/`*.native.ts` dentro de `src/data` (y `src/ui` si es visual), nunca `Platform.OS` repartido por las features. URLs web registradas en las Redirect URLs de Supabase y en el Services ID de Apple. Cada historia con UI se verifica también en web (pantalla ancha, uso con teclado).
 - **Fuera de alcance:** vincular cuentas Apple y Google del mismo Lector (son cuentas distintas en el MVP); sistema de diseño y navegación detallada (pendiente de UX).
 
 ## Cross-Story Dependencies
 
 - 1.1 es la base de todas: estructura, i18n, lint, runner de pruebas y perfiles EAS.
 - 1.2 y 1.3 necesitan el proyecto Supabase `dev` y el cliente de `src/data/supabase`; 1.2 establece la pantalla de entrada, la persistencia de sesión y "Cerrar sesión" que 1.3 reutiliza.
-- 1.4 depende de tener sesión (1.2/1.3) y crea `consents`/`profiles`; el país en Perfil se muestra desde la base local en 1.5.
-- 1.5 depende de 1.4 (perfil creado) y deja SQLite, migraciones, hooks y `Result<T, AppError>` listos para la Épica 2, que añade outbox y sync y completa el cierre de sesión con cambios pendientes. La Épica 4 añade el cambio de país en Perfil y la tabla `stores`.
+- 1.4 depende de 1.1 y 1.2 (cliente de Supabase): deja el sitio web estático, los encabezados COOP/COEP, el adaptador de sesión web y la URL de vista previa; el botón de Google queda deshabilitado en web hasta 1.5.
+- 1.5 depende de 1.4 y reutiliza el camino OAuth + PKCE de Android de 1.3; mismo `uid` que en el teléfono.
+- 1.6 depende de tener sesión (1.2/1.3, y 1.5 en web) y crea `consents`/`profiles`; el país en Perfil se muestra desde la base local en 1.7.
+- 1.7 depende de 1.6 (perfil creado), cubre también web (OPFS, una sola pestaña) y deja SQLite, migraciones, hooks y `Result<T, AppError>` listos para la Épica 2, que añade outbox y sync y completa el cierre de sesión con cambios pendientes. La Épica 4 añade el cambio de país en Perfil y la tabla `stores`.

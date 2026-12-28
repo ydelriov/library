@@ -1,7 +1,7 @@
 ---
 title: 'Propuesta de cambio: versión web para lectores desde H1'
 date: 2026-12-28
-status: draft
+status: approved
 scope: moderate
 trigger: 'Decisión del fundador durante la Historia 1.3'
 ---
