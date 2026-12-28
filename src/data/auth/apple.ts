@@ -8,13 +8,11 @@ import { appError, err, ok, type AppErrorCode, type Result } from '@/domain/resu
 
 import { getSupabase, isSupabaseConfigured } from '../supabase/client';
 import type { SignedInReader } from './google';
+import { codeFromCallbackError, codeFromSupabaseError, readOAuthCallback } from './oauth-callback';
 
 /** Deep link the Android web flow returns to. Registered in Supabase's Redirect URLs. */
 export const APPLE_REDIRECT_URL = 'library://auth-callback';
 export const APPLE_TOKEN_EXCHANGE_FUNCTION = 'apple-token-exchange';
-
-// Errors Apple's web flow puts in the callback when the Reader backs out.
-const CANCEL_ERRORS = new Set(['access_denied', 'user_cancelled_authorize']);
 
 let inFlight = false;
 
@@ -35,10 +33,6 @@ export async function isAppleSignInAvailable(): Promise<boolean> {
   } catch {
     return false;
   }
-}
-
-function codeFromSupabaseError(error: unknown): AppErrorCode {
-  return isAuthRetryableFetchError(error) ? 'auth_network' : 'auth_unknown';
 }
 
 function codeFromAppleError(error: unknown): AppErrorCode {
@@ -114,25 +108,6 @@ async function signInNative(supabase: SupabaseClient): Promise<Result<SignedInRe
   return ok({ userId: data.user.id });
 }
 
-/** Reads the callback's parameters from the query and the fragment. */
-function callbackParams(url: string): Map<string, string> {
-  const params = new Map<string, string>();
-  const query = url.split('#')[0].split('?')[1] ?? '';
-  const fragment = url.split('#')[1] ?? '';
-  for (const part of [query, fragment]) {
-    for (const pair of part.split('&')) {
-      if (!pair) continue;
-      const [key, ...rest] = pair.split('=');
-      try {
-        params.set(decodeURIComponent(key), decodeURIComponent(rest.join('=').replace(/\+/g, ' ')));
-      } catch {
-        // Ignores a malformed pair.
-      }
-    }
-  }
-  return params;
-}
-
 async function signInWeb(supabase: SupabaseClient): Promise<Result<SignedInReader>> {
   const { data, error } = await supabase.auth.signInWithOAuth({
     provider: 'apple',
@@ -144,20 +119,19 @@ async function signInWeb(supabase: SupabaseClient): Promise<Result<SignedInReade
   const result = await WebBrowser.openAuthSessionAsync(data.url, APPLE_REDIRECT_URL);
   if (result.type !== 'success') return err(appError('auth_cancelled'));
 
-  const params = callbackParams(result.url);
-  const callbackError = params.get('error');
-  if (callbackError) {
+  const callback = readOAuthCallback(result.url);
+  if (callback.error) {
     return err(
       appError(
-        CANCEL_ERRORS.has(callbackError) ? 'auth_cancelled' : 'auth_unknown',
-        new Error(`OAuth callback error: ${callbackError}`),
+        codeFromCallbackError(callback.error),
+        new Error(`OAuth callback error: ${callback.error}`),
       ),
     );
   }
-  const code = params.get('code');
+  const code = callback.code;
   if (!code) return err(appError('auth_unknown', new Error('OAuth callback without code')));
 
-  const flowId = params.get('sb_flow_id') ?? data.flowId ?? undefined;
+  const flowId = callback.flowId ?? data.flowId ?? undefined;
   const exchange = await supabase.auth.exchangeCodeForSession(code, flowId ? { flowId } : undefined);
   if (exchange.error) return err(appError(codeFromSupabaseError(exchange.error), exchange.error));
   if (!exchange.data.user) {

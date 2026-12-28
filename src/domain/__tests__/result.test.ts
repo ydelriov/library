@@ -1,4 +1,4 @@
-import { appError, err, ok, type Result } from '../result';
+import { appError, err, isAppErrorCode, ok, type Result } from '../result';
 
 describe('Result', () => {
   it('ok wraps a value', () => {
@@ -23,5 +23,13 @@ describe('Result', () => {
       throw new Error('unexpected');
     }
     expect(result.error.code).toBe('auth_cancelled');
+  });
+
+  it('recognizes only known error codes', () => {
+    expect(isAppErrorCode('auth_network')).toBe(true);
+    expect(isAppErrorCode('auth_nope')).toBe(false);
+    expect(isAppErrorCode('toString')).toBe(false);
+    expect(isAppErrorCode(undefined)).toBe(false);
+    expect(isAppErrorCode(['auth_network'])).toBe(false);
   });
 });

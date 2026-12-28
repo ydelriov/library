@@ -29,6 +29,8 @@ export default function RootLayout() {
         <Stack.Protected guard={!signedIn}>
           <Stack.Screen name="sign-in" />
         </Stack.Protected>
+        {/* Web sign-in return (Historia 1.5): reachable signed in or out. */}
+        <Stack.Screen name="auth-callback" />
       </Stack>
       <StatusBar style="auto" />
     </>

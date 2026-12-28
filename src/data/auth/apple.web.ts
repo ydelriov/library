@@ -1,24 +1,25 @@
-import { appError, err, type Result } from '@/domain/result';
+import type { Result } from '@/domain/result';
 
 import { isSupabaseConfigured } from '../supabase/client';
 import type { SignedInReader } from './google';
+import { startWebSignIn } from './web-oauth.web';
 
 /**
  * Web variant of ./apple.ts with the same exports the features use and no expo-apple-authentication
- * (it must stay out of the web bundle). Signing in with Apple from the browser arrives in
- * Historia 1.5; until then the button is not offered.
+ * (it must stay out of the web bundle). "Continuar con Apple" is Supabase's OAuth with PKCE and a
+ * full-page redirect (./web-oauth.web.ts), never `apple-token-exchange` (iPhone only).
  */
 
 export function isAppleSignInConfigured(): boolean {
   return isSupabaseConfigured();
 }
 
-/** "Continuar con Apple" is hidden on the web until Historia 1.5. */
+/** "Continuar con Apple" is offered in the browser when Supabase is configured. */
 export async function isAppleSignInAvailable(): Promise<boolean> {
-  return false;
+  return isSupabaseConfigured();
 }
 
-/** Not available on the web yet: never calls any SDK. */
+/** Leaves for Apple; the signed-in Reader arrives on `/auth-callback`. */
 export async function signInWithApple(): Promise<Result<SignedInReader>> {
-  return err(appError('auth_not_configured', new Error('Apple sign-in unsupported on web')));
+  return startWebSignIn('apple');
 }

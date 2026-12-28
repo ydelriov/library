@@ -1,6 +1,7 @@
 import { appError, err, ok, type Result } from '@/domain/result';
 
 import { getSupabase, isSupabaseConfigured } from '../supabase/client';
+import { startWebSignIn } from './web-oauth.web';
 
 export interface SignedInReader {
   userId: string;
@@ -8,23 +9,26 @@ export interface SignedInReader {
 
 /**
  * Web variant of ./google.ts with the same exports and no native Google SDK (it must stay out of
- * the web bundle). Signing in from the browser arrives in Historia 1.5 (OAuth with PKCE); until
- * then the sign-in screen shows the button disabled with a message.
+ * the web bundle). "Continuar con Google" is Supabase's OAuth with PKCE and a full-page redirect
+ * (./web-oauth.web.ts); the session arrives on `/auth-callback`.
  */
 
-/** On the web Google only needs Supabase (Historia 1.5 uses Supabase's OAuth redirect). */
+/** On the web Google only needs Supabase (the Google client lives in the Supabase project). */
 export function isGoogleSignInConfigured(): boolean {
   return isSupabaseConfigured();
 }
 
-/** Whether "Continuar con Google" works on this platform. False on the web until Historia 1.5. */
+/** "Continuar con Google" works in the browser. */
 export function isGoogleSignInSupported(): boolean {
-  return false;
+  return true;
 }
 
-/** Not available on the web yet: never calls any SDK. */
+/**
+ * Leaves for Google. The promise only resolves when the redirect cannot start (or the Reader comes
+ * back with the browser's back button); the signed-in Reader arrives on `/auth-callback`.
+ */
 export async function signInWithGoogle(): Promise<Result<SignedInReader>> {
-  return err(appError('auth_not_configured', new Error('Google sign-in unsupported on web')));
+  return startWebSignIn('google');
 }
 
 /** Signs out of Supabase in this browser. The local session is always removed. */

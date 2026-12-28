@@ -1,12 +1,13 @@
-# Versión web: vista previa local y despliegue en Cloudflare Pages (Historia 1.4)
+# Versión web: vista previa local, despliegue en Cloudflare Pages e inicio de sesión (Historias 1.4 y 1.5)
 
 La web es un **sitio estático**: `npm run web:build` (`expo export -p web`) escribe en `dist/` un
-HTML por ruta (`index.html`, `sign-in.html`, …), los bundles en `dist/_expo/` y una copia de
+HTML por ruta (`index.html`, `sign-in.html`, `auth-callback.html`, …), los bundles en `dist/_expo/` y una copia de
 `public/_headers`. No hace falta servidor propio: Cloudflare Pages (plan gratuito) sirve la carpeta
 `dist/` tal cual.
 
-> Hasta la Historia 1.5 la web no permite iniciar sesión: "Continuar con Google" aparece atenuado
-> con el texto "Pronto podrás entrar desde la web" y el botón de Apple no se muestra.
+> Desde la Historia 1.5 la web permite entrar con Google y con Apple (redirección de página completa
+> a `/auth-callback`). Para que funcione con cuentas reales hay que registrar las URLs de la
+> sección 7 en Supabase.
 
 ## 1. Vista previa local
 
@@ -36,10 +37,15 @@ npm run test:web
 `test:web` exporta el sitio (en una carpeta temporal, con configuración de prueba), lo sirve con
 `scripts/serve-web.mjs` y lo abre en Chromium sin ventana. Comprueba: un HTML por ruta y `_headers`
 copiado; que el bundle no contiene `expo-secure-store` ni los SDK nativos de Google y Apple; los
-encabezados COOP/COEP; `crossOriginIsolated === true`; la pantalla de entrada (Google atenuado con su
-texto, sin Apple, tocarlo no hace nada); el ancho máximo de 480 px centrado en una ventana de
-1440 px; que Tab llega al botón con indicador de foco visible; y que la sesión se guarda en
-`localStorage` y se borra al cerrar sesión.
+encabezados COOP/COEP; `crossOriginIsolated === true`; la pantalla de entrada (Google y Apple
+activos); el ancho máximo de 480 px centrado en una ventana de 1440 px; que Tab llega a los botones
+con indicador de foco visible; y que la sesión se guarda en `localStorage` y se borra al cerrar
+sesión. Además recorre el inicio de sesión web con Supabase **simulado** (`page.route`, ninguna
+petición sale del equipo): entrar con Google y con Apple, doble clic (una sola redirección), cancelar,
+red caída al canjear con "Reintentar" del mismo proveedor, código rechazado, recarga de
+`/auth-callback` con y sin sesión, la página que vuelve de la caché de atrás/adelante (los botones
+se reactivan; se simula el evento `pageshow`, porque Chromium sin ventana no usa esa caché: el botón
+"Atrás" real se comprueba a mano, sección 7.3) y cerrar sesión.
 
 ## 2. Encabezados de aislamiento (`public/_headers`)
 
@@ -106,8 +112,8 @@ Con el repositorio conectado, cada push despliega solo:
 - cada commit tiene además su URL fija `https://<hash>.library-dev.pages.dev`
 
 Las URL de cada despliegue aparecen en **Workers & Pages → library-dev → Deployments** y en el
-check de Cloudflare del commit en GitHub. La Historia 1.5 registra estas URL como redirecciones en
-Supabase, Google y el Services ID de Apple.
+check de Cloudflare del commit en GitHub. Para poder iniciar sesión en ellas hay que registrarlas
+en Supabase (sección 7).
 
 ## 5. Comprobar un despliegue
 
@@ -128,7 +134,8 @@ Supabase, Google y el Services ID de Apple.
    Debe mostrar `cross-origin-opener-policy: same-origin` y
    `cross-origin-embedder-policy: credentialless`.
 3. Abre la web en una ventana ancha: el contenido queda centrado (máximo 480 px). Con la tecla Tab
-   el foco llega a "Continuar con Google" con un borde azul visible.
+   el foco llega a "Continuar con Apple" y "Continuar con Google" con un borde azul visible.
+4. Inicia sesión con Google y con Apple (sección 7.3).
 
 ## 6. Si algo falla
 
@@ -140,3 +147,82 @@ Supabase, Google y el Services ID de Apple.
 - **Una imagen o script de otro dominio no carga** y la consola menciona COEP/CORP: el recurso exige
   credenciales. Anótalo en la historia que lo usa; no quites los encabezados, SQLite en web los
   necesita.
+- **Al volver de Google o Apple quedas otra vez en la pantalla de entrada, sin sesión y sin ningún
+  mensaje** (por un instante la dirección muestra la *Site URL* con `?code=…`): Supabase no reconoció
+  la URL de regreso y devolvió el código a la *Site URL*, que no lo canjea. Agrega la URL del
+  despliegue a **Redirect URLs** (sección 7.1).
+- **"No pudimos iniciar sesión" justo al volver**: el código caducó o se abrió en otro navegador.
+  El verificador PKCE vive en el `localStorage` del navegador que empezó el inicio de sesión: hay
+  que terminar en el mismo navegador y en la misma URL (no empezar en `localhost` y volver a
+  `pages.dev`).
+
+## 7. Iniciar sesión en la web (Historia 1.5)
+
+"Continuar con Google" y "Continuar con Apple" usan `signInWithOAuth` de Supabase con PKCE y
+**redirección de página completa** (no ventana emergente: con COOP `same-origin` la ventana
+emergente pierde la comunicación con la página). El recorrido es:
+
+1. La web guarda el verificador PKCE en `localStorage` y el proveedor elegido en `sessionStorage`
+   (solo para que "Reintentar" repita el mismo proveedor) y navega a
+   `https://<ref>.supabase.co/auth/v1/authorize?provider=google|apple&redirect_to=<origen>/auth-callback`.
+2. Google o Apple vuelven a **Supabase** (`https://<ref>.supabase.co/auth/v1/callback`), y Supabase
+   redirige a `<origen>/auth-callback?code=…`.
+3. `/auth-callback` canjea el código por la sesión (`exchangeCodeForSession`) y lleva al inicio. Si
+   el Lector canceló, vuelve a la entrada sin mensaje; si falla la red o el código, vuelve a la
+   entrada con el mensaje y "Reintentar" (en la dirección solo quedan el código de error y el
+   proveedor, nunca datos personales).
+
+En la web no se usan los SDK nativos ni la Edge Function `apple-token-exchange` (solo iPhone).
+
+### 7.1 URLs en Supabase
+
+En el proyecto `library-dev`: **Authentication → URL Configuration**.
+
+- **Site URL**: `https://library-dev.pages.dev` (la URL de producción del proyecto de Pages; es el
+  destino por defecto cuando una URL de regreso no está permitida).
+- **Redirect URLs** (además de `library://auth-callback`, que ya usa Apple en Android):
+
+  | URL | Para qué |
+  |-----|----------|
+  | `https://library-dev.pages.dev/**` | rama `main` |
+  | `https://*.library-dev.pages.dev/**` | vistas previas por rama y por commit |
+  | `http://localhost:8081/**` | `npx expo start --web` |
+  | `http://localhost:4173/**` | `npm run web:serve` (opcional) |
+
+  El `*` de Supabase cubre un solo nivel de subdominio (`feat-web-base.library-dev.pages.dev`) y
+  `**` cualquier ruta, incluida `/auth-callback`. Cuando exista `prod` (Épica 10) su Supabase
+  tendrá solo su propia URL, sin comodines de vista previa.
+
+### 7.2 Google y Apple: sin URLs web propias
+
+Google y el Services ID de Apple **solo** conocen la URL de callback de Supabase; las URLs de la web
+(producción, vistas previas, `localhost`) se registran únicamente en Supabase (7.1).
+
+- **Google**: en el cliente OAuth **web** (`library-web`), *URI de redireccionamiento autorizados*
+  → `https://<ref>.supabase.co/auth/v1/callback` (ver `docs/setup-google-supabase.md`, paso 2).
+  No hace falta agregar orígenes de JavaScript.
+- **Apple**: el Services ID `com.ydelriov.library.web` ya tiene como *Return URL*
+  `https://<ref>.supabase.co/auth/v1/callback` (paso 6.1 de la misma guía). Nada más que agregar.
+
+### 7.3 Verificar con cuentas reales
+
+1. Abre la URL del despliegue (o `npx expo start --web`) → **Continuar con Google** → elige tu
+   cuenta → vuelves por `/auth-callback` al inicio con el saludo. Repite con **Continuar con Apple**.
+2. Recarga la página: sigues dentro. **Cerrar sesión** te devuelve a la entrada.
+3. Empieza con Google y pulsa **Atrás** del navegador en la pantalla de Google: vuelves a la entrada
+   con los botones activos (no se queda en "Entrando…") y sin mensaje; tocar de nuevo un botón
+   vuelve a ir al proveedor. Repite en Safari y Firefox, que usan la caché de atrás/adelante de
+   forma distinta. Cancelar en la pantalla de Google también te deja en la entrada sin mensaje.
+4. **Mismo `uid` en teléfono y web**: entra con la misma cuenta de Google (o de Apple) en el teléfono
+   y en la web. En Supabase, **Authentication → Users** debe mostrar **un solo** usuario para esa
+   cuenta (mismo *UID*, con el proveedor en la columna *Provider*). En la web también puedes verlo
+   en la consola del navegador:
+
+   ```js
+   JSON.parse(localStorage.getItem('sb-library-auth')).user.id
+   ```
+
+   Si aparecen dos usuarios con el mismo correo, uno por plataforma, revisa que el proveedor de
+   Supabase tenga los IDs de cliente correctos (Google: el cliente web primero; Apple: el Services
+   ID primero y luego el bundle ID). Para Apple con "Ocultar mi correo" el `uid` coincide igual: lo
+   determina el identificador de Apple, no el correo.

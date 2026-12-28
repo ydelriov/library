@@ -2,11 +2,16 @@ import type * as NativeGoogle from '../google';
 import * as WebGoogle from '../google.web';
 
 const mockAuth = { signOut: jest.fn(), signInWithIdToken: jest.fn() };
+const mockStartWebSignIn = jest.fn();
 let mockConfigured = true;
 
 jest.mock('../../supabase/client', () => ({
   getSupabase: () => (mockConfigured ? { auth: mockAuth } : null),
   isSupabaseConfigured: () => mockConfigured,
+}));
+
+jest.mock('../web-oauth.web', () => ({
+  startWebSignIn: (...args: unknown[]) => mockStartWebSignIn(...args),
 }));
 
 // The web variant must stay a drop-in replacement for the native module (checked by tsc).
@@ -28,8 +33,8 @@ describe('google.web', () => {
     );
   });
 
-  it('is not supported on the web yet', () => {
-    expect(WebGoogle.isGoogleSignInSupported()).toBe(false);
+  it('is supported on the web', () => {
+    expect(WebGoogle.isGoogleSignInSupported()).toBe(true);
   });
 
   it('is configured when Supabase is', () => {
@@ -38,9 +43,11 @@ describe('google.web', () => {
     expect(WebGoogle.isGoogleSignInConfigured()).toBe(false);
   });
 
-  it('never signs in nor calls Supabase', async () => {
+  it('starts the web OAuth redirect, never the native SDK flow', async () => {
+    mockStartWebSignIn.mockResolvedValueOnce({ ok: false, error: { code: 'auth_cancelled' } });
     const result = await WebGoogle.signInWithGoogle();
-    expect(result).toMatchObject({ ok: false, error: { code: 'auth_not_configured' } });
+    expect(mockStartWebSignIn).toHaveBeenCalledWith('google');
+    expect(result).toMatchObject({ ok: false, error: { code: 'auth_cancelled' } });
     expect(mockAuth.signInWithIdToken).not.toHaveBeenCalled();
   });
 

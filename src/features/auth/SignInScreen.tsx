@@ -1,15 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import {
-  ActivityIndicator,
-  Platform,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  useColorScheme,
-  View,
-} from 'react-native';
+import { Platform, Pressable, ScrollView, StyleSheet, Text, useColorScheme, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import {
@@ -22,37 +13,21 @@ import {
   isGoogleSignInSupported,
   signInWithGoogle,
 } from '@/data/auth/google';
-import type { AppErrorCode, AppError, Result } from '@/domain/result';
+import { isAppErrorCode, type AppErrorCode, type AppError, type Result } from '@/domain/result';
 
 import { AppleSignInButton } from './AppleSignInButton';
-
-const palette = {
-  light: {
-    background: '#FFFFFF',
-    text: '#1A1A1A',
-    muted: '#4A4A4A',
-    button: '#1A1A1A',
-    // `button` at 50% over the background: dims without fading the focus ring.
-    buttonDisabled: '#8C8C8C',
-    buttonText: '#FFFFFF',
-    error: '#B3261E',
-    focus: '#0B57D0',
-  },
-  dark: {
-    background: '#121212',
-    text: '#F2F2F2',
-    muted: '#C7C7C7',
-    button: '#F2F2F2',
-    buttonDisabled: '#828282',
-    buttonText: '#121212',
-    error: '#F2B8B5',
-    focus: '#A8C7FA',
-  },
-};
+import {
+  palette,
+  ProviderButton,
+  providerStyles,
+  type FocusableState,
+} from './ProviderButton';
 
 // Outcomes that are not errors for the Reader: closing the sheet or a duplicate tap.
 const SILENT_CODES: readonly AppErrorCode[] = ['auth_cancelled', 'auth_in_progress'];
 const RETRYABLE_CODES: readonly AppErrorCode[] = ['auth_network', 'auth_unknown'];
+// The only codes app/auth-callback.tsx puts in the URL to be shown.
+const URL_CODES: readonly AppErrorCode[] = RETRYABLE_CODES;
 
 type Provider = 'google' | 'apple';
 
@@ -61,19 +36,38 @@ const SIGN_IN: Record<Provider, () => Promise<Result<unknown, AppError>>> = {
   apple: signInWithApple,
 };
 
-export function SignInScreen() {
+function isProvider(value: unknown): value is Provider {
+  return value === 'google' || value === 'apple';
+}
+
+export interface SignInScreenProps {
+  /**
+   * Outcome of a web sign-in that came back through `/auth-callback` (URL parameters, so they are
+   * untrusted: only `auth_network` and `auth_unknown` are shown, anything else is ignored).
+   */
+  initialError?: unknown;
+  /** Provider that was tried, so "Reintentar" repeats it. */
+  initialProvider?: unknown;
+}
+
+function initialErrorCode(value: unknown): AppErrorCode | null {
+  return isAppErrorCode(value) && URL_CODES.includes(value) ? value : null;
+}
+
+export function SignInScreen({ initialError, initialProvider }: SignInScreenProps = {}) {
   const { t } = useTranslation();
   const scheme = useColorScheme() === 'dark' ? 'dark' : 'light';
   const colors = palette[scheme];
-  // On the web Google is shown disabled with a message until Historia 1.5.
-  const googleSupported = isGoogleSignInSupported();
-  const googleSetUp = isGoogleSignInConfigured();
-  const googleConfigured = googleSupported && googleSetUp;
+  const googleConfigured = isGoogleSignInSupported() && isGoogleSignInConfigured();
   const appleConfigured = isAppleSignInConfigured();
   const [appleAvailable, setAppleAvailable] = useState(false);
   const [loading, setLoading] = useState<Provider | null>(null);
-  const [lastProvider, setLastProvider] = useState<Provider>('google');
-  const [signInError, setErrorCode] = useState<AppErrorCode | null>(null);
+  const [lastProvider, setLastProvider] = useState<Provider>(
+    isProvider(initialProvider) ? initialProvider : 'google',
+  );
+  const [signInError, setErrorCode] = useState<AppErrorCode | null>(() =>
+    initialErrorCode(initialError),
+  );
   // Guards a double tap that arrives before the disabled state is rendered.
   const busy = useRef(false);
 
@@ -98,6 +92,7 @@ export function SignInScreen() {
     setLoading(provider);
     setLastProvider(provider);
     setErrorCode(null);
+    // On the web a successful start leaves the page (full redirect) and this never resolves.
     const result = await SIGN_IN[provider]();
     busy.current = false;
     setLoading(null);
@@ -108,17 +103,21 @@ export function SignInScreen() {
   }
 
   // The setup message only shows when no offered provider can be used; otherwise each
-  // unconfigured button is simply disabled. Where no provider is supported yet (the web until
-  // Historia 1.5), the "coming soon" message explains it, and the setup message still shows when
-  // the build lacks the Supabase variables, so a broken deploy is visible.
-  const noneSupported = !googleSupported && !appleAvailable;
-  const noneConfigured = noneSupported
-    ? !googleSetUp && !appleConfigured
-    : !googleConfigured && !(appleAvailable && appleConfigured);
+  // unconfigured button is simply disabled.
+  const noneConfigured = !googleConfigured && !(appleAvailable && appleConfigured);
   const errorCode = signInError ?? (noneConfigured ? 'auth_not_configured' : null);
 
   const googleDisabled = loading !== null || !googleConfigured;
   const appleDisabled = loading !== null || !appleConfigured;
+
+  const appleProps = {
+    label: t('signIn.apple'),
+    hint: t('signIn.appleHint'),
+    loadingLabel: t('signIn.loading'),
+    disabled: appleDisabled,
+    colors,
+    onPress: () => handleSignIn('apple'),
+  };
 
   return (
     <SafeAreaView style={[styles.safeArea, { backgroundColor: colors.background }]}>
@@ -129,27 +128,13 @@ export function SignInScreen() {
           </Text>
           <Text style={[styles.body, { color: colors.muted }]}>{t('signIn.body')}</Text>
 
-          {appleAvailable && Platform.OS === 'ios' ? (
-            <AppleSignInButton
-              label={t('signIn.apple')}
-              hint={t('signIn.appleHint')}
-              disabled={appleDisabled}
-              busy={loading === 'apple'}
-              dark={scheme === 'dark'}
-              onPress={() => handleSignIn('apple')}
-            />
+          {/* Apple's own button on iPhone, a regular button on the web (AppleSignInButton.web.tsx)
+              and on Android (web flow, no native button there). */}
+          {appleAvailable && Platform.OS !== 'android' ? (
+            <AppleSignInButton {...appleProps} busy={loading === 'apple'} dark={scheme === 'dark'} />
           ) : null}
-
-          {appleAvailable && Platform.OS !== 'ios' ? (
-            <ProviderButton
-              label={t('signIn.apple')}
-              hint={t('signIn.appleHint')}
-              loadingLabel={t('signIn.loading')}
-              loading={loading === 'apple'}
-              disabled={appleDisabled}
-              colors={colors}
-              onPress={() => handleSignIn('apple')}
-            />
+          {appleAvailable && Platform.OS === 'android' ? (
+            <ProviderButton {...appleProps} loading={loading === 'apple'} />
           ) : null}
 
           <ProviderButton
@@ -158,13 +143,9 @@ export function SignInScreen() {
             loadingLabel={t('signIn.loading')}
             loading={loading === 'google'}
             disabled={googleDisabled}
-            unavailableMessage={googleSupported ? undefined : t('signIn.webSoon')}
             colors={colors}
             onPress={() => handleSignIn('google')}
           />
-          {googleSupported ? null : (
-            <Text style={[styles.notice, { color: colors.muted }]}>{t('signIn.webSoon')}</Text>
-          )}
 
           {errorCode ? (
             <View accessibilityLiveRegion="polite" style={styles.errorBox}>
@@ -179,7 +160,7 @@ export function SignInScreen() {
                   onPress={() => handleSignIn(lastProvider)}
                   style={({ focused }: FocusableState) => [
                     styles.retry,
-                    focused ? [styles.focusRing, { outlineColor: colors.focus }] : null,
+                    focused ? [providerStyles.focusRing, { outlineColor: colors.focus }] : null,
                   ]}
                 >
                   <Text style={[styles.retryText, { color: colors.text }]}>{t('signIn.retry')}</Text>
@@ -193,59 +174,6 @@ export function SignInScreen() {
   );
 }
 
-/** react-native-web also reports keyboard focus to Pressable styles (absent on native). */
-type FocusableState = { pressed: boolean; focused?: boolean };
-
-interface ProviderButtonProps {
-  label: string;
-  hint: string;
-  loadingLabel: string;
-  loading: boolean;
-  disabled: boolean;
-  /**
-   * Shown dimmed and does nothing, but stays reachable with Tab and announces this message. A
-   * disabled button cannot be focused in the browser, so the Reader would never learn why.
-   */
-  unavailableMessage?: string;
-  colors: (typeof palette)['light'];
-  onPress: () => void;
-}
-
-function ProviderButton({
-  label,
-  hint,
-  loadingLabel,
-  loading,
-  disabled,
-  unavailableMessage,
-  colors,
-  onPress,
-}: ProviderButtonProps) {
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={unavailableMessage ? `${label}. ${unavailableMessage}` : label}
-      accessibilityHint={unavailableMessage ? undefined : hint}
-      accessibilityState={{ disabled, busy: loading }}
-      disabled={disabled && !unavailableMessage}
-      onPress={unavailableMessage ? undefined : onPress}
-      style={({ pressed, focused }: FocusableState) => [
-        styles.button,
-        {
-          backgroundColor: disabled ? colors.buttonDisabled : colors.button,
-          opacity: !disabled && pressed ? 0.8 : 1,
-        },
-        focused ? [styles.focusRing, { outlineColor: colors.focus }] : null,
-      ]}
-    >
-      {loading ? <ActivityIndicator color={colors.buttonText} /> : null}
-      <Text style={[styles.buttonText, { color: colors.buttonText }]}>
-        {loading ? loadingLabel : label}
-      </Text>
-    </Pressable>
-  );
-}
-
 const styles = StyleSheet.create({
   safeArea: { flex: 1 },
   content: { flexGrow: 1, justifyContent: 'center', padding: 24 },
@@ -253,19 +181,6 @@ const styles = StyleSheet.create({
   column: { width: '100%', maxWidth: 480, alignSelf: 'center', gap: 16 },
   title: { fontSize: 34, fontWeight: '700' },
   body: { fontSize: 17 },
-  button: {
-    minHeight: 48,
-    borderRadius: 12,
-    paddingHorizontal: 20,
-    paddingVertical: 12,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-  },
-  buttonText: { fontSize: 17, fontWeight: '600' },
-  notice: { fontSize: 15 },
-  focusRing: { outlineStyle: 'solid', outlineWidth: 3, outlineOffset: 2 },
   errorBox: { gap: 8 },
   error: { fontSize: 16 },
   retry: { minHeight: 44, justifyContent: 'center', alignSelf: 'flex-start' },

@@ -1,4 +1,4 @@
-# Conectar Google, Apple y Supabase (Historias 1.2 y 1.3)
+# Conectar Google, Apple y Supabase (Historias 1.2, 1.3 y 1.5)
 
 La app ya trae el código de "Continuar con Google". Para que funcione de verdad hay que crear el
 proyecto Supabase `dev` y los IDs de cliente OAuth de Google, y poner los valores en `.env.local`.
@@ -28,7 +28,11 @@ En <https://console.cloud.google.com> (con tu cuenta personal):
    "Biblioteca", tu correo de soporte. Mientras esté en modo *Prueba*, agrega tu cuenta de Google
    en *Usuarios de prueba*.
 3. **APIs y servicios → Credenciales → Crear credenciales → ID de cliente de OAuth**, tres veces:
-   - **Aplicación web** (nombre `library-web`). Sin orígenes ni URIs. Copia el *ID de cliente* →
+   - **Aplicación web** (nombre `library-web`). Sin orígenes de JavaScript. En *URI de
+     redireccionamiento autorizados* agrega la URL de callback de Supabase:
+     `https://<ref>.supabase.co/auth/v1/callback` (la usa el inicio de sesión desde la web,
+     Historia 1.5; las URLs de la web en sí se registran solo en Supabase, ver
+     `docs/web-deploy.md`, sección 7). Copia el *ID de cliente* →
      `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID` y también el *Secreto del cliente* (solo para Supabase,
      paso 3).
    - **iOS** con el ID de paquete `com.ydelriov.library` → copia el *ID de cliente* →
@@ -79,6 +83,10 @@ En cada teléfono (iPhone y Android) con el development build:
 3. En Supabase, **Authentication → Users** muestra tu usuario; el `uid` es el mismo tras reabrir.
 4. Toca **Cerrar sesión** → vuelves a la pantalla de entrada.
 
+En la web (Historia 1.5), Google no usa el SDK nativo sino la redirección OAuth de Supabase: el
+mismo cliente web y su secreto bastan. Las URLs web a registrar en Supabase y cómo comprobar que el
+`uid` es el mismo en el teléfono y en la web están en `docs/web-deploy.md`, sección 7.
+
 ## 6. Sign in with Apple (Historia 1.3)
 
 "Continuar con Apple" usa la hoja nativa en iPhone y el flujo web de Apple en Android (vuelve a la
@@ -101,7 +109,8 @@ En <https://developer.apple.com/account> → **Certificates, Identifiers & Profi
    **Sign in with Apple** → **Configure**:
    - *Primary App ID*: `com.ydelriov.library`.
    - *Domains and Subdomains*: `<ref>.supabase.co`.
-   - *Return URLs*: `https://<ref>.supabase.co/auth/v1/callback`.
+   - *Return URLs*: `https://<ref>.supabase.co/auth/v1/callback` (la misma sirve para Android y
+     para la web: Apple nunca ve las URLs de la web).
 3. **Keys** → **+**: nombre `library-siwa`, activa **Sign in with Apple** → *Configure* → App ID
    `com.ydelriov.library`. Descarga el `.p8` (**solo se descarga una vez**) y anota el **Key ID**.
    Guarda el `.p8` en tu gestor de contraseñas, fuera del repo.
@@ -122,7 +131,8 @@ En `library-dev`: **Authentication → Sign In / Providers → Apple**:
 4. Guarda.
 
 Luego **Authentication → URL Configuration → Redirect URLs** → agrega `library://auth-callback`.
-Sin esa URL, Supabase no devuelve el código a la app en Android.
+Sin esa URL, Supabase no devuelve el código a la app en Android. Las URLs de la web (Historia 1.5)
+van en la misma lista: ver `docs/web-deploy.md`, sección 7.1.
 
 ### 6.3 Base de datos y Edge Function
 

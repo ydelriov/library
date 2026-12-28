@@ -3,10 +3,15 @@ import * as WebApple from '../apple.web';
 
 let mockConfigured = true;
 const mockGetSupabase = jest.fn();
+const mockStartWebSignIn = jest.fn();
 
 jest.mock('../../supabase/client', () => ({
   getSupabase: () => mockGetSupabase(),
   isSupabaseConfigured: () => mockConfigured,
+}));
+
+jest.mock('../web-oauth.web', () => ({
+  startWebSignIn: (...args: unknown[]) => mockStartWebSignIn(...args),
 }));
 
 // The web variant must stay a drop-in replacement for what the features use (checked by tsc).
@@ -27,7 +32,9 @@ describe('apple.web', () => {
     );
   });
 
-  it('is never available on the web yet', async () => {
+  it('is available on the web when Supabase is configured', async () => {
+    await expect(WebApple.isAppleSignInAvailable()).resolves.toBe(true);
+    mockConfigured = false;
     await expect(WebApple.isAppleSignInAvailable()).resolves.toBe(false);
   });
 
@@ -37,9 +44,12 @@ describe('apple.web', () => {
     expect(WebApple.isAppleSignInConfigured()).toBe(false);
   });
 
-  it('returns auth_not_configured without touching Supabase', async () => {
+  it('starts the web OAuth redirect and never calls apple-token-exchange', async () => {
+    mockStartWebSignIn.mockResolvedValueOnce({ ok: false, error: { code: 'auth_network' } });
     const result = await WebApple.signInWithApple();
-    expect(result).toMatchObject({ ok: false, error: { code: 'auth_not_configured' } });
+    expect(mockStartWebSignIn).toHaveBeenCalledWith('apple');
+    expect(result).toMatchObject({ ok: false, error: { code: 'auth_network' } });
+    // Supabase (and so its functions) is only reached through web-oauth.web.
     expect(mockGetSupabase).not.toHaveBeenCalled();
   });
 });

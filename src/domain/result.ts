@@ -2,13 +2,21 @@
  * Stable error codes returned by src/data. They are data, not text: the UI translates
  * each one with `t('errors.<code>')`.
  */
-export type AppErrorCode =
-  | 'auth_cancelled'
-  | 'auth_network'
-  | 'auth_in_progress'
-  | 'auth_play_services'
-  | 'auth_not_configured'
-  | 'auth_unknown';
+export const APP_ERROR_CODES = [
+  'auth_cancelled',
+  'auth_network',
+  'auth_in_progress',
+  'auth_play_services',
+  'auth_not_configured',
+  'auth_unknown',
+] as const;
+
+export type AppErrorCode = (typeof APP_ERROR_CODES)[number];
+
+/** Whether an untrusted value (for example a URL parameter) is a known error code. */
+export function isAppErrorCode(value: unknown): value is AppErrorCode {
+  return (APP_ERROR_CODES as readonly unknown[]).includes(value);
+}
 
 export interface AppError {
   code: AppErrorCode;

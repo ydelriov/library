@@ -12,12 +12,14 @@
     "title": "Biblioteca",
     "body": "Entra para guardar y organizar tus libros.",
     "google": "Continuar con Google",
-    "googleHint": "Abre la ventana de Google para elegir tu cuenta",
+    "googleHint": "Te lleva a Google para elegir tu cuenta",
     "apple": "Continuar con Apple",
-    "appleHint": "Abre la ventana de Apple para iniciar sesión",
+    "appleHint": "Te lleva a Apple para iniciar sesión",
     "loading": "Entrando…",
-    "retry": "Reintentar",
-    "webSoon": "Pronto podrás entrar desde la web"
+    "retry": "Reintentar"
+  },
+  "authCallback": {
+    "loading": "Terminando de iniciar sesión…"
   },
   "home": {
     "signOut": "Cerrar sesión",
