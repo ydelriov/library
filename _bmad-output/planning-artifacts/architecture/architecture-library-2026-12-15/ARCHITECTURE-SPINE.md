@@ -166,6 +166,7 @@ Una feature no importa de otra feature. Una pantalla que combina varias features
   - Cada usuario tiene su propio archivo SQLite (nombrado por `uid`). La sesión de Supabase se guarda en `expo-secure-store`, separada de SQLite.
   - En web, Google y Apple usan el flujo OAuth de Supabase con PKCE y redirección a la misma URL web; no hay SDK nativo ni `apple-token-exchange` (solo aplica a iPhone). La sesión de Supabase se guarda en `localStorage` del navegador. La base local de cada usuario vive en OPFS, nombrada por `uid`.
   - Web usa una sola pestaña activa: si otra pestaña ya tiene la base abierta, la nueva muestra un aviso y no escribe.
+  - Navegadores sin `crossOriginIsolated` (Safari/WebKit, que incluye todos los de iPad y iPhone): la web funciona **solo con conexión**. `src/data` usa una variante de repositorios que lee y escribe directo en Supabase (escrituras por `sync_push`, lecturas con RLS) y no abre SQLite; la UI muestra un aviso discreto de "sin modo sin conexión en este navegador". Las features no ven la diferencia. Decisión del fundador del 2026-12-29.
 
 ### AD-12 — Esquema, versiones y release
 
