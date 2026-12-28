@@ -226,3 +226,16 @@ Google y el Services ID de Apple **solo** conocen la URL de callback de Supabase
    Supabase tenga los IDs de cliente correctos (Google: el cliente web primero; Apple: el Services
    ID primero y luego el bundle ID). Para Apple con "Ocultar mi correo" el `uid` coincide igual: lo
    determina el identificador de Apple, no el correo.
+
+## 8. Publicar en GitHub Pages (alternativa)
+
+El flujo `.github/workflows/deploy-web.yml` publica la web en `https://ydelriov.github.io/library/` cada vez que se sube algo a `main` (o a mano desde la pestaña Actions).
+
+1. **Requisito de GitHub:** Pages en un repositorio privado necesita un plan pago (GitHub Pro). Con el plan gratuito, el repositorio tiene que ser público. El sitio publicado es visible para cualquiera con el enlace, aunque el repositorio sea privado.
+2. **Activar Pages:** Settings → Pages → Source: **GitHub Actions**.
+3. **Variables (opcional):** Settings → Secrets and variables → Actions → Variables: `EXPO_PUBLIC_SUPABASE_URL`, `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `EXPO_PUBLIC_POSTHOG_KEY`. Sin ellas, la web muestra "La app todavía no está configurada".
+4. **Supabase:** agregar `https://ydelriov.github.io/library/**` a las Redirect URLs.
+
+**Limitación:** GitHub Pages no permite encabezados propios, así que no envía COOP/COEP y ningún navegador queda con `crossOriginIsolated`. Desde la Historia 1.7, la web publicada en Pages funciona como en Safari: **solo con conexión**, sin base local. Para el modo sin conexión en Chrome, Edge y Firefox hay que publicar en Cloudflare Pages (secciones 1 a 7).
+
+La subruta `/library` se define con `EXPO_PUBLIC_BASE_URL` (ver `.env.example`); en Cloudflare Pages se deja vacía.

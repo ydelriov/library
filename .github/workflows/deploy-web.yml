@@ -1,0 +1,55 @@
+# Publica la versión web en GitHub Pages (https://ydelriov.github.io/library/).
+# Requisito: Settings → Pages → Source: "GitHub Actions".
+# Las variables de Supabase se toman de Settings → Secrets and variables → Actions → Variables;
+# si no existen, la web muestra el aviso "La app todavía no está configurada".
+name: Desplegar web (GitHub Pages)
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: Exportar la web estática
+        run: npx expo export -p web
+        env:
+          EXPO_PUBLIC_BASE_URL: /library
+          EXPO_PUBLIC_SUPABASE_URL: ${{ vars.EXPO_PUBLIC_SUPABASE_URL }}
+          EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ vars.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY }}
+          EXPO_PUBLIC_POSTHOG_KEY: ${{ vars.EXPO_PUBLIC_POSTHOG_KEY }}
+      - name: Preparar para GitHub Pages
+        # .nojekyll: sin él, Pages ignora la carpeta _expo. 404.html: rutas desconocidas abren la app.
+        run: |
+          touch dist/.nojekyll
+          cp dist/index.html dist/404.html
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

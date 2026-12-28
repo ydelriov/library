@@ -32,6 +32,9 @@ export type {
 
 /** Web route the provider returns to. Registered in Supabase's Redirect URLs (docs/web-deploy.md). */
 export const WEB_CALLBACK_PATH = '/auth-callback';
+
+/** Sub-path the web is served under (e.g. `/library` on GitHub Pages); empty at the domain root. */
+const BASE_PATH = (process.env.EXPO_PUBLIC_BASE_URL ?? '').replace(/\/+$/, '');
 /** `sessionStorage` key of the pending sign-in: `{ provider, flowId }`. No personal data. */
 export const PENDING_SIGN_IN_KEY = 'library-oauth-pending';
 
@@ -130,7 +133,7 @@ export async function startWebSignIn(provider: WebSignInProvider): Promise<WebSi
       provider,
       options: {
         // The provider also travels in the URL, so "Reintentar" works without sessionStorage.
-        redirectTo: `${origin}${WEB_CALLBACK_PATH}?provider=${provider}`,
+        redirectTo: `${origin}${BASE_PATH}${WEB_CALLBACK_PATH}?provider=${provider}`,
         skipBrowserRedirect: true,
       },
     });

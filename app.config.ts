@@ -25,10 +25,14 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     plugins.push([GOOGLE_PLUGIN, { iosUrlScheme: toIosUrlScheme(iosClientId) }]);
   }
 
+  // Web published under a sub-path (GitHub Pages: /library). Empty for Cloudflare Pages and native.
+  const baseUrl = process.env.EXPO_PUBLIC_BASE_URL;
+
   return {
     ...config,
     name: config.name ?? 'Biblioteca',
     slug: config.slug ?? 'library',
     plugins,
+    experiments: baseUrl ? { ...config.experiments, baseUrl } : config.experiments,
   };
 };
