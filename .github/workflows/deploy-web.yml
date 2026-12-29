@@ -35,6 +35,7 @@ jobs:
           EXPO_PUBLIC_SUPABASE_URL: ${{ vars.EXPO_PUBLIC_SUPABASE_URL }}
           EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ vars.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY }}
           EXPO_PUBLIC_POSTHOG_KEY: ${{ vars.EXPO_PUBLIC_POSTHOG_KEY }}
+          EXPO_PUBLIC_PRIVACY_CONTACT_EMAIL: ${{ vars.EXPO_PUBLIC_PRIVACY_CONTACT_EMAIL }}
       - name: Preparar para GitHub Pages
         # .nojekyll: sin él, Pages ignora la carpeta _expo. 404.html: rutas desconocidas abren la app.
         run: |

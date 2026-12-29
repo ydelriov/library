@@ -24,7 +24,118 @@
   "home": {
     "signOut": "Cerrar sesión",
     "signOutHint": "Sales de tu cuenta en este dispositivo",
-    "signingOut": "Cerrando sesión…"
+    "signingOut": "Cerrando sesión…",
+    "profile": "Perfil",
+    "profileHint": "Abre tu perfil: política de privacidad, contacto y cerrar sesión"
+  },
+  "onboarding": {
+    "title": "Antes de empezar",
+    "body": "Elige tu país y acepta cómo tratamos tus datos. Solo te lo pedimos una vez.",
+    "countryLabel": "¿En qué país estás?",
+    "countryHelp": "Lo usamos para mostrarte las librerías de tu país.",
+    "consentTitle": "Tratamiento de tus datos",
+    "consentBody": "Al tocar «Aceptar» autorizas el tratamiento de tus datos personales según la política de privacidad (versión {{version}}), conforme a la Ley 1581 de 2012.",
+    "readPolicy": "Leer la política de privacidad",
+    "readPolicyHint": "Abre la política completa",
+    "accept": "Aceptar",
+    "acceptHint": "Registra tu aceptación y tu país; necesita conexión a internet",
+    "accepting": "Guardando…",
+    "unverified": "No pudimos comprobar si ya aceptaste. Revisa tu conexión y vuelve a intentarlo.",
+    "recheck": "Reintentar",
+    "recheckHint": "Comprueba de nuevo si ya aceptaste",
+    "rechecking": "Comprobando…",
+    "signOutTitle": "¿No quieres aceptar o entraste con otra cuenta?"
+  },
+  "profile": {
+    "title": "Perfil",
+    "back": "Volver",
+    "backHint": "Vuelve al inicio",
+    "countryTitle": "Tu país",
+    "countryLoading": "Cargando…",
+    "countryUnavailable": "No pudimos cargar tu país. Revisa tu conexión.",
+    "onlineOnly": "Sin modo sin conexión en este navegador: necesitas internet para usar la app.",
+    "privacyTitle": "Tus datos",
+    "privacyLink": "Política de privacidad",
+    "privacyLinkHint": "Abre la política de privacidad",
+    "contactTitle": "Consultas y reclamos",
+    "contactBody": "Para consultar, actualizar, rectificar o suprimir tus datos, o revocar tu autorización, escríbenos a:",
+    "contactHint": "Abre tu app de correo para escribirnos",
+    "contactMissing": "Correo de contacto por definir",
+    "countryRetry": "Reintentar",
+    "countryRetryHint": "Vuelve a cargar tu país"
+  },
+  "privacy": {
+    "title": "Política de privacidad",
+    "back": "Volver",
+    "backHint": "Vuelve a la pantalla anterior",
+    "version": "Versión {{version}}",
+    "draftNotice": "Borrador: esta política está pendiente de revisión legal y puede cambiar antes del lanzamiento. Te avisaremos de cualquier cambio.",
+    "intro": "Esta política explica cómo Biblioteca trata tus datos personales, conforme a la Ley 1581 de 2012 de Colombia y sus decretos reglamentarios.",
+    "controller": {
+      "title": "Responsable del tratamiento",
+      "body": "El responsable es quien publica Biblioteca. Para cualquier consulta o reclamo sobre tus datos puedes escribir a: {{contact}}."
+    },
+    "data": {
+      "title": "Datos que tratamos",
+      "items": {
+        "account": "El identificador de tu cuenta y el correo que entregan Apple o Google al iniciar sesión.",
+        "country": "El país que eliges.",
+        "consent": "La fecha y la versión de esta política cuando la aceptas.",
+        "library": "Los libros, listas, notas, citas y lecturas que guardes en la app.",
+        "usage": "Datos técnicos de uso sin información personal (solo identificadores y códigos)."
+      }
+    },
+    "purposes": {
+      "title": "Para qué los usamos",
+      "items": {
+        "account": "Crear y mantener tu cuenta.",
+        "sync": "Guardar tu biblioteca y sincronizarla entre tus dispositivos.",
+        "stores": "Mostrarte las librerías de tu país.",
+        "proof": "Conservar la prueba de tu autorización.",
+        "improve": "Mejorar la app con estadísticas que no te identifican."
+      }
+    },
+    "rights": {
+      "title": "Tus derechos",
+      "body": "Como titular de tus datos puedes:",
+      "items": {
+        "know": "Conocer los datos que tenemos sobre ti y acceder a ellos gratis.",
+        "update": "Actualizarlos y rectificarlos.",
+        "proof": "Pedir prueba de la autorización que nos diste.",
+        "informed": "Saber, si lo pides, qué uso les damos.",
+        "revoke": "Revocar la autorización y pedir que los suprimamos.",
+        "complain": "Presentar quejas ante la Superintendencia de Industria y Comercio."
+      },
+      "how": "Para ejercerlos escribe a: {{contact}}.",
+      "deadlines": "Respondemos las consultas en un máximo de 10 días hábiles y los reclamos en un máximo de 15 días hábiles, según la Ley 1581 de 2012 y el Decreto 1377 de 2013. Si no podemos cumplir esos plazos, te diremos el motivo y la nueva fecha antes de que venzan."
+    },
+    "hosting": {
+      "title": "Dónde se guardan y quién los trata",
+      "body": "Tus datos se guardan en Supabase, un proveedor de infraestructura con servidores en Estados Unidos, es decir, fuera de Colombia. Las estadísticas de uso, sin datos personales, las procesa PostHog. Al aceptar autorizas esa transferencia. En la app, solo tú ves tus datos; el responsable y sus proveedores los tratan únicamente según esta política."
+    }
+  },
+  "countries": {
+    "CO": "Colombia",
+    "AR": "Argentina",
+    "BO": "Bolivia",
+    "CL": "Chile",
+    "CR": "Costa Rica",
+    "CU": "Cuba",
+    "EC": "Ecuador",
+    "SV": "El Salvador",
+    "ES": "España",
+    "US": "Estados Unidos",
+    "GT": "Guatemala",
+    "HN": "Honduras",
+    "MX": "México",
+    "NI": "Nicaragua",
+    "PA": "Panamá",
+    "PY": "Paraguay",
+    "PE": "Perú",
+    "PR": "Puerto Rico",
+    "DO": "República Dominicana",
+    "UY": "Uruguay",
+    "VE": "Venezuela"
   },
   "errors": {
     "auth_cancelled": "Cancelaste el inicio de sesión.",
@@ -32,6 +143,17 @@
     "auth_in_progress": "Ya estamos iniciando sesión. Espera un momento.",
     "auth_play_services": "Este teléfono no tiene los servicios de Google Play actualizados. Actualízalos para entrar con Google.",
     "auth_not_configured": "La app todavía no está configurada para iniciar sesión. Falta agregar las claves de Supabase y Google.",
-    "auth_unknown": "No pudimos iniciar sesión. Inténtalo de nuevo."
+    "auth_unknown": "No pudimos iniciar sesión. Inténtalo de nuevo.",
+    "consent_network": "Necesitas conexión a internet para aceptar. Revisa tu conexión e inténtalo de nuevo.",
+    "consent_unknown": "No pudimos registrar tu aceptación. Inténtalo de nuevo.",
+    "db_unavailable": "No pudimos abrir los datos guardados en este dispositivo. La app seguirá funcionando con conexión a internet.",
+    "profile_network": "No hay conexión para cargar tu perfil. Revisa tu internet e inténtalo de nuevo.",
+    "profile_unknown": "No pudimos cargar tu perfil. Inténtalo de nuevo."
+  },
+  "tabLocked": {
+    "title": "La app ya está abierta en otra pestaña",
+    "body": "Para cuidar tus datos, la app solo puede usarse en una pestaña a la vez. Cierra la otra pestaña y recarga esta.",
+    "reload": "Recargar",
+    "reloadHint": "Vuelve a cargar esta pestaña"
   }
 }

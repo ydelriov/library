@@ -47,6 +47,16 @@ red caída al canjear con "Reintentar" del mismo proveedor, código rechazado, r
 se reactivan; se simula el evento `pageshow`, porque Chromium sin ventana no usa esa caché: el botón
 "Atrás" real se comprueba a mano, sección 7.3) y cerrar sesión.
 
+Desde la Historia 1.7 también comprueba la base local (sección 9): que el export incluye el `.wasm`
+de SQLite; con aislamiento, que el perfil queda en OPFS y Perfil muestra el país al recargar sin
+red, que una segunda pestaña ve "La app ya está abierta en otra pestaña" (y funciona al recargarla
+cuando se cierra la primera) y que tras cerrar sesión el Lector B solo ve su país. Un segundo
+servidor **sin encabezados** (como GitHub Pages) comprueba el modo solo en línea: sin
+`crossOriginIsolated`, sin nada en OPFS ni descarga del `.wasm`, Perfil lee el país de Supabase
+simulado y muestra el aviso "Sin modo sin conexión en este navegador".
+
+Para ver a mano el modo de GitHub Pages en local: `npm run web:serve -- --no-headers`.
+
 ## 2. Encabezados de aislamiento (`public/_headers`)
 
 ```
@@ -92,6 +102,7 @@ Usa tu **cuenta personal** de Cloudflare (plan Free).
    | `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | clave `sb_publishable_…` |
    | `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID` | ID de cliente web de Google |
    | `EXPO_PUBLIC_POSTHOG_KEY` | clave pública de PostHog (cuando exista) |
+   | `EXPO_PUBLIC_PRIVACY_CONTACT_EMAIL` | correo de contacto de la política de privacidad |
 
    Son valores públicos (quedan dentro de la web). **Nunca** pongas aquí la clave `secret`, la
    `service_role`/`anon` heredadas ni la clave `.p8` de Apple.
@@ -239,3 +250,27 @@ El flujo `.github/workflows/deploy-web.yml` publica la web en `https://ydelriov.
 **Limitación:** GitHub Pages no permite encabezados propios, así que no envía COOP/COEP y ningún navegador queda con `crossOriginIsolated`. Desde la Historia 1.7, la web publicada en Pages funciona como en Safari: **solo con conexión**, sin base local. Para el modo sin conexión en Chrome, Edge y Firefox hay que publicar en Cloudflare Pages (secciones 1 a 7).
 
 La subruta `/library` se define con `EXPO_PUBLIC_BASE_URL` (ver `.env.example`); en Cloudflare Pages se deja vacía.
+
+## 9. Base local por Lector: Cloudflare frente a GitHub Pages (Historia 1.7)
+
+La app guarda los datos del Lector en una base SQLite propia de cada cuenta (`library-<uid>.db`;
+en el teléfono es un archivo de la app, en la web vive en OPFS). Las migraciones están en
+`src/data/db/migrations/` y se aplican al abrir según `PRAGMA user_version`. Cerrar sesión cierra
+la base, pero el archivo queda en el dispositivo (borrarlo es la Historia 2.5).
+
+| Dónde se abre | `crossOriginIsolated` | Base local | Qué ve el Lector |
+|---------------|----------------------|------------|------------------|
+| Cloudflare Pages (con `_headers`) en Chrome, Edge, Firefox | sí | SQLite en OPFS | La app abre sin red; Perfil lee el país de la base local |
+| GitHub Pages, cualquier navegador | no | ninguna | Solo con conexión; Perfil lee el país de Supabase y muestra "Sin modo sin conexión en este navegador" |
+| Safari / WebKit (también iPhone y iPad), en cualquier hosting | no | ninguna | Igual que GitHub Pages |
+| `npx expo start --web` | sí (`metro.config.js`) | SQLite en OPFS | Igual que Cloudflare |
+
+- En los navegadores sin aislamiento el `.wasm` de SQLite ni se descarga.
+- Con base local, **una sola pestaña** puede usarla (Web Locks, bloqueo `library-db`). Las demás
+  muestran "La app ya está abierta en otra pestaña" y un botón "Recargar", que funciona cuando la
+  primera pestaña se cierra o cierra sesión (cerrar sesión libera el bloqueo). Sin aislamiento no hay base, así que no hay límite de pestañas.
+- Si la base no se puede abrir o migrar (`db_unavailable`), la app sigue en modo en línea, Perfil
+  muestra un aviso discreto y se registra en la consola sin datos personales. Se vuelve a intentar
+  en la siguiente comprobación (por ejemplo, al volver la app al primer plano).
+- Para pasar de GitHub Pages a Cloudflare no hay nada que migrar: la primera visita con
+  aislamiento crea la base y baja el perfil de Supabase.

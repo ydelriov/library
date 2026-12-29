@@ -5,7 +5,10 @@
 // `404.html` (Expo writes `+not-found.html`), `index.html` with status 200 as Cloudflare's
 // single-page-app fallback does; Expo Router then shows its not-found screen in the browser.
 //
-// Usage: npm run web:serve [-- --port 4173] [--dir dist]
+// With `--no-headers` it serves no headers at all, like GitHub Pages: the page is then not
+// `crossOriginIsolated` (as in Safari/WebKit) and the app runs online only, without SQLite.
+//
+// Usage: npm run web:serve [-- --port 4173] [--dir dist] [--no-headers]
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
@@ -100,15 +103,16 @@ function resolveFile(dir, pathname) {
 }
 
 /**
- * Creates (without starting) the preview server.
- * @param {{ dir?: string, headersFile?: string }} [options]
+ * Creates (without starting) the preview server. `headersFile: null` serves without the `_headers`
+ * rules (GitHub Pages, which cannot send COOP/COEP).
+ * @param {{ dir?: string, headersFile?: string | null }} [options]
  */
 export function createWebServer({
   dir = path.join(ROOT, 'dist'),
   headersFile = path.join(ROOT, 'public', '_headers'),
 } = {}) {
   const root = path.resolve(dir);
-  const rules = parseHeadersFile(fs.readFileSync(headersFile, 'utf8'));
+  const rules = headersFile ? parseHeadersFile(fs.readFileSync(headersFile, 'utf8')) : [];
 
   return http.createServer((req, res) => {
     let pathname;
@@ -179,7 +183,8 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
     console.error(`No hay export web en ${dir}. Ejecuta primero: npm run web:build`);
     process.exit(1);
   }
-  const server = createWebServer({ dir });
+  const withHeaders = !args.includes('--no-headers');
+  const server = createWebServer({ dir, headersFile: withHeaders ? undefined : null });
   server.on('error', (error) => {
     console.error(
       error.code === 'EADDRINUSE'
@@ -189,6 +194,10 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
     process.exit(1);
   });
   server.listen(port, () => {
-    console.log(`Vista previa web en http://localhost:${port} (encabezados de public/_headers)`);
+    console.log(
+      withHeaders
+        ? `Vista previa web en http://localhost:${port} (encabezados de public/_headers)`
+        : `Vista previa web en http://localhost:${port} (sin encabezados, como GitHub Pages: solo en línea)`,
+    );
   });
 }

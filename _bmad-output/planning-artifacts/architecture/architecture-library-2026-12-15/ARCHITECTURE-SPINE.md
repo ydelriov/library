@@ -178,6 +178,7 @@ Una feature no importa de otra feature. Una pantalla que combina varias features
   - `sync_push` recibe `schema_version`. Una app por debajo de `min_supported_version` muestra una pantalla de actualización obligatoria.
   - Actualizaciones OTA con EAS Update; `runtimeVersion` = versión de la app `[ASSUMPTION]`.
   - La web se publica como sitio estático (`expo export -p web`, `web.output: "static"`) en Cloudflare Pages, con los encabezados `Cross-Origin-Embedder-Policy: credentialless` y `Cross-Origin-Opener-Policy: same-origin`. La web siempre sirve la última versión; `min_supported_version` aplica solo a iPhone y Android.
+  - Publicación actual (decisión del fundador, 2026-12-29): GitHub Pages en `https://ydelriov.github.io/library/` mediante `.github/workflows/deploy-web.yml`, con la subruta en `EXPO_PUBLIC_BASE_URL`. GitHub Pages no admite encabezados propios, así que ahí ningún navegador queda aislado y la web funciona solo con conexión (ver AD-11). Cloudflare Pages queda como opción para tener modo sin conexión en Chrome, Edge y Firefox.
 
 ### AD-13 — Claves y secretos
 
@@ -249,7 +250,7 @@ Verificado en npm el 2026-12-15. Instalar con `npx expo install` para respetar l
 | Supabase (Postgres 17, Auth, Edge Functions, Storage) | plataforma gestionada |
 | EAS Build / Submit / Update | plan gratuito hasta abrir a probadores |
 | react-native-web, react-dom | ya instalados (vienen con la plantilla) |
-| Cloudflare Pages (hosting web) | plan gratuito |
+| GitHub Pages (hosting web actual) y Cloudflare Pages (opción con COOP/COEP) | plan gratuito |
 
 Todo módulo nativo exige development build; Expo Go no es un objetivo soportado. SDK 59 se evalúa después de H1.
 

@@ -10,7 +10,7 @@ import { createClient } from 'npm:@supabase/supabase-js@2.120.1';
 
 import { exchangeCodeWithApple } from './apple.ts';
 import { createHandler } from './handler.ts';
-import { readSecretKey } from './secret-key.ts';
+import { readSecretKey } from '../_shared/secret-key.ts';
 
 function requireEnv(name: string): string {
   const value = Deno.env.get(name);
