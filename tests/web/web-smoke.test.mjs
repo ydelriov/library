@@ -23,6 +23,7 @@ const BUILD_ENV = {
   EXPO_PUBLIC_SUPABASE_URL: SUPABASE_URL,
   EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_smoke_test',
   EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID: 'smoke.apps.googleusercontent.com',
+  EXPO_PUBLIC_PRIVACY_CONTACT_EMAIL: 'privacidad@example.com',
   // The export needs no Expo services.
   EXPO_OFFLINE: '1',
 };
@@ -67,14 +68,28 @@ function fakeSession(userId = 'smoke-user') {
  * Opens a page whose Supabase requests are simulated (no request leaves the machine).
  * `auth.authorize`: what the provider does after `/auth/v1/authorize` — `code` (back to
  * `/auth-callback?code=…`) or `cancel` (`?error=access_denied`). `auth.token`: answer of the PKCE
- * exchange — `session`, `invalid` (400) or `offline` (network failure). Both can change mid-test.
+ * exchange — `session`, `invalid` (400) or `offline` (network failure); `auth.userId` is the Reader
+ * it signs in. `auth.profile`: whether the Reader's row in `profiles` exists — `exists`, `missing` or
+ * `offline`, or an object with one of those per user id. `auth.consent`: answer of
+ * the `accept-consent` Edge Function — `ok` (204, the profile then exists) or `offline`. All of them
+ * can change mid-test.
  */
-async function newPage(width = 1440, auth = { authorize: 'code', token: 'session' }) {
+async function newPage(width = 1440, options = {}) {
+  const auth = {
+    authorize: 'code',
+    token: 'session',
+    userId: 'smoke-user',
+    profile: 'exists',
+    consent: 'ok',
+    ...options,
+  };
   const context = await browser.newContext({ viewport: { width, height: 900 } });
   const page = await context.newPage();
   const errors = [];
   const authorizeRequests = [];
   const tokenRequests = [];
+  const profileRequests = [];
+  const consentRequests = [];
   page.on('pageerror', (error) => errors.push(error.message));
   await page.route(`${SUPABASE_URL}/**`, async (route) => {
     const request = route.request();
@@ -115,14 +130,70 @@ async function newPage(width = 1440, auth = { authorize: 'code', token: 'session
           status: 200,
           headers: CORS,
           contentType: 'application/json',
-          body: JSON.stringify(fakeSession()),
+          body: JSON.stringify(fakeSession(auth.userId)),
         });
       }
       return;
     }
+    if (url.pathname === '/rest/v1/profiles' && request.method() === 'GET') {
+      profileRequests.push(url);
+      const userId = (url.searchParams.get('id') ?? '').replace(/^eq\./, '');
+      const profile =
+        typeof auth.profile === 'object' ? (auth.profile[userId] ?? 'missing') : auth.profile;
+      if (profile === 'offline') {
+        await route.abort('internetdisconnected');
+        return;
+      }
+      const rows = profile === 'exists' ? [{ id: userId }] : [];
+      await route.fulfill({
+        status: 200,
+        headers: CORS,
+        contentType: 'application/json',
+        body: JSON.stringify(rows),
+      });
+      return;
+    }
+    if (url.pathname === '/functions/v1/accept-consent' && request.method() === 'POST') {
+      consentRequests.push({
+        body: request.postDataJSON(),
+        authorization: request.headers().authorization,
+      });
+      if (auth.consent === 'offline') {
+        await route.abort('internetdisconnected');
+        return;
+      }
+      auth.profile = 'exists';
+      await route.fulfill({ status: 204, headers: CORS });
+      return;
+    }
     await route.fulfill({ status: 204, headers: CORS });
   });
-  return { context, page, errors, auth, authorizeRequests, tokenRequests };
+  return { context, page, errors, auth, authorizeRequests, tokenRequests, profileRequests, consentRequests };
+}
+
+/** Signs in through a stored session, as if the Reader had signed in before. */
+async function seedSession(page, userId = 'smoke-user') {
+  await page.addInitScript(
+    ([key, value]) => {
+      if (!sessionStorage.getItem('seeded')) {
+        localStorage.setItem(key, value);
+        sessionStorage.setItem('seeded', '1');
+      }
+    },
+    [SESSION_KEY, JSON.stringify(fakeSession(userId))],
+  );
+}
+
+/** The home screen's link to Perfil: visible only signed in with the onboarding completed. */
+function profileLink(page) {
+  return page.getByRole('link', { name: 'Perfil' });
+}
+
+/** Signs out from Perfil and waits for the sign-in screen. */
+async function signOutFromProfile(page) {
+  await profileLink(page).click();
+  await page.getByRole('button', { name: 'Cerrar sesión' }).click();
+  await page.getByRole('button', { name: 'Continuar con Google' }).waitFor();
 }
 
 const NETWORK_MESSAGE = 'No hay conexión. Revisa tu internet e inténtalo de nuevo.';
@@ -163,7 +234,15 @@ after(async () => {
 
 describe('static export', () => {
   it('writes one HTML file per route and copies _headers', () => {
-    for (const file of ['index.html', 'sign-in.html', 'auth-callback.html', '_headers']) {
+    for (const file of [
+      'index.html',
+      'sign-in.html',
+      'auth-callback.html',
+      'onboarding.html',
+      'profile.html',
+      'privacidad.html',
+      '_headers',
+    ]) {
       assert.ok(fs.existsSync(path.join(OUT, file)), `${file} missing from the export`);
     }
     assert.equal(
@@ -288,21 +367,10 @@ describe('served site', () => {
   it('keeps the session in localStorage and removes it on sign-out', async () => {
     const { context, page } = await newPage();
     try {
-      const session = fakeSession();
-      await page.addInitScript(
-        ([key, value]) => {
-          if (!sessionStorage.getItem('seeded')) {
-            localStorage.setItem(key, value);
-            sessionStorage.setItem('seeded', '1');
-          }
-        },
-        [SESSION_KEY, JSON.stringify(session)],
-      );
+      await seedSession(page);
       await page.goto(`${baseUrl}/`);
-      const signOut = page.getByRole('button', { name: 'Cerrar sesión' });
-      await signOut.waitFor();
-      await signOut.click();
-      await page.getByRole('button', { name: 'Continuar con Google' }).waitFor();
+      await profileLink(page).waitFor();
+      await signOutFromProfile(page);
       assert.equal(await page.evaluate((key) => localStorage.getItem(key), SESSION_KEY), null);
     } finally {
       await context.close();
@@ -322,8 +390,7 @@ describe('web sign-in (Supabase simulated)', () => {
       try {
         await page.goto(`${baseUrl}/sign-in`);
         await page.getByRole('button', { name }).click();
-        const signOut = page.getByRole('button', { name: 'Cerrar sesión' });
-        await signOut.waitFor();
+        await profileLink(page).waitFor();
 
         assert.equal(authorizeRequests.length, 1);
         const authorize = authorizeRequests[0];
@@ -347,8 +414,7 @@ describe('web sign-in (Supabase simulated)', () => {
         const stored = JSON.parse(await page.evaluate((key) => localStorage.getItem(key), SESSION_KEY));
         assert.equal(stored.user.id, 'smoke-user');
 
-        await signOut.click();
-        await page.getByRole('button', { name: 'Continuar con Google' }).waitFor();
+        await signOutFromProfile(page);
         assert.equal(await page.evaluate((key) => localStorage.getItem(key), SESSION_KEY), null);
         assert.deepEqual(errors, []);
       } finally {
@@ -362,7 +428,7 @@ describe('web sign-in (Supabase simulated)', () => {
     try {
       await page.goto(`${baseUrl}/sign-in`);
       await page.getByRole('button', { name: 'Continuar con Google' }).dblclick();
-      await page.getByRole('button', { name: 'Cerrar sesión' }).waitFor();
+      await profileLink(page).waitFor();
       assert.equal(authorizeRequests.length, 1);
     } finally {
       await context.close();
@@ -408,7 +474,7 @@ describe('web sign-in (Supabase simulated)', () => {
 
       auth.token = 'session';
       await page.getByRole('button', { name: 'Reintentar' }).click();
-      await page.getByRole('button', { name: 'Cerrar sesión' }).waitFor();
+      await profileLink(page).waitFor();
       assert.deepEqual(
         authorizeRequests.map((request) => request.searchParams.get('provider')),
         ['apple', 'apple'],
@@ -453,17 +519,16 @@ describe('web sign-in (Supabase simulated)', () => {
     try {
       await page.goto(`${baseUrl}/sign-in`);
       await page.getByRole('button', { name: 'Continuar con Google' }).click();
-      await page.getByRole('button', { name: 'Cerrar sesión' }).waitFor();
+      await profileLink(page).waitFor();
 
       // Signed in: the spent code fails, the stored session lets the Reader in.
       auth.token = 'invalid';
       await page.goto(`${baseUrl}/auth-callback?code=smoke-code-1`);
       await waitForPath(page, '/');
-      await page.getByRole('button', { name: 'Cerrar sesión' }).waitFor();
+      await profileLink(page).waitFor();
 
       // Signed out: back to the sign-in screen with the generic message.
-      await page.getByRole('button', { name: 'Cerrar sesión' }).click();
-      await page.getByRole('button', { name: 'Continuar con Google' }).waitFor();
+      await signOutFromProfile(page);
       await page.goto(`${baseUrl}/auth-callback?code=smoke-code-1`);
       await page.getByRole('alert').filter({ hasText: UNKNOWN_MESSAGE }).waitFor();
       assert.equal(new URL(page.url()).pathname, '/sign-in');
@@ -517,6 +582,255 @@ describe('web sign-in (Supabase simulated)', () => {
 
       await google.click();
       await waitFor(() => authorizeRequests.length === 2);
+    } finally {
+      await context.close();
+    }
+  });
+});
+
+const CONSENT_NETWORK_MESSAGE =
+  'Necesitas conexión a internet para aceptar. Revisa tu conexión e inténtalo de nuevo.';
+
+describe('onboarding with country and consent (Supabase simulated)', () => {
+  it('keeps a Reader without profile in the onboarding until they accept', async () => {
+    const { context, page, errors, profileRequests, consentRequests } = await newPage(1440, {
+      profile: 'missing',
+    });
+    try {
+      await seedSession(page);
+      await page.goto(`${baseUrl}/`);
+      await page.getByRole('heading', { name: 'Antes de empezar' }).waitFor();
+      assert.equal(new URL(page.url()).pathname, '/onboarding');
+      assert.equal(profileRequests[0].searchParams.get('id'), 'eq.smoke-user');
+
+      // No other screen is reachable.
+      for (const pathname of ['/', '/profile', '/sign-in']) {
+        await page.goto(`${baseUrl}${pathname}`);
+        await page.getByRole('heading', { name: 'Antes de empezar' }).waitFor();
+        assert.equal(new URL(page.url()).pathname, '/onboarding');
+      }
+      assert.equal(await profileLink(page).count(), 0);
+
+      // Colombia first and preselected.
+      const radios = page.getByRole('radio');
+      assert.equal(await radios.first().getAttribute('aria-label'), 'Colombia');
+      assert.equal(
+        await page.getByRole('radio', { name: 'Colombia' }).getAttribute('aria-checked'),
+        'true',
+      );
+      assert.equal(await page.getByRole('radiogroup', { name: '¿En qué país estás?' }).count(), 1);
+
+      await page.getByRole('button', { name: 'Aceptar' }).click();
+      await profileLink(page).waitFor();
+      assert.equal(new URL(page.url()).pathname, '/');
+      assert.deepEqual(
+        consentRequests.map((request) => request.body),
+        [{ country: 'CO', policyVersion: '2026-12-borrador' }],
+      );
+      assert.equal(consentRequests[0].authorization, 'Bearer smoke-access-token');
+
+      // Accepted: /onboarding is no longer reachable.
+      await page.goto(`${baseUrl}/onboarding`);
+      await profileLink(page).waitFor();
+      assert.equal(new URL(page.url()).pathname, '/');
+      assert.deepEqual(errors, []);
+    } finally {
+      await context.close();
+    }
+  });
+
+  it('asks for a connection when accepting offline and accepts on retry', async () => {
+    const { context, page, auth, consentRequests } = await newPage(1440, {
+      profile: 'missing',
+      consent: 'offline',
+    });
+    try {
+      await seedSession(page);
+      await page.goto(`${baseUrl}/onboarding`);
+      await page.getByRole('radio', { name: 'México' }).click();
+      assert.equal(
+        await page.getByRole('radio', { name: 'México' }).getAttribute('aria-checked'),
+        'true',
+      );
+      assert.equal(
+        await page.getByRole('radio', { name: 'Colombia' }).getAttribute('aria-checked'),
+        'false',
+      );
+      await page.getByRole('button', { name: 'Aceptar' }).click();
+      await page.getByRole('alert').filter({ hasText: CONSENT_NETWORK_MESSAGE }).waitFor();
+      assert.equal(new URL(page.url()).pathname, '/onboarding');
+      assert.equal(await profileLink(page).count(), 0);
+
+      auth.consent = 'ok';
+      await page.getByRole('button', { name: 'Aceptar' }).click();
+      await profileLink(page).waitFor();
+      assert.deepEqual(
+        consentRequests.map((request) => request.body.country),
+        ['MX', 'MX'],
+      );
+    } finally {
+      await context.close();
+    }
+  });
+
+  it('skips the onboarding when the profile exists, and remembers it to start offline', async () => {
+    const { context, page, auth, consentRequests } = await newPage();
+    try {
+      await seedSession(page);
+      await page.goto(`${baseUrl}/`);
+      await profileLink(page).waitFor();
+
+      auth.profile = 'offline';
+      await page.reload();
+      await profileLink(page).waitFor();
+      assert.equal(new URL(page.url()).pathname, '/');
+      assert.deepEqual(consentRequests, []);
+    } finally {
+      await context.close();
+    }
+  });
+
+  it('says the check failed when starting offline on a new device, and retries it', async () => {
+    const { context, page, auth, consentRequests } = await newPage(1440, { profile: 'offline' });
+    try {
+      await seedSession(page);
+      await page.goto(`${baseUrl}/`);
+      await page.getByRole('heading', { name: 'Antes de empezar' }).waitFor();
+      assert.equal(new URL(page.url()).pathname, '/onboarding');
+      await page.getByRole('alert').filter({ hasText: 'No pudimos comprobar si ya aceptaste' }).waitFor();
+
+      // Accepted on another device: "Reintentar" finds the profile and lets the Reader in.
+      auth.profile = 'exists';
+      await page.getByRole('button', { name: 'Reintentar' }).click();
+      await profileLink(page).waitFor();
+      assert.equal(new URL(page.url()).pathname, '/');
+      assert.deepEqual(consentRequests, []);
+    } finally {
+      await context.close();
+    }
+  });
+
+  it('opens the privacy policy from the onboarding and comes back', async () => {
+    const { context, page } = await newPage(1440, { profile: 'missing' });
+    try {
+      await seedSession(page);
+      await page.goto(`${baseUrl}/onboarding`);
+      await page.getByRole('link', { name: 'Leer la política de privacidad' }).click();
+      await page.getByRole('heading', { name: 'Política de privacidad' }).waitFor();
+      assert.equal(new URL(page.url()).pathname, '/privacidad');
+      await page.getByRole('button', { name: 'Volver' }).click();
+      await page.getByRole('heading', { name: 'Antes de empezar' }).waitFor();
+      assert.equal(new URL(page.url()).pathname, '/onboarding');
+    } finally {
+      await context.close();
+    }
+  });
+
+  it('opens /privacidad without a session', async () => {
+    const { context, page, errors } = await newPage();
+    try {
+      await page.goto(`${baseUrl}/privacidad`);
+      await page.getByRole('heading', { name: 'Política de privacidad' }).waitFor();
+      assert.equal(new URL(page.url()).pathname, '/privacidad');
+      await page.getByText('Versión 2026-12-borrador').waitFor();
+      await page.getByText(/^Borrador:/).waitFor();
+      for (const heading of [
+        'Responsable del tratamiento',
+        'Tus derechos',
+        'Dónde se guardan y quién los trata',
+      ]) {
+        await page.getByRole('heading', { name: heading }).waitFor();
+      }
+      await page.getByText(/PostHog/).waitFor();
+      await page.getByText(/10 días hábiles.*15 días hábiles/).waitFor();
+      assert.equal(await page.getByText(/aceptarla de nuevo/).count(), 0);
+      assert.ok((await page.getByText(/privacidad@example\.com/).count()) >= 1);
+      await page.getByText(/Estados Unidos/).first().waitFor();
+
+      // Without history, Volver goes to the root and the guards pick the sign-in screen.
+      await page.getByRole('button', { name: 'Volver' }).click();
+      await page.getByRole('button', { name: 'Continuar con Google' }).waitFor();
+      assert.deepEqual(errors, []);
+    } finally {
+      await context.close();
+    }
+  });
+
+  it('shows the policy, the contact email and sign-out in Perfil', async () => {
+    const { context, page } = await newPage();
+    try {
+      await seedSession(page);
+      await page.goto(`${baseUrl}/`);
+      await profileLink(page).click();
+      await page.getByRole('heading', { name: 'Perfil' }).waitFor();
+      assert.equal(new URL(page.url()).pathname, '/profile');
+      await page.getByRole('link', { name: 'privacidad@example.com' }).waitFor();
+      await page.getByRole('button', { name: 'Cerrar sesión' }).waitFor();
+
+      await page.getByRole('link', { name: 'Política de privacidad' }).click();
+      await page.getByRole('heading', { name: 'Política de privacidad' }).waitFor();
+      await page.getByRole('button', { name: 'Volver' }).click();
+      await page.getByRole('heading', { name: 'Perfil' }).waitFor();
+
+      await page.getByRole('button', { name: 'Cerrar sesión' }).click();
+      await page.getByRole('button', { name: 'Continuar con Google' }).waitFor();
+    } finally {
+      await context.close();
+    }
+  });
+
+  it('signs out from the onboarding', async () => {
+    const { context, page, consentRequests } = await newPage(1440, { profile: 'missing' });
+    try {
+      await seedSession(page);
+      await page.goto(`${baseUrl}/onboarding`);
+      await page.getByRole('heading', { name: 'Antes de empezar' }).waitFor();
+      await page.getByRole('button', { name: 'Cerrar sesión' }).click();
+      await page.getByRole('button', { name: 'Continuar con Google' }).waitFor();
+      assert.equal(new URL(page.url()).pathname, '/sign-in');
+      assert.equal(await page.evaluate((key) => localStorage.getItem(key), SESSION_KEY), null);
+      assert.deepEqual(consentRequests, []);
+    } finally {
+      await context.close();
+    }
+  });
+
+  it('never shows Reader A’s state to Reader B signing in on the same page', async () => {
+    const { context, page, auth, profileRequests } = await newPage(1440, {
+      userId: 'reader-b',
+      profile: { 'reader-a': 'exists', 'reader-b': 'missing' },
+    });
+    // From the moment A signs out, record whether home or Perfil ever render (across reloads).
+    await page.addInitScript(() => {
+      const seen = () => {
+        if (sessionStorage.getItem('watchHome') !== '1') return;
+        const home = document.querySelector('[aria-label="Perfil"]');
+        const profile = document.querySelector('[aria-label="privacidad@example.com"]');
+        if (home || profile) sessionStorage.setItem('sawHome', location.pathname);
+      };
+      new MutationObserver(seen).observe(document, { childList: true, subtree: true });
+    });
+    try {
+      await seedSession(page, 'reader-a');
+      await page.goto(`${baseUrl}/`);
+      await profileLink(page).waitFor();
+      assert.equal(
+        await page.evaluate(() => localStorage.getItem('library-onboarded.reader-a')),
+        '1',
+      );
+      await profileLink(page).click();
+      await page.getByRole('button', { name: 'Cerrar sesión' }).click();
+      await page.getByRole('button', { name: 'Continuar con Google' }).waitFor();
+      // Sign-out leaves nothing of Reader A on the device.
+      assert.equal(await page.evaluate(() => localStorage.getItem('library-onboarded.reader-a')), null);
+
+      await page.evaluate(() => sessionStorage.setItem('watchHome', '1'));
+      assert.equal(auth.userId, 'reader-b');
+      await page.getByRole('button', { name: 'Continuar con Google' }).click();
+      await page.getByRole('heading', { name: 'Antes de empezar' }).waitFor();
+      assert.equal(new URL(page.url()).pathname, '/onboarding');
+      assert.equal(await page.evaluate(() => sessionStorage.getItem('sawHome')), null);
+      assert.ok(profileRequests.some((url) => url.searchParams.get('id') === 'eq.reader-b'));
     } finally {
       await context.close();
     }

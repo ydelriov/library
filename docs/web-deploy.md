@@ -92,6 +92,7 @@ Usa tu **cuenta personal** de Cloudflare (plan Free).
    | `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | clave `sb_publishable_…` |
    | `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID` | ID de cliente web de Google |
    | `EXPO_PUBLIC_POSTHOG_KEY` | clave pública de PostHog (cuando exista) |
+   | `EXPO_PUBLIC_PRIVACY_CONTACT_EMAIL` | correo de contacto de la política de privacidad |
 
    Son valores públicos (quedan dentro de la web). **Nunca** pongas aquí la clave `secret`, la
    `service_role`/`anon` heredadas ni la clave `.p8` de Apple.

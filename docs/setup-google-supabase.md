@@ -1,4 +1,4 @@
-# Conectar Google, Apple y Supabase (Historias 1.2, 1.3 y 1.5)
+# Conectar Google, Apple y Supabase (Historias 1.2, 1.3, 1.5 y 1.6)
 
 La app ya trae el código de "Continuar con Google". Para que funcione de verdad hay que crear el
 proyecto Supabase `dev` y los IDs de cliente OAuth de Google, y poner los valores en `.env.local`.
@@ -178,3 +178,52 @@ el permiso. En Android no hace falta nada nativo.
 3. Cierra y reabre la app: sigues dentro. **Cerrar sesión** te devuelve a la entrada.
 4. Opcional, en el Mac con Docker: `supabase start` y `supabase test db` ejecuta
    `supabase/tests/apple_tokens.test.sql` contra la base local.
+
+## 7. Onboarding y consentimiento (Historia 1.6)
+
+Al entrar por primera vez, el Lector elige su país y acepta la política de privacidad (borrador
+`2026-12-borrador`, pantalla `/privacidad`). La app llama a la Edge Function `accept-consent`, que
+valida el JWT, el país y la versión, y ejecuta la función SQL `accept_consent`: crea la fila de
+`consents` (fecha, versión, país) y la de `profiles` en una sola transacción. Los clientes no
+escriben ninguna de las dos tablas; solo leen su propio perfil.
+
+### 7.1 Base de datos y Edge Function
+
+Con la CLI enlazada al proyecto `dev` (nunca a una organización institucional):
+
+```sh
+# Tablas profiles y consents, secuencia server_seq y función accept_consent
+supabase db push
+
+# La misma clave secret de la sección 6.3 (si ya la configuraste, este paso sobra).
+supabase secrets set SB_SECRET_KEY=<sb_secret_…>
+
+# La función valida el JWT en su código, por eso se despliega sin la verificación del gateway.
+supabase functions deploy accept-consent --no-verify-jwt
+```
+
+La función responde 204 al aceptar, 400 con un país fuera de la lista o una versión distinta de la
+actual, 401 sin un JWT válido, 405 con otro método y 500 si no pudo guardar. Atiende el preflight
+CORS porque la web la llama desde el navegador. Sus logs solo registran códigos (sin ids, tokens ni
+correos).
+
+### 7.2 Correo de contacto
+
+Agrega `EXPO_PUBLIC_PRIVACY_CONTACT_EMAIL` a `.env.local` (y como variable del repositorio para el
+workflow de GitHub Pages, ver `docs/web-deploy.md`). Perfil lo muestra como enlace `mailto:` y la
+política lo cita; sin él, ambos dicen "Correo de contacto por definir".
+
+### 7.3 Verificar
+
+1. Entra con una cuenta nueva: ves "Antes de empezar" con Colombia marcada. Ni `/` ni `/profile`
+   abren otra pantalla.
+2. Toca **Leer la política de privacidad**: ves el borrador con su versión; **Volver** regresa al
+   onboarding.
+3. En modo avión, toca **Aceptar**: aparece el aviso de que necesitas conexión y sigues en el
+   onboarding. Con conexión, **Aceptar** te lleva al inicio. En **Table Editor**, `consents` tiene
+   la fila con la fecha, la versión y el país, y `profiles` la fila con tu `uid`.
+4. Cierra y reabre la app (también sin conexión): entras directo al inicio. En otro dispositivo,
+   con la misma cuenta, tampoco ves el onboarding.
+5. **Perfil** muestra la política, el correo de contacto y **Cerrar sesión**.
+6. Opcional, en el Mac con Docker: `supabase test db` ejecuta también
+   `supabase/tests/profiles_consents.test.sql`.

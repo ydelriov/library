@@ -57,7 +57,7 @@
     "lint": "eslint .",
     "test": "node --experimental-vm-modules --disable-warning=ExperimentalWarning node_modules/jest/bin/jest.js",
     "typecheck": "tsc --noEmit",
-    "test:functions": "deno check supabase/functions/apple-token-exchange/index.ts && deno test supabase/functions",
+    "test:functions": "deno check supabase/functions/apple-token-exchange/index.ts supabase/functions/accept-consent/index.ts && deno test supabase/functions",
     "web:build": "expo export -p web",
     "web:serve": "node scripts/serve-web.mjs",
     "test:web": "node --test --test-reporter=spec tests/web/web-smoke.test.mjs"

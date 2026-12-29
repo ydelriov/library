@@ -10,6 +10,7 @@ import { Platform } from 'react-native';
 import { appError, err, ok, type AppErrorCode, type Result } from '@/domain/result';
 
 import { getSupabase, isSupabaseConfigured } from '../supabase/client';
+import { forgetOnboardedForStoredUser } from './consent';
 
 export interface SignedInReader {
   userId: string;
@@ -112,6 +113,8 @@ export async function signOut(): Promise<Result<void>> {
   let failure: unknown = null;
 
   if (supabase) {
+    // Read the Reader before the session is deleted.
+    await forgetOnboardedForStoredUser();
     try {
       // A network error here is expected offline; the local session is already gone.
       await supabase.auth.signOut({ scope: 'local' });
