@@ -8,7 +8,8 @@ import type * as ConsentModule from '../consent';
 
 const USER = '11111111-1111-1111-1111-111111111111';
 
-const mockStore = new Map<string, string>();
+// The Reader's local database (src/data/db/session-database), as a map uid → profile.
+const mockLocal = new Map<string, unknown>();
 const mockQuery = {
   result: { data: null, error: null, status: 200 } as { data: unknown; error: unknown; status: number },
   calls: [] as { table: string; column: string; value: string }[],
@@ -47,22 +48,42 @@ jest.mock('../../supabase/client', () => ({
           }),
         }
       : null,
-  SESSION_STORAGE_KEY: 'sb-library-auth',
-  sessionStorage: {
-    getItem: async (key: string) => mockStore.get(key) ?? null,
-    setItem: async (key: string, value: string) => {
-      mockStore.set(key, value);
-    },
-    removeItem: async (key: string) => {
-      mockStore.delete(key);
-    },
+}));
+
+jest.mock('../../db/session-database', () => ({
+  readLocalProfile: async (userId: string) => mockLocal.get(userId) ?? null,
+  storeProfile: async (profile: { id: string }) => {
+    mockLocal.set(profile.id, profile);
   },
 }));
+
+const REMOTE_ROW = {
+  id: USER,
+  country: 'CO',
+  created_at: '2026-12-29T10:00:00.000Z',
+  client_updated_at: '2026-12-29T10:00:00.000Z',
+  field_clock: {},
+  server_seq: 1,
+  deleted_at: null,
+};
+
+const LOCAL_PROFILE = {
+  id: USER,
+  country: 'CO',
+  createdAt: '2026-12-29T10:00:00.000Z',
+  clientUpdatedAt: '2026-12-29T10:00:00.000Z',
+  fieldClock: {},
+  serverSeq: 1,
+  deletedAt: null,
+};
+
+/** Lets the fire-and-forget work after acceptConsent finish. */
+const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 let consent: typeof ConsentModule;
 
 beforeEach(() => {
-  mockStore.clear();
+  mockLocal.clear();
   mockQuery.result = { data: null, error: null, status: 200 };
   mockQuery.calls = [];
   mockQuery.filters = [];
@@ -84,12 +105,13 @@ describe('fetchOnboardingStatus', () => {
     expect(mockQuery.calls).toEqual([{ table: 'profiles', column: 'id', value: USER }]);
     // A soft-deleted profile does not count.
     expect(mockQuery.filters).toEqual([['deleted_at', null]]);
-    expect(mockStore.size).toBe(0);
+    expect(mockLocal.size).toBe(0);
   });
 
-  it('is done when the profile exists, and remembers it for this uid', async () => {
-    mockQuery.result = { data: { id: USER }, error: null, status: 200 };
+  it('is done when the profile exists, and keeps it in the local database', async () => {
+    mockQuery.result = { data: REMOTE_ROW, error: null, status: 200 };
     expect(await consent.fetchOnboardingStatus(USER)).toEqual({ ok: true, value: 'done' });
+    expect(mockLocal.get(USER)).toEqual(LOCAL_PROFILE);
 
     // Next start, offline: answered from the device without asking Supabase.
     mockQuery.result = {
@@ -102,11 +124,25 @@ describe('fetchOnboardingStatus', () => {
     expect(mockQuery.calls).toEqual([]);
   });
 
-  it('does not reuse another Reader’s marker', async () => {
-    mockQuery.result = { data: { id: USER }, error: null, status: 200 };
+  it('is done when the own row exists but is not a profile this app can keep', async () => {
+    mockQuery.result = { data: { ...REMOTE_ROW, country: 'ZZ' }, error: null, status: 200 };
+    expect(await consent.fetchOnboardingStatus(USER)).toEqual({ ok: true, value: 'done' });
+    expect(mockLocal.size).toBe(0);
+  });
+
+  it('does not reuse another Reader’s profile', async () => {
+    mockQuery.result = { data: REMOTE_ROW, error: null, status: 200 };
     await consent.fetchOnboardingStatus(USER);
     mockQuery.result = { data: null, error: null, status: 200 };
     expect(await consent.fetchOnboardingStatus('other-user')).toEqual({ ok: true, value: 'required' });
+  });
+
+  it('reports consent_network offline without a local profile', async () => {
+    mockQuery.result = { data: null, error: { message: 'Failed to fetch' }, status: 0 };
+    expect(await consent.fetchOnboardingStatus(USER)).toMatchObject({
+      ok: false,
+      error: { code: 'consent_network' },
+    });
   });
 
   it('reports consent_network when Supabase cannot be reached', async () => {
@@ -141,17 +177,31 @@ describe('fetchOnboardingStatus', () => {
 });
 
 describe('acceptConsent', () => {
-  it('sends the country and the current policy version, then remembers and notifies', async () => {
+  it('sends the country and the current policy version, notifies and keeps the profile', async () => {
     const listener = jest.fn();
     consent.onOnboarded(listener);
+    // accept_consent created the profile.
+    mockQuery.result = { data: REMOTE_ROW, error: null, status: 200 };
     expect(await consent.acceptConsent('CO')).toEqual({ ok: true, value: undefined });
     expect(mockFunctions.invoke).toHaveBeenCalledWith('accept-consent', {
       body: { country: 'CO', policyVersion: '2026-12-borrador' },
     });
     expect(listener).toHaveBeenCalledWith(USER);
-    // Remembered: the next start does not need Supabase.
+    await flush();
+    expect(mockLocal.get(USER)).toEqual(LOCAL_PROFILE);
+    // Kept: the next start does not need Supabase.
     mockQuery.result = { data: null, error: { message: 'offline', code: '' }, status: 0 };
     expect(await consent.fetchOnboardingStatus(USER)).toEqual({ ok: true, value: 'done' });
+  });
+
+  it('notifies even when the profile cannot be brought right away', async () => {
+    const listener = jest.fn();
+    consent.onOnboarded(listener);
+    mockQuery.result = { data: null, error: { message: 'offline' }, status: 0 };
+    expect(await consent.acceptConsent('CO')).toEqual({ ok: true, value: undefined });
+    expect(listener).toHaveBeenCalledWith(USER);
+    await flush();
+    expect(mockLocal.size).toBe(0);
   });
 
   it('returns consent_network without a connection, and registers nothing locally', async () => {
@@ -164,7 +214,7 @@ describe('acceptConsent', () => {
     const result = await consent.acceptConsent('CO');
     expect(result).toMatchObject({ ok: false, error: { code: 'consent_network' } });
     expect(listener).not.toHaveBeenCalled();
-    expect(mockStore.size).toBe(0);
+    expect(mockLocal.size).toBe(0);
   });
 
   it('returns consent_network when invoke itself throws', async () => {
@@ -209,7 +259,7 @@ describe('acceptConsent', () => {
     });
     const result = await consent.acceptConsent('CO');
     expect(result).toMatchObject({ ok: false, error: { code: 'consent_unknown' } });
-    expect(mockStore.size).toBe(0);
+    expect(mockLocal.size).toBe(0);
   });
 
   it('returns consent_unknown without a session', async () => {
@@ -231,26 +281,5 @@ describe('acceptConsent', () => {
     unsubscribe();
     await consent.acceptConsent('MX');
     expect(listener).not.toHaveBeenCalled();
-  });
-});
-
-describe('forgetOnboardedForStoredUser', () => {
-  it('removes the marker of the Reader whose session is stored', async () => {
-    mockStore.set('sb-library-auth', JSON.stringify({ refresh_token: 'rt', user: { id: USER } }));
-    await consent.acceptConsent('CO');
-    mockStore.set('library-onboarded.other-user', '1');
-    expect(mockStore.has(`library-onboarded.${USER}`)).toBe(true);
-
-    await consent.forgetOnboardedForStoredUser();
-    expect(mockStore.has(`library-onboarded.${USER}`)).toBe(false);
-    expect(mockStore.get('library-onboarded.other-user')).toBe('1');
-
-    // Signed back in, the profile is asked again.
-    mockQuery.result = { data: null, error: null, status: 200 };
-    expect(await consent.fetchOnboardingStatus(USER)).toEqual({ ok: true, value: 'required' });
-  });
-
-  it('does nothing without a stored session', async () => {
-    await expect(consent.forgetOnboardedForStoredUser()).resolves.toBeUndefined();
   });
 });

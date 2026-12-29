@@ -1,5 +1,7 @@
 // Web smoke test (`npm run test:web`): exports the static site, serves it with the same headers as
 // Cloudflare Pages (scripts/serve-web.mjs + public/_headers) and checks it in headless Chromium.
+// A second server sends no headers, like GitHub Pages: the page is not `crossOriginIsolated` (as in
+// Safari) and the app runs online only, without SQLite (Historia 1.7).
 // Runs with node:test, not Jest: it builds the whole site and drives a real browser.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -37,6 +39,8 @@ const FORBIDDEN_IN_BUNDLE = [
 
 let server;
 let baseUrl;
+let plainServer;
+let plainUrl;
 let browser;
 
 function filesUnder(dir) {
@@ -70,7 +74,8 @@ function fakeSession(userId = 'smoke-user') {
  * `/auth-callback?code=…`) or `cancel` (`?error=access_denied`). `auth.token`: answer of the PKCE
  * exchange — `session`, `invalid` (400) or `offline` (network failure); `auth.userId` is the Reader
  * it signs in. `auth.profile`: whether the Reader's row in `profiles` exists — `exists`, `missing` or
- * `offline`, or an object with one of those per user id. `auth.consent`: answer of
+ * `offline`, or an object with one of those per user id; `auth.countries` gives each Reader's country
+ * (default `CO`). `auth.consent`: answer of
  * the `accept-consent` Edge Function — `ok` (204, the profile then exists) or `offline`. All of them
  * can change mid-test.
  */
@@ -80,16 +85,24 @@ async function newPage(width = 1440, options = {}) {
     token: 'session',
     userId: 'smoke-user',
     profile: 'exists',
+    countries: {},
     consent: 'ok',
     ...options,
   };
   const context = await browser.newContext({ viewport: { width, height: 900 } });
   const page = await context.newPage();
+  await routeSupabase(page, auth);
+  return { context, page, auth, ...page.requests };
+}
+
+/** Simulates Supabase for one page (see newPage); a second tab of the same context calls it too. */
+async function routeSupabase(page, auth) {
   const errors = [];
   const authorizeRequests = [];
   const tokenRequests = [];
   const profileRequests = [];
   const consentRequests = [];
+  page.requests = { errors, authorizeRequests, tokenRequests, profileRequests, consentRequests };
   page.on('pageerror', (error) => errors.push(error.message));
   await page.route(`${SUPABASE_URL}/**`, async (route) => {
     const request = route.request();
@@ -144,7 +157,20 @@ async function newPage(width = 1440, options = {}) {
         await route.abort('internetdisconnected');
         return;
       }
-      const rows = profile === 'exists' ? [{ id: userId }] : [];
+      const rows =
+        profile === 'exists'
+          ? [
+              {
+                id: userId,
+                country: auth.countries[userId] ?? 'CO',
+                created_at: '2026-12-29T10:00:00.000Z',
+                client_updated_at: '2026-12-29T10:00:00.000Z',
+                field_clock: {},
+                server_seq: 1,
+                deleted_at: null,
+              },
+            ]
+          : [];
       await route.fulfill({
         status: 200,
         headers: CORS,
@@ -168,7 +194,6 @@ async function newPage(width = 1440, options = {}) {
     }
     await route.fulfill({ status: 204, headers: CORS });
   });
-  return { context, page, errors, auth, authorizeRequests, tokenRequests, profileRequests, consentRequests };
 }
 
 /** Signs in through a stored session, as if the Reader had signed in before. */
@@ -223,12 +248,16 @@ before(async () => {
   server = createWebServer({ dir: OUT });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   baseUrl = `http://127.0.0.1:${server.address().port}`;
+  plainServer = createWebServer({ dir: OUT, headersFile: null });
+  await new Promise((resolve) => plainServer.listen(0, '127.0.0.1', resolve));
+  plainUrl = `http://127.0.0.1:${plainServer.address().port}`;
   browser = await chromium.launch();
 });
 
 after(async () => {
   await browser?.close();
   await new Promise((resolve) => (server ? server.close(resolve) : resolve()));
+  await new Promise((resolve) => (plainServer ? plainServer.close(resolve) : resolve()));
   fs.rmSync(OUT, { recursive: true, force: true });
 });
 
@@ -259,6 +288,13 @@ describe('static export', () => {
     for (const name of FORBIDDEN_IN_BUNDLE) {
       assert.ok(!bundle.includes(name), `${name} found in the web bundle`);
     }
+  });
+
+  it('includes the SQLite .wasm engine', () => {
+    assert.ok(
+      filesUnder(OUT).some((file) => file.endsWith('.wasm') && file.includes('wa-sqlite')),
+      'wa-sqlite .wasm missing from the export',
+    );
   });
 });
 
@@ -593,7 +629,7 @@ const CONSENT_NETWORK_MESSAGE =
 
 describe('onboarding with country and consent (Supabase simulated)', () => {
   it('keeps a Reader without profile in the onboarding until they accept', async () => {
-    const { context, page, errors, profileRequests, consentRequests } = await newPage(1440, {
+    const { context, page, auth, errors, profileRequests, consentRequests } = await newPage(1440, {
       profile: 'missing',
     });
     try {
@@ -633,6 +669,15 @@ describe('onboarding with country and consent (Supabase simulated)', () => {
       await page.goto(`${baseUrl}/onboarding`);
       await profileLink(page).waitFor();
       assert.equal(new URL(page.url()).pathname, '/');
+
+      // The new profile was kept in the local database: offline, the app opens at home and asks
+      // for no new consent.
+      await openProfileAndWaitForCountry(page, 'Colombia');
+      auth.profile = 'offline';
+      await page.goto(`${baseUrl}/`);
+      await profileLink(page).waitFor();
+      assert.equal(new URL(page.url()).pathname, '/');
+      assert.equal(consentRequests.length, 1);
       assert.deepEqual(errors, []);
     } finally {
       await context.close();
@@ -814,15 +859,11 @@ describe('onboarding with country and consent (Supabase simulated)', () => {
       await seedSession(page, 'reader-a');
       await page.goto(`${baseUrl}/`);
       await profileLink(page).waitFor();
-      assert.equal(
-        await page.evaluate(() => localStorage.getItem('library-onboarded.reader-a')),
-        '1',
-      );
       await profileLink(page).click();
       await page.getByRole('button', { name: 'Cerrar sesión' }).click();
       await page.getByRole('button', { name: 'Continuar con Google' }).waitFor();
-      // Sign-out leaves nothing of Reader A on the device.
-      assert.equal(await page.evaluate(() => localStorage.getItem('library-onboarded.reader-a')), null);
+      // Sign-out closed Reader A's database and freed the tab lock for other tabs.
+      assert.deepEqual(await heldLocks(page), []);
 
       await page.evaluate(() => sessionStorage.setItem('watchHome', '1'));
       assert.equal(auth.userId, 'reader-b');
@@ -831,6 +872,201 @@ describe('onboarding with country and consent (Supabase simulated)', () => {
       assert.equal(new URL(page.url()).pathname, '/onboarding');
       assert.equal(await page.evaluate(() => sessionStorage.getItem('sawHome')), null);
       assert.ok(profileRequests.some((url) => url.searchParams.get('id') === 'eq.reader-b'));
+    } finally {
+      await context.close();
+    }
+  });
+});
+
+const ONLINE_ONLY_NOTICE =
+  'Sin modo sin conexión en este navegador: necesitas internet para usar la app.';
+const TAB_LOCKED_TITLE = 'La app ya está abierta en otra pestaña';
+
+/** Names of the entries at the root of this origin's OPFS (where expo-sqlite keeps its files). */
+async function opfsEntries(page) {
+  return page.evaluate(async () => {
+    if (typeof navigator.storage?.getDirectory !== 'function') return [];
+    const root = await navigator.storage.getDirectory();
+    const names = [];
+    for await (const name of root.keys()) names.push(name);
+    return names;
+  });
+}
+
+/** Names of the Web Locks this origin holds (the tab lock is `library-db`). */
+async function heldLocks(page) {
+  return page.evaluate(async () => (await navigator.locks.query()).held.map((lock) => lock.name));
+}
+
+/** Opens Perfil from home and waits for the Reader's country. */
+async function openProfileAndWaitForCountry(page, country) {
+  await profileLink(page).click();
+  await page.getByRole('heading', { name: 'Perfil' }).waitFor();
+  await page.getByRole('heading', { name: 'Tu país' }).waitFor();
+  await page.getByText(country, { exact: true }).waitFor();
+}
+
+describe('local database per Reader (Historia 1.7, Supabase simulated)', () => {
+  it('keeps the profile in OPFS and shows the country in Perfil offline after a reload', async () => {
+    const { context, page, auth, errors, profileRequests } = await newPage(1440, {
+      countries: { 'smoke-user': 'MX' },
+    });
+    try {
+      await seedSession(page);
+      await page.goto(`${baseUrl}/`);
+      await profileLink(page).waitFor();
+      assert.equal(await page.evaluate(() => globalThis.crossOriginIsolated), true);
+      await openProfileAndWaitForCountry(page, 'México');
+      assert.equal(await page.getByText(ONLINE_ONLY_NOTICE).count(), 0);
+      assert.ok((await opfsEntries(page)).length > 0, 'nothing stored in OPFS');
+
+      // Offline: no onboarding, the country comes from SQLite.
+      auth.profile = 'offline';
+      const before = profileRequests.length;
+      await page.goto(`${baseUrl}/`);
+      await profileLink(page).waitFor();
+      await openProfileAndWaitForCountry(page, 'México');
+      // Read from the device: Supabase was not even asked.
+      assert.equal(profileRequests.length, before);
+      assert.deepEqual(errors, []);
+    } finally {
+      await context.close();
+    }
+  });
+
+  it('lets a single tab use the database; the second shows a notice until reloaded', async () => {
+    const { context, page, auth } = await newPage();
+    try {
+      await seedSession(page);
+      await page.goto(`${baseUrl}/`);
+      await profileLink(page).waitFor();
+
+      const second = await context.newPage();
+      await routeSupabase(second, auth);
+      await second.goto(`${baseUrl}/`);
+      await second.getByRole('heading', { name: TAB_LOCKED_TITLE }).waitFor();
+      assert.equal(await profileLink(second).count(), 0);
+      // The first tab keeps working.
+      await openProfileAndWaitForCountry(page, 'Colombia');
+
+      await page.close();
+      await second.getByRole('button', { name: 'Recargar' }).click();
+      await profileLink(second).waitFor();
+      assert.equal(await second.getByRole('heading', { name: TAB_LOCKED_TITLE }).count(), 0);
+      await openProfileAndWaitForCountry(second, 'Colombia');
+    } finally {
+      await context.close();
+    }
+  });
+
+  it('opens Reader B’s database after Reader A signs out; B sees only B’s country', async () => {
+    const { context, page, auth } = await newPage(1440, {
+      userId: 'reader-b',
+      profile: { 'reader-a': 'exists', 'reader-b': 'exists' },
+      countries: { 'reader-a': 'MX', 'reader-b': 'PE' },
+    });
+    try {
+      await seedSession(page, 'reader-a');
+      await page.goto(`${baseUrl}/`);
+      await profileLink(page).waitFor();
+      await openProfileAndWaitForCountry(page, 'México');
+      await page.getByRole('button', { name: 'Cerrar sesión' }).click();
+      await page.getByRole('button', { name: 'Continuar con Google' }).click();
+      await profileLink(page).waitFor();
+      await openProfileAndWaitForCountry(page, 'Perú');
+      assert.equal(await page.getByText('México', { exact: true }).count(), 0);
+
+      // Offline, B's own database still answers with B's country.
+      auth.profile = 'offline';
+      await page.goto(`${baseUrl}/`);
+      await profileLink(page).waitFor();
+      await openProfileAndWaitForCountry(page, 'Perú');
+    } finally {
+      await context.close();
+    }
+  });
+});
+
+describe('online only without cross-origin isolation (GitHub Pages, Safari)', () => {
+  it('sends no isolation headers', async () => {
+    const response = await fetch(`${plainUrl}/sign-in`);
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get('cross-origin-opener-policy'), null);
+    assert.equal(response.headers.get('cross-origin-embedder-policy'), null);
+  });
+
+  it('reads the country from Supabase, shows the notice and stores nothing in OPFS', async () => {
+    const { context, page, errors, profileRequests } = await newPage(1440, {
+      countries: { 'smoke-user': 'CL' },
+    });
+    const wasmRequests = [];
+    page.on('request', (request) => {
+      if (request.url().endsWith('.wasm')) wasmRequests.push(request.url());
+    });
+    try {
+      await seedSession(page);
+      await page.goto(`${plainUrl}/`);
+      await profileLink(page).waitFor();
+      assert.equal(await page.evaluate(() => globalThis.crossOriginIsolated), false);
+      const before = profileRequests.length;
+      await openProfileAndWaitForCountry(page, 'Chile');
+      await page.getByText(ONLINE_ONLY_NOTICE).waitFor();
+      // Perfil asked Supabase itself.
+      assert.ok(profileRequests.length > before);
+      assert.deepEqual(await opfsEntries(page), []);
+      assert.deepEqual(wasmRequests, []);
+      assert.deepEqual(errors, []);
+    } finally {
+      await context.close();
+    }
+  });
+
+  it('says when the country cannot be loaded, and Reintentar recovers', async () => {
+    const { context, page, auth } = await newPage(1440, { countries: { 'smoke-user': 'UY' } });
+    try {
+      await seedSession(page);
+      await page.goto(`${plainUrl}/`);
+      await profileLink(page).waitFor();
+      await openProfileAndWaitForCountry(page, 'Uruguay');
+
+      // Back home and into Perfil again, now offline: Perfil reads Supabase again and fails.
+      auth.profile = 'offline';
+      await page.getByRole('button', { name: 'Volver' }).click();
+      await profileLink(page).click();
+      await page.getByText('No pudimos cargar tu país. Revisa tu conexión.').waitFor();
+
+      auth.profile = 'exists';
+      await page.getByRole('button', { name: 'Reintentar' }).click();
+      await page.getByText('Uruguay', { exact: true }).waitFor();
+      assert.equal(await page.getByText('No pudimos cargar tu país. Revisa tu conexión.').count(), 0);
+    } finally {
+      await context.close();
+    }
+  });
+
+  it('says the check failed when starting offline, as in Historia 1.6', async () => {
+    const { context, page } = await newPage(1440, { profile: 'offline' });
+    try {
+      await seedSession(page);
+      await page.goto(`${plainUrl}/`);
+      await page.getByRole('heading', { name: 'Antes de empezar' }).waitFor();
+      await page.getByRole('alert').filter({ hasText: 'No pudimos comprobar si ya aceptaste' }).waitFor();
+    } finally {
+      await context.close();
+    }
+  });
+
+  it('opens several tabs without a notice', async () => {
+    const { context, page, auth } = await newPage();
+    try {
+      await seedSession(page);
+      await page.goto(`${plainUrl}/`);
+      await profileLink(page).waitFor();
+      const second = await context.newPage();
+      await routeSupabase(second, auth);
+      await second.goto(`${plainUrl}/`);
+      await profileLink(second).waitFor();
+      assert.equal(await second.getByRole('heading', { name: TAB_LOCKED_TITLE }).count(), 0);
     } finally {
       await context.close();
     }

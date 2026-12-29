@@ -50,13 +50,19 @@
     "title": "Perfil",
     "back": "Volver",
     "backHint": "Vuelve al inicio",
+    "countryTitle": "Tu país",
+    "countryLoading": "Cargando…",
+    "countryUnavailable": "No pudimos cargar tu país. Revisa tu conexión.",
+    "onlineOnly": "Sin modo sin conexión en este navegador: necesitas internet para usar la app.",
     "privacyTitle": "Tus datos",
     "privacyLink": "Política de privacidad",
     "privacyLinkHint": "Abre la política de privacidad",
     "contactTitle": "Consultas y reclamos",
     "contactBody": "Para consultar, actualizar, rectificar o suprimir tus datos, o revocar tu autorización, escríbenos a:",
     "contactHint": "Abre tu app de correo para escribirnos",
-    "contactMissing": "Correo de contacto por definir"
+    "contactMissing": "Correo de contacto por definir",
+    "countryRetry": "Reintentar",
+    "countryRetryHint": "Vuelve a cargar tu país"
   },
   "privacy": {
     "title": "Política de privacidad",
@@ -139,6 +145,15 @@
     "auth_not_configured": "La app todavía no está configurada para iniciar sesión. Falta agregar las claves de Supabase y Google.",
     "auth_unknown": "No pudimos iniciar sesión. Inténtalo de nuevo.",
     "consent_network": "Necesitas conexión a internet para aceptar. Revisa tu conexión e inténtalo de nuevo.",
-    "consent_unknown": "No pudimos registrar tu aceptación. Inténtalo de nuevo."
+    "consent_unknown": "No pudimos registrar tu aceptación. Inténtalo de nuevo.",
+    "db_unavailable": "No pudimos abrir los datos guardados en este dispositivo. La app seguirá funcionando con conexión a internet.",
+    "profile_network": "No hay conexión para cargar tu perfil. Revisa tu internet e inténtalo de nuevo.",
+    "profile_unknown": "No pudimos cargar tu perfil. Inténtalo de nuevo."
+  },
+  "tabLocked": {
+    "title": "La app ya está abierta en otra pestaña",
+    "body": "Para cuidar tus datos, la app solo puede usarse en una pestaña a la vez. Cierra la otra pestaña y recarga esta.",
+    "reload": "Recargar",
+    "reloadHint": "Vuelve a cargar esta pestaña"
   }
 }

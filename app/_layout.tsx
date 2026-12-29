@@ -4,8 +4,10 @@ import { SplashScreen, Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 
+import { useDatabaseState } from '@/data/hooks/use-database-mode';
 import { useOnboarding } from '@/data/hooks/use-onboarding';
 import { useSession } from '@/data/hooks/use-session';
+import { TabLockedScreen } from '@/features/session/TabLockedScreen';
 
 // Keep the splash screen until the stored session (and the Reader's consent) has been read.
 void SplashScreen.preventAutoHideAsync();
@@ -16,12 +18,25 @@ export default function RootLayout() {
   const onboarding = useOnboarding(session.status === 'signedIn' ? session.userId : null);
   const loading = session.status === 'loading' || (signedIn && onboarding.status === 'loading');
   const onboarded = signedIn && onboarding.status === 'done';
+  const database = useDatabaseState();
+  // Web: another tab owns this Reader's local database; this one shows a notice and opens nothing.
+  const tabLocked =
+    signedIn && database.mode === 'locked' && database.userId === session.userId;
 
   useEffect(() => {
     if (!loading) void SplashScreen.hideAsync();
   }, [loading]);
 
   if (loading) return null;
+
+  if (tabLocked) {
+    return (
+      <>
+        <TabLockedScreen onReload={() => globalThis.location?.reload()} />
+        <StatusBar style="auto" />
+      </>
+    );
+  }
 
   return (
     <>

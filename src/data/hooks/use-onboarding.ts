@@ -2,11 +2,12 @@ import { useEffect, useSyncExternalStore } from 'react';
 import { AppState } from 'react-native';
 
 import { fetchOnboardingStatus, onOnboarded, type OnboardingStatus } from '../auth/consent';
+import { closeSessionDatabase, openSessionDatabase } from '../db/session-database';
 
 /**
  * `loading`: first check for this Reader in progress. `required`: no registered consent.
- * `unverified`: the check failed (offline, server error) and this device never saw the profile; the
- * onboarding shows it and offers to retry. `done`: consent registered.
+ * `unverified`: the check failed (offline, server error) and the Reader's local database has no
+ * profile; the onboarding shows it and offers to retry. `done`: consent registered.
  */
 export type OnboardingState = { status: 'loading' | 'unverified' | OnboardingStatus };
 
@@ -38,7 +39,10 @@ function getSnapshot(): Snapshot {
 }
 
 onOnboarded((userId) => {
-  if (snapshot.userId === userId) publish({ userId, status: 'done' });
+  if (snapshot.userId !== userId) return;
+  publish({ userId, status: 'done' });
+  // Usually already open by the check; the profile itself is brought in by acceptConsent.
+  void openSessionDatabase(userId);
 });
 
 async function check(userId: string): Promise<void> {
@@ -69,7 +73,13 @@ export function useOnboarding(userId: string | null): OnboardingState {
   useEffect(() => {
     // Signed out, or another Reader: start from `loading`, never from the previous state.
     publish({ userId, status: 'loading' });
-    if (!userId) return;
+    if (!userId) {
+      // Signed out (or the session was lost): nothing of the previous Reader stays open.
+      void closeSessionDatabase();
+      return;
+    }
+    // This Reader's database (opened before the check, which reads the local profile).
+    void openSessionDatabase(userId);
     void check(userId);
     const listener = AppState.addEventListener('change', (appState) => {
       if (appState === 'active') void recheckOnboarding();

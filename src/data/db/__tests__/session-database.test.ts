@@ -1,0 +1,264 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+
+import type { Profile } from '@/domain/profile';
+
+import type * as SessionDatabaseModule from '../session-database';
+import { openNodeDatabase, type NodeTestDatabase } from './node-database';
+
+const A = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
+const B = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb';
+
+const mockOpen = {
+  dir: '',
+  behavior: 'local' as 'local' | 'unsupported' | 'locked' | 'throws',
+  opened: [] as { userId: string; db: NodeTestDatabase }[],
+  released: 0,
+};
+
+jest.mock('../open-database', () => ({
+  releaseTabLock: () => {
+    mockOpen.released += 1;
+  },
+  openReaderDatabase: async (userId: string) => {
+    if (mockOpen.behavior === 'throws') throw new Error('disk I/O error');
+    if (mockOpen.behavior !== 'local') return { kind: mockOpen.behavior };
+    // eslint-disable-next-line @typescript-eslint/no-require-imports -- inside a jest.mock factory
+    const { databaseFileName } = require('../database') as typeof import('../database');
+    // eslint-disable-next-line @typescript-eslint/no-require-imports -- inside a jest.mock factory
+    const { openNodeDatabase: open } = require('./node-database') as typeof import('./node-database');
+    // eslint-disable-next-line @typescript-eslint/no-require-imports -- inside a jest.mock factory
+    const nodePath = require('node:path') as typeof import('node:path');
+    const db = open(nodePath.join(mockOpen.dir, databaseFileName(userId)));
+    mockOpen.opened.push({ userId, db });
+    return { kind: 'local', db };
+  },
+}));
+
+const mockRemote = { rows: new Map<string, unknown>(), offline: false, reads: 0 };
+
+jest.mock('../../supabase/client', () => ({
+  getSupabase: () => ({
+    from: () => ({
+      select: () => ({
+        eq: (_column: string, id: string) => ({
+          is: () => ({
+            abortSignal: () => ({
+              maybeSingle: async () => {
+                mockRemote.reads += 1;
+                if (mockRemote.offline) {
+                  return { data: null, error: { message: 'Failed to fetch' }, status: 0 };
+                }
+                return { data: mockRemote.rows.get(id) ?? null, error: null, status: 200 };
+              },
+            }),
+          }),
+        }),
+      }),
+    }),
+  }),
+}));
+
+function profile(id: string, country: Profile['country']): Profile {
+  return {
+    id,
+    country,
+    createdAt: '2026-12-29T10:00:00.000Z',
+    clientUpdatedAt: '2026-12-29T10:00:00.000Z',
+    fieldClock: {},
+    serverSeq: 1,
+    deletedAt: null,
+  };
+}
+
+function remoteRow(value: Profile) {
+  return {
+    id: value.id,
+    country: value.country,
+    created_at: value.createdAt,
+    client_updated_at: value.clientUpdatedAt,
+    field_clock: value.fieldClock,
+    server_seq: value.serverSeq,
+    deleted_at: value.deletedAt,
+  };
+}
+
+let sessionDatabase: typeof SessionDatabaseModule;
+let warn: jest.SpyInstance;
+
+beforeEach(() => {
+  mockOpen.dir = fs.mkdtempSync(path.join(os.tmpdir(), 'library-session-db-'));
+  mockOpen.behavior = 'local';
+  mockOpen.opened = [];
+  mockOpen.released = 0;
+  mockRemote.rows.clear();
+  mockRemote.offline = false;
+  mockRemote.reads = 0;
+  warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+  jest.isolateModules(() => {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports -- fresh module state per test
+    sessionDatabase = require('../session-database') as typeof SessionDatabaseModule;
+  });
+});
+
+afterEach(async () => {
+  await sessionDatabase.closeSessionDatabase();
+  warn.mockRestore();
+  fs.rmSync(mockOpen.dir, { recursive: true, force: true });
+});
+
+describe('session database', () => {
+  it('creates library-<uid>.db on first open and migrates it', async () => {
+    const state = await sessionDatabase.openSessionDatabase(A);
+    expect(state).toEqual({ userId: A, mode: 'local', onlineReason: null });
+    expect(fs.existsSync(path.join(mockOpen.dir, `library-${A}.db`))).toBe(true);
+    const version = mockOpen.opened[0].db.raw.prepare('PRAGMA user_version').get() as { user_version: number };
+    expect(version.user_version).toBeGreaterThan(0);
+  });
+
+  it('opens once for concurrent calls of the same Reader', async () => {
+    const [first, second] = await Promise.all([
+      sessionDatabase.openSessionDatabase(A),
+      sessionDatabase.openSessionDatabase(A),
+    ]);
+    expect(first).toBe(second);
+    expect(mockOpen.opened).toHaveLength(1);
+  });
+
+  it('keeps the profile brought from Supabase and reads it offline after reopening', async () => {
+    mockRemote.rows.set(A, remoteRow(profile(A, 'MX')));
+    await sessionDatabase.openSessionDatabase(A);
+    expect(await sessionDatabase.loadProfile(A)).toEqual({ ok: true, value: profile(A, 'MX') });
+    expect(mockRemote.reads).toBe(1);
+
+    await sessionDatabase.closeSessionDatabase();
+    mockRemote.offline = true;
+    await sessionDatabase.openSessionDatabase(A);
+    expect(await sessionDatabase.readLocalProfile(A)).toEqual(profile(A, 'MX'));
+    expect(await sessionDatabase.loadProfile(A)).toEqual({ ok: true, value: profile(A, 'MX') });
+    expect(mockRemote.reads).toBe(1);
+  });
+
+  it('closes Reader A’s database before opening B’s; B only sees B', async () => {
+    mockRemote.rows.set(A, remoteRow(profile(A, 'MX')));
+    mockRemote.rows.set(B, remoteRow(profile(B, 'PE')));
+    await sessionDatabase.openSessionDatabase(A);
+    await sessionDatabase.loadProfile(A);
+
+    // Signed out, then B signs in.
+    await sessionDatabase.closeSessionDatabase();
+    expect(mockOpen.opened[0].db.closed).toBe(true);
+    expect(sessionDatabase.getDatabaseState().mode).toBe('closed');
+    expect(mockOpen.released).toBe(1);
+    await sessionDatabase.openSessionDatabase(B);
+
+    expect(await sessionDatabase.readLocalProfile(B)).toBeNull();
+    expect(await sessionDatabase.loadProfile(B)).toEqual({ ok: true, value: profile(B, 'PE') });
+    expect(mockOpen.opened.map((entry) => entry.userId)).toEqual([A, B]);
+    expect(mockOpen.opened[1].db.raw.prepare('SELECT id FROM profiles').all()).toEqual([{ id: B }]);
+  });
+
+  it('switches Reader without an explicit close', async () => {
+    await sessionDatabase.openSessionDatabase(A);
+    await sessionDatabase.openSessionDatabase(B);
+    expect(mockOpen.opened[0].db.closed).toBe(true);
+    expect(sessionDatabase.getDatabaseState()).toMatchObject({ userId: B, mode: 'local' });
+  });
+
+  it('runs online in browsers without isolation', async () => {
+    mockOpen.behavior = 'unsupported';
+    expect(await sessionDatabase.openSessionDatabase(A)).toEqual({
+      userId: A,
+      mode: 'online',
+      onlineReason: 'unsupported_browser',
+    });
+    mockRemote.rows.set(A, remoteRow(profile(A, 'CL')));
+    expect(await sessionDatabase.openSessionDatabase(A)).toMatchObject({ mode: 'online' });
+    expect(mockRemote.reads).toBe(0);
+    expect(await sessionDatabase.loadProfile(A)).toEqual({ ok: true, value: profile(A, 'CL') });
+    expect(await sessionDatabase.readLocalProfile(A)).toBeNull();
+  });
+
+  it('reports a second tab as locked', async () => {
+    mockOpen.behavior = 'locked';
+    expect(await sessionDatabase.openSessionDatabase(A)).toMatchObject({ mode: 'locked' });
+  });
+
+  it('stays online when the database cannot be opened, and logs without PII', async () => {
+    mockOpen.behavior = 'throws';
+    expect(await sessionDatabase.openSessionDatabase(A)).toEqual({
+      userId: A,
+      mode: 'online',
+      onlineReason: 'db_unavailable',
+    });
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(warn.mock.calls)).not.toContain(A);
+    expect(JSON.stringify(warn.mock.calls)).toContain('db_unavailable');
+  });
+
+  it('stays online when the migration fails', async () => {
+    // A file from a newer app version.
+    const file = path.join(mockOpen.dir, `library-${A}.db`);
+    const newer = openNodeDatabase(file);
+    await newer.execAsync('PRAGMA user_version = 999');
+    await newer.closeAsync();
+    expect(await sessionDatabase.openSessionDatabase(A)).toMatchObject({
+      mode: 'online',
+      onlineReason: 'db_unavailable',
+    });
+    expect(mockOpen.opened[0].db.closed).toBe(true);
+  });
+
+  it('tells subscribers when the state changes', async () => {
+    const subscriber = jest.fn();
+    const off = sessionDatabase.subscribeDatabaseState(subscriber);
+    await sessionDatabase.openSessionDatabase(A);
+    expect(subscriber).toHaveBeenCalled();
+    off();
+  });
+
+  it('never reopens a signed-out Reader’s database for late work', async () => {
+    await sessionDatabase.openSessionDatabase(A);
+    await sessionDatabase.closeSessionDatabase();
+    // Still running after sign-out: acceptConsent's background store, a Perfil read, a recheck.
+    await sessionDatabase.storeProfile(profile(A, 'MX'));
+    expect(await sessionDatabase.loadProfile(A)).toEqual({ ok: true, value: null });
+    expect(await sessionDatabase.readLocalProfile(A)).toBeNull();
+    expect(mockOpen.opened).toHaveLength(1);
+    expect(sessionDatabase.getDatabaseState().mode).toBe('closed');
+  });
+
+  it('closes a database whose open was still running at sign-out', async () => {
+    const opening = sessionDatabase.openSessionDatabase(A);
+    const closing = sessionDatabase.closeSessionDatabase();
+    await opening;
+    await closing;
+    expect(mockOpen.opened.every((entry) => entry.db.closed)).toBe(true);
+    expect(sessionDatabase.getDatabaseState().mode).toBe('closed');
+  });
+
+  it('tries a failed open again and can return to local', async () => {
+    mockOpen.behavior = 'throws';
+    expect(await sessionDatabase.openSessionDatabase(A)).toMatchObject({ onlineReason: 'db_unavailable' });
+    mockOpen.behavior = 'local';
+    expect(await sessionDatabase.openSessionDatabase(A)).toMatchObject({ userId: A, mode: 'local' });
+  });
+
+  it('tries a locked tab again and can return to local', async () => {
+    mockOpen.behavior = 'locked';
+    expect(await sessionDatabase.openSessionDatabase(A)).toMatchObject({ mode: 'locked' });
+    mockOpen.behavior = 'local';
+    // A later read (recheck, Perfil) opens it once the other tab let go.
+    mockRemote.rows.set(A, remoteRow(profile(A, 'MX')));
+    expect(await sessionDatabase.loadProfile(A)).toEqual({ ok: true, value: profile(A, 'MX') });
+    expect(sessionDatabase.getDatabaseState()).toMatchObject({ userId: A, mode: 'local' });
+  });
+
+  it('keeps a browser without isolation online without asking again', async () => {
+    mockOpen.behavior = 'unsupported';
+    await sessionDatabase.openSessionDatabase(A);
+    mockOpen.behavior = 'local';
+    expect(await sessionDatabase.openSessionDatabase(A)).toMatchObject({ mode: 'online' });
+  });
+});

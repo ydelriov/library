@@ -21,6 +21,12 @@ const mockAuth = {
 };
 let mockConfigured = true;
 
+const mockCloseSessionDatabase = jest.fn(async () => {});
+
+jest.mock('../../db/session-database', () => ({
+  closeSessionDatabase: () => mockCloseSessionDatabase(),
+}));
+
 jest.mock('../../supabase/client', () => ({
   getSupabase: () => (mockConfigured ? { auth: mockAuth } : null),
   isSupabaseConfigured: () => mockConfigured,
@@ -155,6 +161,11 @@ describe('signOut', () => {
     expect(result).toEqual({ ok: true, value: undefined });
     expect(mockAuth.signOut).toHaveBeenCalledWith({ scope: 'local' });
     expect(NativeModule.signOut).toHaveBeenCalled();
+    // The Reader's local database is closed before the session goes.
+    expect(mockCloseSessionDatabase).toHaveBeenCalledTimes(1);
+    expect(mockCloseSessionDatabase.mock.invocationCallOrder[0]).toBeLessThan(
+      mockAuth.signOut.mock.invocationCallOrder[0],
+    );
   });
 
   it('still succeeds when the server cannot be reached', async () => {

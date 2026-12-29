@@ -1,8 +1,8 @@
 import { appError, err, ok, type Result } from '@/domain/result';
 
+import { closeSessionDatabase } from '../db/session-database';
 import { getSupabase, isSupabaseConfigured } from '../supabase/client';
 import { startWebSignIn } from './web-oauth.web';
-import { forgetOnboardedForStoredUser } from './consent';
 
 export interface SignedInReader {
   userId: string;
@@ -36,8 +36,8 @@ export async function signInWithGoogle(): Promise<Result<SignedInReader>> {
 export async function signOut(): Promise<Result<void>> {
   const supabase = getSupabase();
   if (!supabase) return ok(undefined);
-  // Read the Reader before the session is deleted.
-  await forgetOnboardedForStoredUser();
+  // Close the Reader's local database first (the file stays on the device; Historia 2.5).
+  await closeSessionDatabase();
   try {
     // A network error here is expected offline; the local session is already gone.
     await supabase.auth.signOut({ scope: 'local' });

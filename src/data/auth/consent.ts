@@ -1,35 +1,19 @@
-import {
-  FunctionsFetchError,
-  isAuthRetryableFetchError,
-  type SupabaseClient,
-} from '@supabase/supabase-js';
+import { FunctionsFetchError, isAuthRetryableFetchError } from '@supabase/supabase-js';
 
 import { isCountryCode, type CountryCode } from '@/domain/countries';
 import { CURRENT_POLICY_VERSION } from '@/domain/policy';
 import { appError, err, ok, type AppErrorCode, type Result } from '@/domain/result';
 
-import { getSupabase, sessionStorage } from '../supabase/client';
-import { readStoredUserId } from './session';
+import { readLocalProfile, storeProfile } from '../db/session-database';
+import { profileFromRow } from '../db/case';
+import { fetchRemoteProfile, fetchRemoteProfileRow } from '../repositories/profile-repository';
+import { getSupabase } from '../supabase/client';
+import { isNetworkFailure } from '../supabase/network';
 
 export const ACCEPT_CONSENT_FUNCTION = 'accept-consent';
 
-/** How long the profile check may take before the Reader is treated as offline. */
-export const ONBOARDING_CHECK_TIMEOUT_MS = 10_000;
-
 /** `required`: no profile yet, the onboarding must be completed. `done`: consent registered. */
 export type OnboardingStatus = 'required' | 'done';
-
-/**
- * Per-`uid` marker that this device already saw the Reader's profile, so the app opens offline
- * without the onboarding. Historia 1.7 replaces it with the profile kept in SQLite.
- */
-const ONBOARDED_KEY_PREFIX = 'library-onboarded.';
-const ONBOARDED_VALUE = '1';
-
-// Only characters that expo-secure-store accepts in a key.
-function onboardedKey(userId: string): string {
-  return `${ONBOARDED_KEY_PREFIX}${userId.replace(/[^A-Za-z0-9._-]/g, '_')}`;
-}
 
 type Listener = (userId: string) => void;
 const listeners = new Set<Listener>();
@@ -42,86 +26,34 @@ export function onOnboarded(listener: Listener): () => void {
   };
 }
 
-async function rememberOnboarded(userId: string): Promise<void> {
-  try {
-    await sessionStorage.setItem(onboardedKey(userId), ONBOARDED_VALUE);
-  } catch {
-    // Not remembered: the next start asks Supabase again.
-  }
+/** Brings the Reader's profile from Supabase into the local database; failures are left for later. */
+async function keepRemoteProfile(userId: string): Promise<void> {
+  const remote = await fetchRemoteProfile(userId);
+  if (remote.ok && remote.value) await storeProfile(remote.value);
 }
 
 /**
- * Removes the stored Reader's marker. Called by sign-out (src/data/auth/google*.ts) before the
- * session is deleted, so nothing about that Reader is left on the device.
- */
-export async function forgetOnboardedForStoredUser(): Promise<void> {
-  try {
-    const userId = await readStoredUserId();
-    if (userId) await sessionStorage.removeItem(onboardedKey(userId));
-  } catch {
-    // Nothing that could be removed.
-  }
-}
-
-/** A failure to reach Supabase at all (offline, timeout), as opposed to an answer with an error. */
-function isNetworkFailure(cause: unknown): boolean {
-  if (isAuthRetryableFetchError(cause)) return true;
-  // By name too: the class may come from another realm or copy of the code.
-  const name = (cause as { name?: unknown } | null)?.name;
-  return cause instanceof TypeError || name === 'TypeError' || name === 'AbortError';
-}
-
-async function isRememberedOnboarded(userId: string): Promise<boolean> {
-  try {
-    return (await sessionStorage.getItem(onboardedKey(userId))) === ONBOARDED_VALUE;
-  } catch {
-    return false;
-  }
-}
-
-async function readOwnProfile(
-  supabase: SupabaseClient,
-  userId: string,
-): Promise<{ found: boolean; error: unknown; network: boolean }> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), ONBOARDING_CHECK_TIMEOUT_MS);
-  try {
-    // A soft-deleted profile (deleted_at set) does not count as a registered consent.
-    const { data, error, status } = await supabase
-      .from('profiles')
-      .select('id')
-      .eq('id', userId)
-      .is('deleted_at', null)
-      .abortSignal(controller.signal)
-      .maybeSingle();
-    // supabase-js reports a fetch that never got an answer (offline, aborted) with status 0; any
-    // HTTP answer, 5xx included, is a server error.
-    return { found: data !== null && data !== undefined, error, network: status === 0 };
-  } catch (cause) {
-    return { found: false, error: cause, network: isNetworkFailure(cause) };
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
-/**
- * Whether the Reader `userId` still has to complete the onboarding. Reads the Reader's own row in
- * `profiles` (RLS: only their own), which `accept_consent` creates together with the consent. Once
- * seen, it is remembered for this `uid`, so later starts (also offline) do not ask again.
+ * Whether the Reader `userId` still has to complete the onboarding. First the profile kept in the
+ * Reader's local database (Historia 1.7: this is what lets the app open offline); without it, the
+ * Reader's own row in Supabase `profiles` (RLS: only their own), which `accept_consent` creates
+ * together with the consent. A profile found there is kept in the local database (a row this app
+ * cannot read, such as a country it does not list yet, still counts as done but is not kept).
  *
  * Errors: `consent_network` when Supabase cannot be reached (or does not answer in time),
  * `consent_unknown` for any other failure. The caller shows the onboarding with a way to retry.
  */
 export async function fetchOnboardingStatus(userId: string): Promise<Result<OnboardingStatus>> {
-  if (await isRememberedOnboarded(userId)) return ok('done');
+  if (await readLocalProfile(userId)) return ok('done');
 
-  const supabase = getSupabase();
-  if (!supabase) return err(appError('consent_unknown', new Error('Supabase is not configured')));
-
-  const { found, error, network } = await readOwnProfile(supabase, userId);
-  if (error) return err(appError(network ? 'consent_network' : 'consent_unknown', error));
-  if (!found) return ok('required');
-  await rememberOnboarded(userId);
+  const remote = await fetchRemoteProfileRow(userId);
+  if (!remote.ok) {
+    const code: AppErrorCode = remote.error.code === 'profile_network' ? 'consent_network' : 'consent_unknown';
+    return err(appError(code, remote.error.cause));
+  }
+  if (!remote.value) return ok('required');
+  // The own row exists: consent is registered. Keep it locally only if it is a valid profile.
+  const profile = profileFromRow(remote.value);
+  if (profile) await storeProfile(profile);
   return ok('done');
 }
 
@@ -129,7 +61,7 @@ export async function fetchOnboardingStatus(userId: string): Promise<Result<Onbo
  * "Aceptar" in the onboarding: sends the chosen country and the current policy version to the
  * `accept-consent` Edge Function, which creates `consents` and `profiles` in one transaction.
  * Needs a connection: without it nothing is registered and `consent_network` is returned.
- * On success the Reader is remembered as onboarded and the listeners are told.
+ * On success the listeners are told, and the new profile is brought into the local database.
  */
 export async function acceptConsent(country: CountryCode): Promise<Result<void>> {
   if (!isCountryCode(country)) {
@@ -167,7 +99,8 @@ export async function acceptConsent(country: CountryCode): Promise<Result<void>>
     return err(appError(code, error));
   }
 
-  await rememberOnboarded(userId);
+  // The profile now exists in Supabase: keep it on the device without delaying the Reader.
+  void keepRemoteProfile(userId);
   for (const listener of [...listeners]) listener(userId);
   return ok(undefined);
 }
