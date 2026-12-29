@@ -1,0 +1,37 @@
+{
+  "welcome": {
+    "title": "Biblioteca",
+    "greeting": {
+      "morning": "Buenos días",
+      "afternoon": "Buenas tardes",
+      "evening": "Buenas noches"
+    },
+    "body": "Tu biblioteca personal, siempre contigo. Muy pronto podrás guardar y organizar tus libros aquí."
+  },
+  "signIn": {
+    "title": "Biblioteca",
+    "body": "Entra para guardar y organizar tus libros.",
+    "google": "Continuar con Google",
+    "googleHint": "Te lleva a Google para elegir tu cuenta",
+    "apple": "Continuar con Apple",
+    "appleHint": "Te lleva a Apple para iniciar sesión",
+    "loading": "Entrando…",
+    "retry": "Reintentar"
+  },
+  "authCallback": {
+    "loading": "Terminando de iniciar sesión…"
+  },
+  "home": {
+    "signOut": "Cerrar sesión",
+    "signOutHint": "Sales de tu cuenta en este dispositivo",
+    "signingOut": "Cerrando sesión…"
+  },
+  "errors": {
+    "auth_cancelled": "Cancelaste el inicio de sesión.",
+    "auth_network": "No hay conexión. Revisa tu internet e inténtalo de nuevo.",
+    "auth_in_progress": "Ya estamos iniciando sesión. Espera un momento.",
+    "auth_play_services": "Este teléfono no tiene los servicios de Google Play actualizados. Actualízalos para entrar con Google.",
+    "auth_not_configured": "La app todavía no está configurada para iniciar sesión. Falta agregar las claves de Supabase y Google.",
+    "auth_unknown": "No pudimos iniciar sesión. Inténtalo de nuevo."
+  }
+}

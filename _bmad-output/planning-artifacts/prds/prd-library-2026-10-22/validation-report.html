@@ -1,0 +1,824 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Validación del PRD: PRD – App de biblioteca y lectura (iOS)</title>
+<style>
+  :root {
+    --bg: #fafaf9;
+    --surface: #ffffff;
+    --border: #e7e5e4;
+    --text: #1c1917;
+    --muted: #78716c;
+
+    --verdict-strong: #16a34a;
+    --verdict-adequate: #65a30d;
+    --verdict-thin: #d97706;
+    --verdict-broken: #dc2626;
+
+    --sev-low: #64748b;
+    --sev-medium: #ca8a04;
+    --sev-high: #ea580c;
+    --sev-critical: #dc2626;
+
+    --grade-exc: #16a34a;
+    --grade-good: #65a30d;
+    --grade-fair: #d97706;
+    --grade-poor: #dc2626;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, system-ui, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.6;
+    font-size: 15px;
+  }
+  .container { max-width: 960px; margin: 0 auto; padding: 32px 24px 64px; }
+
+  header.report-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 24px;
+    padding-bottom: 16px;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 24px;
+  }
+  .title h1 { margin: 0; font-size: 22px; font-weight: 600; letter-spacing: -0.01em; }
+  .title .subtitle { color: var(--muted); font-size: 13px; margin-top: 4px; font-family: ui-monospace, "SF Mono", Menlo, monospace; }
+  .grade {
+    padding: 10px 18px;
+    border-radius: 8px;
+    font-weight: 600;
+    color: white;
+    font-size: 15px;
+    white-space: nowrap;
+  }
+  .grade-excellent { background: var(--grade-exc); }
+  .grade-good { background: var(--grade-good); }
+  .grade-fair { background: var(--grade-fair); }
+  .grade-poor { background: var(--grade-poor); }
+
+  .synthesis {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-left: 3px solid var(--muted);
+    border-radius: 8px;
+    padding: 18px 22px;
+    margin-bottom: 24px;
+    font-size: 15.5px;
+  }
+  .synthesis p { margin: 0 0 10px; }
+  .synthesis p:last-child { margin-bottom: 0; }
+
+  .dimension-summary {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 10px;
+    margin-bottom: 24px;
+  }
+  .dim-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 12px 14px;
+  }
+  .dim-card .dim-name { font-size: 13px; color: var(--muted); margin-bottom: 6px; }
+  .dim-card .dim-verdict { font-size: 14px; font-weight: 600; }
+
+  section.dimension, section.reviewer-section { margin-bottom: 14px; }
+  section.dimension details, section.reviewer-section details {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    overflow: hidden;
+  }
+  section summary {
+    padding: 14px 20px;
+    cursor: pointer;
+    user-select: none;
+    list-style: none;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  section summary::-webkit-details-marker { display: none; }
+  section summary::before {
+    content: "▸";
+    display: inline-block;
+    color: var(--muted);
+    transition: transform 0.15s ease;
+  }
+  section details[open] summary::before { transform: rotate(90deg); }
+  section summary h2 {
+    display: inline;
+    margin: 0;
+    font-size: 16px;
+    font-weight: 600;
+    letter-spacing: -0.005em;
+    flex: 1;
+  }
+  .verdict-pill {
+    font-size: 11px;
+    padding: 3px 10px;
+    border-radius: 999px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: white;
+  }
+  .verdict-strong { background: var(--verdict-strong); }
+  .verdict-adequate { background: var(--verdict-adequate); }
+  .verdict-thin { background: var(--verdict-thin); }
+  .verdict-broken { background: var(--verdict-broken); }
+
+  .dim-body { padding: 4px 20px 18px; }
+  .dim-judgment { color: var(--text); font-size: 14.5px; }
+  .dim-judgment p { margin: 0 0 10px; }
+
+  .findings-list { padding: 0 20px 4px; }
+  article.finding {
+    padding: 14px 0;
+    border-top: 1px solid var(--border);
+  }
+  article.finding:first-child { border-top: none; }
+  article.finding header {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-bottom: 6px;
+  }
+  .badge {
+    font-size: 10.5px;
+    padding: 3px 8px;
+    border-radius: 4px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    line-height: 1.4;
+  }
+  .badge-sev-low { background: rgba(100, 116, 139, 0.12); color: var(--sev-low); }
+  .badge-sev-medium { background: rgba(202, 138, 4, 0.14); color: var(--sev-medium); }
+  .badge-sev-high { background: rgba(234, 88, 12, 0.14); color: var(--sev-high); }
+  .badge-sev-critical { background: rgba(220, 38, 38, 0.14); color: var(--sev-critical); }
+  .finding-title { margin: 0; font-size: 15px; font-weight: 500; flex: 1; min-width: 200px; }
+  .finding-location { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 12.5px; color: var(--muted); }
+  .finding-note, .finding-fix { margin-top: 6px; font-size: 14px; }
+  code { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 0.92em; background: rgba(120,113,108,0.12); padding: 1px 4px; border-radius: 3px; }
+  .finding-fix strong { color: var(--muted); font-weight: 500; }
+
+  .reviewer-source {
+    font-size: 12px;
+    color: var(--muted);
+    font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  }
+
+  .mechanical {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 16px 20px;
+    margin-top: 24px;
+    font-size: 14px;
+  }
+  .mechanical h3 { margin: 0 0 10px; font-size: 14px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+  .mechanical ul { margin: 0; padding-left: 20px; }
+  .mechanical li { margin-bottom: 4px; color: var(--text); }
+
+  footer.report-footer {
+    margin-top: 40px;
+    padding-top: 16px;
+    border-top: 1px solid var(--border);
+    font-size: 12px;
+    color: var(--muted);
+    font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  }
+  footer .meta { display: flex; gap: 24px; flex-wrap: wrap; }
+</style>
+</head>
+<body>
+  <div class="container">
+
+    <header class="report-header">
+      <div class="title">
+        <h1>PRD – App de biblioteca y lectura (iOS) — Informe de validación</h1>
+        <div class="subtitle">_bmad-output/planning-artifacts/prds/prd-library-2026-10-22/prd.md</div>
+      </div>
+      <div class="grade grade-poor">Deficiente</div>
+    </header>
+
+    <div class="synthesis">
+      <p>El PRD tiene una tesis reconocible (biblioteca + cotización local en Colombia, con catálogo comunitario), un alcance MVP explícito y NFRs mayormente concretos. Pero para un lanzamiento público y un documento que alimenta UX, arquitectura e historias, se queda corto. El diferenciador depende de una API y de unos programas de afiliados que no se han validado ("Pendiente de confirmar", §4). Muchos FRs no dicen qué significa "terminado", y algunos no tienen historia. Tampoco hay User Journeys, glosario, supuestos marcados ni preguntas abiertas. Además, el handoff está escrito para BMAD v4 (PO, SM, fragmentación en <code>docs/</code>) y no coincide con las herramientas v6 instaladas.</p>
+      <p>La revisión adversarial endurece el diagnóstico y añade cinco puntos que la rúbrica no vio o vio de pasada: (1) <strong>no hay modelo de monetización</strong> (la rúbrica lo marcaba como medio; el adversarial lo sube a alto porque decide si el proyecto sobrevive al primer año); (2) <strong>falta el cumplimiento de la Ley 1581 de 2012</strong> y el Decreto 1377 de 2013 (coincide con un hallazgo medio de la rúbrica, pero el adversarial lo amplía a los datos de terceros en "Prestado" y a la transferencia internacional); (3) <strong>la API de búsqueda de Mercado Libre podría estar cerrada para apps de terceros</strong>, según la señal de un proyecto comunitario que no se ha podido verificar con fuente oficial, pero que basta para tratar el riesgo como existencial y no "Medio"; (4) <strong>el alcance es de un equipo, no de un fundador solo</strong> (20 FR, 6 épicas, Live Activity, widget, OCR, sync offline, catálogo comunitario); y (5) <strong>cerrar sesión "limpia la caché local" y borra los cambios offline no sincronizados</strong>. Ambos revisores coinciden en el núcleo: un diferenciador no validado que llega al final (E5), una métrica del diferenciador que mide visibilidad y no valor, un catálogo comunitario sin moderación (riesgo de rechazo por la guía 1.2 de Apple), una sincronización offline sin reglas, FR8 sin fuente ni historia y las historias 6.2/6.3 sin criterios. El adversarial añade además la revocación del token de Sign in with Apple, los límites de Live Activity, la pestaña "Descubrir" vacía y la fragilidad de la importación de Goodreads.</p>
+    </div>
+
+    <div class="dimension-summary">
+      <div class="dim-card">
+        <div class="dim-name">Preparación para decidir</div>
+        <div class="dim-verdict" style="color: var(--verdict-thin)">débil</div>
+      </div>
+      <div class="dim-card">
+        <div class="dim-name">Sustancia sobre teatro</div>
+        <div class="dim-verdict" style="color: var(--verdict-adequate)">adecuado</div>
+      </div>
+      <div class="dim-card">
+        <div class="dim-name">Coherencia estratégica</div>
+        <div class="dim-verdict" style="color: var(--verdict-thin)">débil</div>
+      </div>
+      <div class="dim-card">
+        <div class="dim-name">Claridad de "terminado"</div>
+        <div class="dim-verdict" style="color: var(--verdict-broken)">roto</div>
+      </div>
+      <div class="dim-card">
+        <div class="dim-name">Honestidad de alcance</div>
+        <div class="dim-verdict" style="color: var(--verdict-thin)">débil</div>
+      </div>
+      <div class="dim-card">
+        <div class="dim-name">Usabilidad aguas abajo</div>
+        <div class="dim-verdict" style="color: var(--verdict-thin)">débil</div>
+      </div>
+      <div class="dim-card">
+        <div class="dim-name">Ajuste de forma</div>
+        <div class="dim-verdict" style="color: var(--verdict-thin)">débil</div>
+      </div>
+    </div>
+
+    <section class="dimension">
+      <details open>
+        <summary>
+          <h2>Preparación para decidir</h2>
+          <span class="verdict-pill verdict-thin">débil</span>
+        </summary>
+        <div class="dim-body">
+          <div class="dim-judgment">
+            <p>Las decisiones técnicas se enuncian como decisiones ("<strong>Decisión central:</strong> app iOS nativa en SwiftUI con Supabase como backend desde el día uno", §4). Las de producto que más pesan están escondidas o sin tomar. El tema más arriesgado del PRD es si la API de Mercado Libre y los afiliados permiten mostrar precios en Colombia, y aparece en una sola línea al final de §4: "<strong>Pendiente de confirmar:</strong> términos vigentes de la API y del programa de afiliados de Mercado Libre y Buscalibre". No es una pregunta abierta con dueño, fecha ni plan B, y aun así §1 la presenta como el "<strong>Diferenciador</strong>".</p>
+            <p>Los trade-offs solo dicen qué se eligió, nunca qué se cedió. Por qué Supabase y no CloudKit/SwiftData + iCloud en una app solo iOS con "Costo de infraestructura cercano a cero" (NFR9). Por qué SwiftUI nativo si la justificación es "una futura versión Android". Por qué el login por correo es "opcional" (FR1): ¿se construye o no? Hay decisiones aplazadas sin marcar: "TelemetryDeck o PostHog… A definir por el Arquitecto" (§4), y sin analítica no se pueden medir las métricas de §6. "Xcode Cloud o GitHub Actions" (§4). "si la fuente lo permite" (FR8). No hay sección de Preguntas abiertas ni callouts <code>[NOTE FOR PM]</code>.</p>
+            <p>Tampoco se trata el modelo de negocio. Los afiliados aparecen de pasada (NFR7, Historia 5.2) y la "suscripción premium" se manda a Fase 2 (§6). Un fundador solo no puede saber, con este documento, si el MVP es un experimento de producto o el inicio de un negocio.</p>
+          </div>
+        </div>
+        <div class="findings-list">
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-critical">crítico</span>
+              <h3 class="finding-title">El diferenciador depende de una integración no validada</h3>
+              <span class="finding-location">§1 "Diferenciador", §4 "Pendiente de confirmar", FR17, NFR7, Historia 5.1</span>
+            </header>
+            <div class="finding-note">Toda la tesis ("dónde lo compro más barato en mi país") depende de que la API de Mercado Libre permita buscar por ISBN o título en MCO y mostrar precio nuevo y usado sin violar sus términos, y de que existan afiliados en Buscalibre y ML Colombia. Hoy es un "pendiente" sin dueño. Si falla, E5 se reduce a enlaces de búsqueda y el producto pierde su razón de existir frente a Goodreads/StoryGraph. También lo señala la revisión adversarial (dos hallazgos críticos).</div>
+            <div class="finding-fix"><strong>Corrección:</strong> Convertirlo en una pregunta abierta bloqueante con dueño y fecha, hacer un spike técnico antes de la arquitectura (búsqueda por ISBN en ML Colombia, tasa de aciertos con una muestra de 50 libros latinoamericanos) y escribir el plan B explícito (por ejemplo, solo enlaces profundos) junto con su efecto en la métrica "Diferenciador".</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-high">alto</span>
+              <h3 class="finding-title">Decisiones aplazadas sin marcar que bloquean a quien sigue</h3>
+              <span class="finding-location">§4 Analítica y CI/CD, FR1 "opcionalmente, con correo", FR8 "si la fuente lo permite"</span>
+            </header>
+            <div class="finding-note">Arquitectura y épicas tendrán que decidir esto sin criterio de producto. La analítica en particular condiciona si las métricas de §6 se pueden medir. El adversarial coincide (analítica "a definir", FR8 sin fuente).</div>
+            <div class="finding-fix"><strong>Corrección:</strong> Decidir o marcar con <code>[NOTE FOR PM]</code> y criterio de decisión. Para FR8, decir qué fuente da la señal de "libro nuevo" o sacarlo del MVP.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-medium">medio</span>
+              <h3 class="finding-title">Faltan los trade-offs de la arquitectura base</h3>
+              <span class="finding-location">§4 "Decisión central"</span>
+            </header>
+            <div class="finding-note">No se reconoce el costo de Supabase más la sincronización propia frente a CloudKit en una app solo iOS: complejidad de sincronización offline, RLS, mantenimiento por una sola persona.</div>
+            <div class="finding-fix"><strong>Corrección:</strong> Añadir dos o tres líneas con lo que se cede y por qué compensa. En v6, mover esto al addendum (ver Ajuste de forma).</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-medium">medio</span>
+              <h3 class="finding-title">No hay modelo de negocio ni de monetización para el MVP</h3>
+              <span class="finding-location">§1 Metas, §6 Fuera del MVP</span>
+            </header>
+            <div class="finding-note">El adversarial lo eleva a alto ("No existe un modelo de negocio").</div>
+            <div class="finding-fix"><strong>Corrección:</strong> Decir explícitamente si el MVP no busca ingresos (<code>[NON-GOAL for MVP]</code>) o si los afiliados son una hipótesis de ingreso que se debe medir.</div>
+          </article>
+        </div>
+      </details>
+    </section>
+
+    <section class="dimension">
+      <details>
+        <summary>
+          <h2>Sustancia sobre teatro</h2>
+          <span class="verdict-pill verdict-adequate">adecuado</span>
+        </summary>
+        <div class="dim-body">
+          <div class="dim-judgment">
+            <p>La Visión es específica para la categoría: Colombia/Latinoamérica, comprar "al mejor precio". El Contexto nombra competidores reales y un vacío concreto ("editoriales independientes de la región"). Varios NFRs tienen umbrales propios del producto: NFR1 (iOS 17+), NFR3 (&lt;2 s), NFR7 (sin scraping), NFR8 (AA). No hay teatro de personas. El problema es el contrario: no hay ninguna persona, y todas las historias usan un "lector" genérico (ver Ajuste de forma).</p>
+            <p>Hay algo de teatro en los NFRs y en la "comunidad". NFR9 "cercano a cero" y NFR3 "con conexión normal" son adjetivos, no límites. "Catálogo enriquecido por la comunidad" (§1) se vende como diferenciador, pero en el MVP solo existe FR5 (crear a mano) y no hay moderación, deduplicación ni corrección comunitaria. Hoy es un catálogo de entradas manuales visibles para todos, no una comunidad. La tabla de Riesgos (§6) es útil pero superficial. "Baja retención frente a apps establecidas" se mitiga con "Importar Goodreads, cotización local y widget", que son las mismas funcionalidades del MVP y no una mitigación.</p>
+          </div>
+        </div>
+        <div class="findings-list">
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-medium">medio</span>
+              <h3 class="finding-title">NFRs con adjetivos en vez de límites</h3>
+              <span class="finding-location">NFR3 "conexión normal", NFR9 "cercano a cero", NFR2 "sincronizan al reconectar"</span>
+            </header>
+            <div class="finding-note">El adversarial añade que NFR9 no se sostiene con el diseño y que NFR3 es incompatible con la búsqueda combinada.</div>
+            <div class="finding-fix"><strong>Corrección:</strong> NFR3 → "p95 &lt; 2 s en 4G/LTE, medido desde la petición hasta el primer resultado". NFR9 → tope en USD/mes (por ejemplo, ≤ US$25 hasta 1.000 MAU). NFR2 → tiempo máximo de sincronización y política de conflictos.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-medium">medio</span>
+              <h3 class="finding-title">El "catálogo comunitario" se presenta como diferenciador sin mecánica</h3>
+              <span class="finding-location">§1, FR5, Historia 2.3</span>
+            </header>
+            <div class="finding-fix"><strong>Corrección:</strong> Bajarlo a "creación manual compartida" en el MVP o definir reglas mínimas: deduplicación por ISBN, quién puede editar y cómo se corrigen errores.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-low">bajo</span>
+              <h3 class="finding-title">Riesgo de retención con una mitigación circular</h3>
+              <span class="finding-location">§6 Riesgos</span>
+            </header>
+            <div class="finding-fix"><strong>Corrección:</strong> Sustituirla por una acción verificable (por ejemplo, un experimento de onboarding o un recordatorio de racha) o reconocer que es un riesgo aceptado.</div>
+          </article>
+        </div>
+      </details>
+    </section>
+
+    <section class="dimension">
+      <details open>
+        <summary>
+          <h2>Coherencia estratégica</h2>
+          <span class="verdict-pill verdict-thin">débil</span>
+        </summary>
+        <div class="dim-body">
+          <div class="dim-judgment">
+            <p>La tesis existe: los lectores latinoamericanos deciden por precio y por libro usado, y nadie les resuelve "dónde lo compro más barato" (§1 Contexto). Pero la priorización no la sigue. "Dónde comprarlo" es la <strong>E5</strong> de 6 épicas secuenciales (§5), detrás de autores (E3) y de un registro de lectura completo (E4: temporizador, Live Activity, OCR de citas, estadísticas por semana/mes/año). El MVP compite sobre todo en el terreno de los incumbentes (registro de lectura) y entrega el diferenciador al final. Si el calendario se aprieta, lo primero que se cae es justo lo que hace distinta la app.</p>
+            <p>Las métricas tampoco validan la tesis. La meta de retención se apoya en "sesiones de lectura registradas" (§1 Metas) y en "Hábito: 3 sesiones por semana" (§6), que mide a un clon de StoryGraph. La métrica "Diferenciador: 25% abren 'Dónde comprarlo' al menos una vez al mes" mide curiosidad, no valor: no mide clic a la tienda, ni conversión de afiliado, ni si el usuario encontró precio. No hay contra-métricas (por ejemplo, % de fichas sin resultados de precio, o libros manuales duplicados). El tipo de MVP (¿resolver el problema de compra o dar una experiencia de lector?) no se declara.</p>
+          </div>
+        </div>
+        <div class="findings-list">
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-high">alto</span>
+              <h3 class="finding-title">La priorización contradice la tesis</h3>
+              <span class="finding-location">§5 orden de épicas, §1 Diferenciador</span>
+            </header>
+            <div class="finding-note">El adversarial coincide y va más lejos: el alcance completo es de un equipo, no de un fundador solo.</div>
+            <div class="finding-fix"><strong>Corrección:</strong> Declarar el tipo de MVP. Si la tesis es la cotización local, adelantar E5 (o un corte mínimo: precio de ML en la ficha) antes de E3/E4 y marcar como recortables Live Activity, OCR de citas y estadísticas avanzadas. Si la tesis es el hábito de lectura, reescribir Visión y Diferenciador.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-high">alto</span>
+              <h3 class="finding-title">La métrica del diferenciador mide actividad y no valida la tesis</h3>
+              <span class="finding-location">§6 "Diferenciador: 25% de usuarios abren…"</span>
+            </header>
+            <div class="finding-note">El adversarial lo marca como crítico: la tesis no se puede refutar con las métricas definidas.</div>
+            <div class="finding-fix"><strong>Corrección:</strong> Medir clic de salida a la tienda por usuario activo mensual y % de fichas con precio disponible. Añadir contra-métricas: % de consultas sin resultado y tasa de errores de precio desactualizado.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-medium">medio</span>
+              <h3 class="finding-title">Sin contra-métricas ni línea base</h3>
+              <span class="finding-location">§6 "Los porcentajes son metas iniciales…"</span>
+            </header>
+            <div class="finding-fix"><strong>Corrección:</strong> Añadir al menos una contra-métrica por métrica de éxito y definir "usuario activo" y "sesión".</div>
+          </article>
+        </div>
+      </details>
+    </section>
+
+    <section class="dimension">
+      <details open>
+        <summary>
+          <h2>Claridad de "terminado"</h2>
+          <span class="verdict-pill verdict-broken">roto</span>
+        </summary>
+        <div class="dim-body">
+          <div class="dim-judgment">
+            <p>Este es el punto más débil para la creación de historias. Los FRs (§2) son una línea de capacidad cada uno, sin consecuencias verificables. Las historias de §5 traen criterios de aceptación parciales, pero no cubren todos los FRs y varias no tienen ninguno.</p>
+            <p>Huecos concretos: <strong>FR8</strong> (aviso de autor nuevo) no tiene historia ni define el canal (push, in-app) y está condicionado a "si la fuente lo permite". <strong>FR14</strong> (calificar y reseñar, "privado por defecto") no tiene historia; la Historia 4.2 solo "sugiere… calificar" y no se dice si la reseña puede ser pública ni dónde se vería. <strong>FR15</strong> ("CSV genérico"): la Historia 6.1 solo cubre Goodreads, y no hay formato ni mapeo para el genérico. <strong>FR19</strong> (moneda): la Historia 1.3 solo dice "País define moneda y librerías"; no cubre cambiar de país después ni la conversión. <strong>Historias 6.2 (Exportar) y 6.3 (Widget)</strong>: no tienen criterios de aceptación.</p>
+            <p>Hay frases sin límite: "Sin resultados: mensaje claro, sin error" (5.1), "La sesión sobrevive si la app se cierra" (4.1: ¿y si se reinicia el teléfono? ¿y las sesiones olvidadas de 10 horas?), "Funciona sin conexión" (2.4), "Lista de obras sin duplicados de ediciones" (3.1: ¿con qué regla de agrupación?).</p>
+          </div>
+        </div>
+        <div class="findings-list">
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-critical">crítico</span>
+              <h3 class="finding-title">FRs sin criterio de "terminado" y FRs sin historia</h3>
+              <span class="finding-location">FR8, FR14, FR15 genérico, FR19; Historias 6.2 y 6.3 sin AC</span>
+            </header>
+            <div class="finding-note">bmad-create-epics-and-stories y Dev tendrán que inventar el comportamiento, y en una app que va a revisión de Apple eso genera retrabajo. El adversarial coincide (FR8 sin fuente de datos; 6.2/6.3 sin criterios).</div>
+            <div class="finding-fix"><strong>Corrección:</strong> Añadir a cada FR al menos una consecuencia verificable (por ejemplo, FR16: "el CSV exportado contiene título, autor, ISBN, estado, calificación, fechas y se puede reimportar con FR15 sin pérdida"). Crear historias o eliminar explícitamente FR8, FR14 y el CSV genérico.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-high">alto</span>
+              <h3 class="finding-title">Sincronización offline sin reglas</h3>
+              <span class="finding-location">NFR2, Historia 2.4 "Funciona sin conexión", Historia 4.1</span>
+            </header>
+            <div class="finding-note">No se dice qué gana si el mismo libro cambia de estado en dos dispositivos, ni qué pasa con sesiones de lectura creadas offline o con libros manuales creados offline que luego coinciden por ISBN. Es la decisión de arquitectura más costosa de revertir. El adversarial coincide y añade que cerrar sesión borra los cambios no sincronizados.</div>
+            <div class="finding-fix"><strong>Corrección:</strong> Definir la política (por ejemplo, last-write-wins por campo, las sesiones solo se añaden) y qué entidades funcionan offline (¿la búsqueda no?).</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-medium">medio</span>
+              <h3 class="finding-title">Sesión de lectura sin límites</h3>
+              <span class="finding-location">FR9, FR10, Historia 4.1</span>
+            </header>
+            <div class="finding-note">Live Activity tiene una duración máxima impuesta por el sistema, y no se dice qué pasa con una sesión olvidada ni si se pueden editar o borrar sesiones. El adversarial coincide.</div>
+            <div class="finding-fix"><strong>Corrección:</strong> Añadir criterios: duración máxima, autocierre, edición manual de sesión y comportamiento al reiniciar.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-medium">medio</span>
+              <h3 class="finding-title">Agrupación de ediciones y deduplicación sin regla</h3>
+              <span class="finding-location">Historias 2.2 "sin duplicados por ISBN", 3.1 "sin duplicados de ediciones"</span>
+            </header>
+            <div class="finding-note">Un mismo libro tiene varios ISBN, y Google Books y Open Library usan IDs distintos.</div>
+            <div class="finding-fix"><strong>Corrección:</strong> Definir la clave de obra frente a la de edición y la fuente que manda cuando no coinciden.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-low">bajo</span>
+              <h3 class="finding-title">Criterios con adjetivos</h3>
+              <span class="finding-location">Historia 5.1 "mensaje claro"</span>
+            </header>
+            <div class="finding-fix"><strong>Corrección:</strong> Especificar el texto o el estado vacío esperado y el enlace de respaldo a búsqueda.</div>
+          </article>
+        </div>
+      </details>
+    </section>
+
+    <section class="dimension">
+      <details open>
+        <summary>
+          <h2>Honestidad de alcance</h2>
+          <span class="verdict-pill verdict-thin">débil</span>
+        </summary>
+        <div class="dim-body">
+          <div class="dim-judgment">
+            <p>"Fuera del MVP" (§6) hace trabajo real: Fase 2, Fase 3, red social, IA y Android quedan explícitos. Pero no hay ningún <code>[ASSUMPTION]</code>, <code>[NOTE FOR PM]</code> ni lista de Preguntas abiertas, aunque el PRD descansa en muchos supuestos no confirmados: que la API de ML sirve para esto (solo reconocido de pasada); que Google Books y Open Library cubren bien las ediciones latinoamericanas (el propio Riesgo 1 dice que no); que el CSV de Goodreads sigue disponible y estable; que Live Activity y el widget aportan a la retención; que 1.000 usuarios activos caben en el plan gratuito.</p>
+            <p>Una densidad de pendientes cercana a cero en un PRD que da luz verde a construir y lanzar en público no indica certeza: indica supuestos sin marcar.</p>
+            <p>Hay omisiones que el lector tendría que inferir. El catálogo comunitario (FR5) y las portadas subidas por usuarios son contenido generado por usuarios, visible para otros, y no hay moderación, denuncia ni filtro. Es un motivo habitual de rechazo en la revisión de Apple (guía 1.2) y no aparece en NFR5 ni en la Historia 6.4. El cumplimiento legal se limita a Apple: no se menciona la Ley 1581 de 2012 (habeas data) para un lanzamiento en Colombia. FR2 dice que borra "todos sus datos", pero FR5 deja libros "en el catálogo comunitario": no se define qué pasa con lo que el usuario aportó.</p>
+          </div>
+        </div>
+        <div class="findings-list">
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-high">alto</span>
+              <h3 class="finding-title">Contenido generado por usuarios sin moderación ni cumplimiento</h3>
+              <span class="finding-location">FR5, Historia 2.3, NFR5, Historia 6.4</span>
+            </header>
+            <div class="finding-note">Riesgo directo de rechazo en el App Store y de catálogo contaminado. El adversarial coincide (alto) y añade que crear un libro expone que el usuario lo tiene, en contra de NFR6.</div>
+            <div class="finding-fix"><strong>Corrección:</strong> Añadir un FR de denuncia/ocultación de entradas comunitarias y de revisión de portadas, o hacer que las entradas manuales sean privadas en el MVP (<code>[NON-GOAL for MVP]</code>: catálogo público).</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-high">alto</span>
+              <h3 class="finding-title">Supuestos críticos sin marcar ni indexar</h3>
+              <span class="finding-location">§1 Contexto, §4, §6 Riesgos</span>
+            </header>
+            <div class="finding-note">El adversarial ataca uno de ellos de frente: la cobertura de Google Books / Open Library para ediciones LatAm está sobrevalorada.</div>
+            <div class="finding-fix"><strong>Corrección:</strong> Etiquetar con <code>[ASSUMPTION: …]</code> los supuestos de API, cobertura de catálogo, formato de Goodreads y costo de Supabase. Añadir un índice de supuestos y una sección de Preguntas abiertas con dueño.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-medium">medio</span>
+              <h3 class="finding-title">Contradicción entre borrar la cuenta y el catálogo comunitario</h3>
+              <span class="finding-location">FR2 "todos sus datos", Historia 1.4, FR5</span>
+            </header>
+            <div class="finding-note">El adversarial coincide y añade la revocación del token de Sign in with Apple.</div>
+            <div class="finding-fix"><strong>Corrección:</strong> Decidir si las entradas comunitarias se anonimizan o se borran, y escribirlo como criterio de aceptación de la 1.4.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-medium">medio</span>
+              <h3 class="finding-title">Sin cumplimiento de la normativa colombiana de datos</h3>
+              <span class="finding-location">NFR5, NFR6</span>
+            </header>
+            <div class="finding-note">El adversarial lo eleva a alto e incluye el Decreto 1377 de 2013, la transferencia internacional y el posible registro en el RNBD.</div>
+            <div class="finding-fix"><strong>Corrección:</strong> Añadir un NFR de Ley 1581/2012: autorización de tratamiento, política en español, canal de consultas y reclamos. Esto incluye los datos de terceros de "Prestado (a quién)" (FR6).</div>
+          </article>
+        </div>
+      </details>
+    </section>
+
+    <section class="dimension">
+      <details open>
+        <summary>
+          <h2>Usabilidad aguas abajo</h2>
+          <span class="verdict-pill verdict-thin">débil</span>
+        </summary>
+        <div class="dim-body">
+          <div class="dim-judgment">
+            <p>Los IDs son contiguos y únicos (FR1–FR20, NFR1–NFR9, E1–E6, historias X.Y) y algunas historias citan NFRs (2.2 → NFR3). Pero no hay glosario y los sustantivos del dominio cambian: "Quiero" / "lista de deseos" / "deseos" (§1, FR7, E3, Historia 3.2); "cotización" / "Dónde comprarlo" / "precios" (§1 Metas, §5 E5, FR17); "estantes" / "estados" (Historia 2.4, Pantalla 2); "Leyendo" como estado (FR6) y como pestaña (§3); "Prestado" como "marca" sin definir si es otro estado.</p>
+            <p>No hay User Journeys, así que bmad-ux no tiene flujos con protagonista de los que extraer información, solo una lista de 9 pantallas. No hay trazabilidad FR → historia (ver Claridad de "terminado").</p>
+            <p>El mayor problema para la cadena es el handoff (§7). Está escrito para BMAD v4: "PO valida el PRD con el checklist de PO", "UX Expert genera la especificación de front-end", "PO fragmenta PRD y arquitectura en archivos por épica dentro de <code>docs/</code>", "Scrum Master redacta historias". Los prompts apuntan a <code>docs/prd.md</code> y <code>docs/front-end-spec.md</code>. Las herramientas instaladas son v6: bmad-ux produce DESIGN.md/EXPERIENCE.md, bmad-architecture produce un documento corto de decisiones, y bmad-create-epics-and-stories y bmad-sprint-planning generan épicas y estado. El PRD vive en <code>_bmad-output/planning-artifacts/prds/prd-library-2026-10-22/prd.md</code>, no en <code>docs/</code>. Además, §5 incluye épicas e historias dentro del PRD, cuando en v6 eso lo genera bmad-create-epics-and-stories. Esto crea dos fuentes de verdad que se van a separar.</p>
+          </div>
+        </div>
+        <div class="findings-list">
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-high">alto</span>
+              <h3 class="finding-title">El handoff y las rutas son de BMAD v4 y no coinciden con las herramientas v6 instaladas</h3>
+              <span class="finding-location">§7 completo, §1 "Metodología", Historia 1.1, tabla §4 "<code>docs/</code> (PRD, arquitectura, historias)"</span>
+            </header>
+            <div class="finding-note">Un agente que siga §7 al pie de la letra buscará <code>docs/prd.md</code> y roles (PO, SM, UX Expert) que no existen.</div>
+            <div class="finding-fix"><strong>Corrección:</strong> Reescribir §7 como la secuencia v6: bmad-ux → bmad-architecture → bmad-create-epics-and-stories → bmad-sprint-planning → bmad-build, con las rutas reales de <code>_bmad-output/planning-artifacts/</code>. Eliminar los prompts embebidos y la "fragmentación" del PO.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-high">alto</span>
+              <h3 class="finding-title">No hay User Journeys en un producto de consumo que alimenta UX</h3>
+              <span class="finding-location">§3 solo enumera pantallas</span>
+            </header>
+            <div class="finding-fix"><strong>Corrección:</strong> Añadir 4–5 UJs con protagonista nombrado y contexto, por ejemplo: "Laura, 28, Bogotá, migra desde Goodreads"; "Andrés escanea en una feria del libro y compara precio usado"; "sesión de lectura nocturna con Live Activity"; "libro de editorial independiente que no existe".</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-medium">medio</span>
+              <h3 class="finding-title">Épicas e historias dentro del PRD duplican el trabajo de bmad-create-epics-and-stories</h3>
+              <span class="finding-location">§5</span>
+            </header>
+            <div class="finding-fix"><strong>Corrección:</strong> Reducir §5 a una lista de capacidades priorizadas o moverla a un insumo para esa skill. Que las historias se generen desde los FRs y no al revés.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-medium">medio</span>
+              <h3 class="finding-title">No hay glosario y hay deriva de términos</h3>
+              <span class="finding-location">todo el documento</span>
+            </header>
+            <div class="finding-fix"><strong>Corrección:</strong> Añadir un glosario con Biblioteca, Estado, Estante, Prestado, Lista de deseos (= estado "Quiero"), Catálogo comunitario, Ficha, Sesión de lectura, Cotización/"Dónde comprarlo", Racha, Usuario activo. Usar los términos de forma uniforme.</div>
+          </article>
+        </div>
+      </details>
+    </section>
+
+    <section class="dimension">
+      <details open>
+        <summary>
+          <h2>Ajuste de forma</h2>
+          <span class="verdict-pill verdict-thin">débil</span>
+        </summary>
+        <div class="dim-body">
+          <div class="dim-judgment">
+            <p>El producto es una app de consumo con UX importante y el PRD está en la cima de la cadena. Debería tener UJs como columna vertebral, y no tiene ninguno: está poco formalizado justo donde importa. A la vez está sobreformalizado en lo que v6 saca del cuerpo del PRD. §4 "Supuestos técnicos" fija el stack (SwiftUI, MVVM Feature/Domain/Data, SwiftData, Supabase, VisionKit <code>DataScannerViewController</code>, ActivityKit, XCTest) y un modelo de datos de 12 tablas. §3 fija "SwiftUI" y "SF Pro". La convención v6 pone las elecciones de tecnología e implementación en un addendum, para que el PRD siga hablando de qué y por qué, y bmad-architecture decida el cómo con criterio. Hoy el PRD le dice al arquitecto que "Define el esquema" sobre un esquema ya escrito.</p>
+          </div>
+        </div>
+        <div class="findings-list">
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-medium">medio</span>
+              <h3 class="finding-title">Decisiones técnicas y de implementación dentro del cuerpo del PRD</h3>
+              <span class="finding-location">§4 completo, §3 "Plataforma y estilo", Historias 1.1, 1.2, 5.2</span>
+            </header>
+            <div class="finding-note">Historia 1.2 "crea un registro en <code>profiles</code>", Historia 5.2 "tabla <code>stores</code>".</div>
+            <div class="finding-fix"><strong>Corrección:</strong> Mover §4 y el modelo de datos a <code>addendum.md</code> como restricciones o preferencias para bmad-architecture. Dejar en el PRD solo las restricciones de producto (iOS 17+, offline, sin scraping) y reescribir los criterios de aceptación sin nombres de tablas.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-low">bajo</span>
+              <h3 class="finding-title">Historias orientadas al desarrollador dentro del PRD</h3>
+              <span class="finding-location">Historia 1.1 "Como desarrollador, quiero el monorepo…"</span>
+            </header>
+            <div class="finding-fix"><strong>Corrección:</strong> Sacarlas a la fase de épicas/arquitectura.</div>
+          </article>
+        </div>
+      </details>
+    </section>
+
+    <section class="reviewer-section">
+      <details>
+        <summary>
+          <h2>Revisión adversarial general</h2>
+          <span class="reviewer-source">review-adversarial-general.md</span>
+        </summary>
+        <div class="dim-body">
+          <div class="dim-judgment">
+            <p>El PRD describe un clon competente de StoryGraph/Bookly con un diferenciador ("dónde comprarlo más barato") que el propio MVP no entrega: un solo precio, de una sola fuente cuya API de búsqueda pública hoy está en duda, y cuatro enlaces de búsqueda que cualquiera puede abrir en Safari. La apuesta central no está validada ni se mide de forma que pueda refutarse, y el alcance (20 FR, 6 épicas, Live Activity, widget, OCR, autores, CSV, catálogo comunitario, sync offline) es de un equipo, no de un fundador solo. Tal como está, el resultado más probable es un lanzamiento tarde de una app de tracking más, sin razón para cambiarse y sin modelo de ingresos.</p>
+          </div>
+        </div>
+        <div class="findings-list">
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-critical">crítico</span>
+              <h3 class="finding-title">El diferenciador no existe en el MVP</h3>
+              <span class="finding-location">§1 Contexto, FR17, FR18, §5 E5</span>
+            </header>
+            <div class="finding-note">La visión promete "saben dónde comprar cada libro al mejor precio" y el diferenciador es "cotización local (nuevo y usado)". Pero el MVP solo trae "el precio de Mercado Libre (nuevo y usado) en su país, cuando hay resultados" (FR17) y para el resto "abre la búsqueda del libro en otras librerías" (FR18). Con un único precio no hay comparación, y por tanto no hay "más barato". La propia meta dice "cotización básica" y deja la "cotización real" para la Fase 2. Se lanza públicamente con la promesa de marca sin cumplirla, y los primeros usuarios, que son los que más pesan en las reseñas del App Store, juzgan por eso. [Coincide con el crítico de la rúbrica en Preparación para decidir.]</div>
+            <div class="finding-fix"><strong>Corrección:</strong> Decidir entre (a) sacar el precio de la promesa del MVP y posicionarlo como "biblioteca en español + lista de deseos" con precio como experimento, o (b) validar antes de construir: probar con 50–100 ISBN reales de lectores colombianos qué porcentaje devuelve un precio útil en ML y si al menos una segunda fuente (Buscalibre por afiliados/feed) da precio. Sin un ≥60 % de cobertura útil en dos fuentes, el diferenciador no existe.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-critical">crítico</span>
+              <h3 class="finding-title">La API de búsqueda de Mercado Libre puede no estar disponible para este uso</h3>
+              <span class="finding-location">§4 Precios, NFR7, Riesgos</span>
+            </header>
+            <div class="finding-note">El PRD supone una "API de Mercado Libre vía edge function" y califica el riesgo como "Medio", con "Pendiente de confirmar: términos vigentes". Un proyecto comunitario (README de <code>lumile/mercadolibre-mcp</code>, https://cdn.jsdelivr.net/gh/lumile/mercadolibre-mcp@main/README.md) afirma que "due to changes in MercadoLibre's API policies, it is no longer possible to access their search API" y retiró su herramienta de búsqueda. La documentación oficial de ML (https://developers.mercadolibre.com.ar/error-403, https://developers.mercadolibre.com.ar/permisos-funcionales) describe 403 por permisos funcionales y tokens que no pertenecen al dueño de los datos. No pude confirmar con fuente oficial que <code>/sites/MCO/search</code> esté cerrado para apps de terceros, pero la señal basta para que este riesgo sea existencial y no "Medio": si la búsqueda no está accesible, FR17 queda muerto y NFR7 prohíbe el plan B (scraping). Además, buscar por ISBN en ML es poco fiable porque muchos vendedores no publican el ISBN en el título ni en los atributos, así que "precio mínimo" puede salir de otra edición, de un lote, de un libro usado en mal estado o de una falsificación. [Hallazgo nuevo del adversarial; no verificado con fuente oficial.]</div>
+            <div class="finding-fix"><strong>Corrección:</strong> Convertir la verificación de la API en un spike de la semana 1, antes de E1: app registrada en DevCenter, token de app, consulta real por ISBN y título sobre una muestra de 100 libros, revisión de los términos sobre mostrar precios en apps de terceros y del programa de afiliados de ML Colombia. Si falla, rediseñar E5 antes de escribir código.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-critical">crítico</span>
+              <h3 class="finding-title">La tesis no se puede refutar con las métricas definidas</h3>
+              <span class="finding-location">§6 Métricas</span>
+            </header>
+            <div class="finding-note">La única métrica del diferenciador es "25% de usuarios abren 'Dónde comprarlo' al menos una vez al mes". Pero el bloque vive dentro de la ficha del libro (pantalla 3: "bloque 'Dónde comprarlo'"), así que abrir una ficha cuenta como "abrir". Mide visibilidad, no valor. No hay métrica de clic saliente, de cobertura de precio (ficha con precio / ficha abierta), de compra atribuida ni de usuarios que llegan o se quedan por el precio. Activación, retención y hábito miden una app de tracking y no la diferencia frente a Goodreads. [Coincide con el alto de la rúbrica en Coherencia estratégica.]</div>
+            <div class="finding-fix"><strong>Corrección:</strong> Definir eventos concretos (<code>price_shown</code>, <code>price_empty</code>, <code>store_link_tapped</code>, <code>affiliate_conversion</code>), una métrica de cobertura (≥X % de libros "Quiero" con precio) y una pregunta en el onboarding o en una encuesta ("¿por qué instalaste?"). Fijar de antemano un umbral de abandono de la tesis, por ejemplo "si &lt;10 % toca un enlace saliente en 30 días, se pivota".</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-high">alto</span>
+              <h3 class="finding-title">No existe un modelo de negocio</h3>
+              <span class="finding-location">§6 Fuera del MVP, NFR9</span>
+            </header>
+            <div class="finding-note">"suscripción premium" aparece en la Fase 2 sin contenido. Los afiliados se mencionan como "cuando existan". NFR9 solo cubre "hasta 1.000 usuarios activos". No hay hipótesis de ingresos, ni precio, ni momento, ni qué se cobraría. Para una app pública de un fundador solo, eso decide si el proyecto sobrevive al primer año (cuota de Apple Developer, Supabase Pro cuando se supere el plan gratuito, costo de cuota de Google Books). [La rúbrica lo marca como medio en Preparación para decidir.]</div>
+            <div class="finding-fix"><strong>Corrección:</strong> Añadir una sección "Monetización" con la hipótesis (afiliados ML/Buscalibre primero, premium de estadísticas después), qué se instrumenta en el MVP para validarla (clics de afiliado) y el punto de costo en el que se activa.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-high">alto</span>
+              <h3 class="finding-title">Falta cumplimiento legal colombiano</h3>
+              <span class="finding-location">NFR5, §5 Historia 6.4</span>
+            </header>
+            <div class="finding-note">Solo se citan "las guías del App Store". No aparece la Ley 1581 de 2012 ni el Decreto 1377 de 2013: autorización previa y expresa para tratar datos, política de tratamiento con un responsable identificado, canal para consultas y reclamos (habeas data) con plazos legales, y la posible inscripción en el RNBD ante la SIC según el caso. Hay datos de terceros: "Prestado (a quién y desde cuándo)" guarda nombres de personas que no dieron consentimiento. Hay transferencia internacional (Supabase, TelemetryDeck/PostHog fuera de Colombia). [La rúbrica lo marca como medio en Honestidad de alcance.]</div>
+            <div class="finding-fix"><strong>Corrección:</strong> Añadir un NFR de cumplimiento con la Ley 1581, que la Historia 1.3 recoja la autorización en el onboarding, una política de tratamiento y un canal de reclamos, y aclarar en la política la transferencia internacional. Para "Prestado", usar texto libre local o un alias y no sincronizarlo, o advertirlo.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-high">alto</span>
+              <h3 class="finding-title">Catálogo comunitario sin moderación ni modelo de privacidad</h3>
+              <span class="finding-location">FR5, Historia 2.3, NFR6</span>
+            </header>
+            <div class="finding-note">"queda en el catálogo comunitario" sin opción de no hacerlo, sin moderación y sin edición ni reporte. Las portadas son fotos que sube el usuario a Storage y se muestran a otros. Eso abre la puerta a imágenes ofensivas o con material protegido y a spam: libros falsos con URLs, títulos con insultos, libros "autopublicados" como publicidad. Contradice "ningún dato de lectura es público por defecto" (NFR6): crear un libro expone que ese usuario lo tiene, y el PRD no dice si queda anónimo. Apple (guía 1.2) exige filtrar, reportar y bloquear en apps con contenido generado por usuarios, lo que también es riesgo de rechazo. [Coincide con el alto de la rúbrica en Honestidad de alcance.]</div>
+            <div class="finding-fix"><strong>Corrección:</strong> En el MVP, los libros manuales son privados para su creador. Se promueven al catálogo compartido solo tras N usuarios distintos con el mismo ISBN, o con revisión. Las portadas de usuarios nunca se muestran a terceros sin moderación. Añadir "Reportar" y anonimizar al creador.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-high">alto</span>
+              <h3 class="finding-title">Cobertura de Google Books / Open Library para ediciones LatAm sobrevalorada, y su mitigación traslada el costo al usuario</h3>
+              <span class="finding-location">FR3, FR4, Riesgos</span>
+            </header>
+            <div class="finding-note">El propio PRD reconoce "Catálogo incompleto para ediciones latinoamericanas – Alto", y la mitigación es que el usuario lo cree a mano. Eso choca de frente con la meta "agregar un libro y empezar a leer debe tomar menos de 10 segundos" y con "60% de usuarios nuevos agregan 5 o más libros en la primera sesión". Si un tercio de los escaneos de editoriales colombianas (Planeta Colombia, Penguin Random House Grupo Editorial Colombia, independientes) no da resultado o da una portada o edición de España, la activación se cae. No hay ningún dato de cobertura, solo una suposición. [La rúbrica lo cita como supuesto sin marcar.]</div>
+            <div class="finding-fix"><strong>Corrección:</strong> Antes de E2, medir la cobertura con 200 ISBN reales de estantes colombianos (incluir independientes) en ambas fuentes. Si es baja, evaluar fuentes adicionales (ISBNdb de pago; la Agencia ISBN de Colombia, Cámara Colombiana del Libro, si ofrece consulta) y optimizar el flujo manual (OCR de portada y contraportada para prellenar).</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-high">alto</span>
+              <h3 class="finding-title">Alcance excesivo para un fundador con agentes; muchos FR no prueban la tesis</h3>
+              <span class="finding-location">§2, §5</span>
+            </header>
+            <div class="finding-note">FR7–FR8 (autores y avisos), FR10 (Live Activity), FR13 con OCR, FR11 con 5 estadísticas por semana, mes y año, FR15 con CSV genérico, FR16, FR20 (widget), iPad, la sincronización offline bidireccional y el catálogo comunitario. Ninguno valida "dónde lo compro más barato". Son paridad con StoryGraph/Bookly, que llevan años puliéndola, así que el MVP compite justo donde es más débil. Las épicas son "secuenciales" y E5, el diferenciador, va en penúltimo lugar: si el proyecto se retrasa, lo que se recorta o llega flojo es la tesis. [Coincide con el alto de la rúbrica sobre priorización en Coherencia estratégica.]</div>
+            <div class="finding-fix"><strong>Corrección:</strong> Reordenar: E1 → E2 (escáner y búsqueda) → E5 (precio y enlaces) → lista de deseos → beta. Mover a "post-lanzamiento" FR8, FR10, FR13-OCR, FR15-CSV genérico, FR16 (o dejar un export mínimo), FR20, el soporte de iPad y la mitad de FR11. Medir la tesis con 100 usuarios de TestFlight antes de construir el tracking completo.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-high">alto</span>
+              <h3 class="finding-title">FR8 no tiene fuente de datos</h3>
+              <span class="finding-location">FR8, E3</span>
+            </header>
+            <div class="finding-note">"recibe aviso cuando un autor seguido publica un libro nuevo (si la fuente lo permite)". Ni Google Books ni Open Library ofrecen feeds ni webhooks de novedades por autor. Habría que hacer polling periódico por autor, con fechas de publicación poco fiables, duplicados por edición y traducciones, y autores homónimos (el modelo <code>authors</code> no define cómo desambiguar). Hacen falta además push notifications (APNs), un job programado y un costo de cuota, y nada de eso aparece en §4 ni en las historias: E3 no tiene ninguna historia para FR8. [Coincide con la rúbrica: FR8 sin historia y decisión aplazada.]</div>
+            <div class="finding-fix"><strong>Corrección:</strong> Eliminar FR8 del MVP o reescribirlo como "se marca 'Nuevo' en la página del autor al abrirla", sin push. Si se mantiene, especificar la fuente, la frecuencia, la desambiguación de autores y la infraestructura de push.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-high">alto</span>
+              <h3 class="finding-title">Offline-first + sync multi-tabla subestimado</h3>
+              <span class="finding-location">NFR2, §4 Persistencia local</span>
+            </header>
+            <div class="finding-note">"La biblioteca y el temporizador funcionan sin conexión y sincronizan al reconectar" se despacha en una línea: "SwiftData como caché offline". Una sincronización bidireccional SwiftData↔Postgres con RLS, resolución de conflictos (dos dispositivos, iPhone+iPad según NFR1), borrados, IDs generados en el cliente y sesiones de lectura que se solapan es el componente más difícil del sistema, y no tiene historia ni criterio de aceptación. Hay una contradicción adicional: "caché" implica que el servidor es la fuente de verdad, pero el offline exige que el cliente escriba primero. Y la Historia 1.2 dice "Cerrar sesión limpia la caché local", lo que destruye cambios no sincronizados. [Coincide con el alto de la rúbrica en Claridad de "terminado"; lo del cierre de sesión es nuevo.]</div>
+            <div class="finding-fix"><strong>Corrección:</strong> Añadir una historia explícita de sincronización con su estrategia (last-write-wins por campo, cola de outbox, IDs UUID en el cliente), criterios de aceptación para conflictos y un bloqueo o advertencia al cerrar sesión con cambios pendientes. O reducir el alcance: solo iPhone, un dispositivo por cuenta en el MVP.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-medium">medio</span>
+              <h3 class="finding-title">Borrado de cuenta con Sign in with Apple incompleto</h3>
+              <span class="finding-location">FR1, FR2, Historia 1.4</span>
+            </header>
+            <div class="finding-note">Apple exige que, al borrar la cuenta en apps con Sign in with Apple, se revoquen los tokens del usuario mediante la REST API de Apple (<code>/auth/revoke</code>). La Historia 1.4 solo dice "Elimina todos los datos... en backend y dispositivo". También faltan: el borrado de portadas en Storage, qué pasa con los libros que el usuario aportó al catálogo comunitario y la purga en la analítica. Por otro lado, "Apple (obligatorio)" en FR1 es ambiguo: ¿el correo solo sirve como alternativa? Si el plan Android sigue en pie (§4), una cuenta solo-Apple obliga a usar el flujo web de Apple en Android.</div>
+            <div class="finding-fix"><strong>Corrección:</strong> Añadir a 1.4 la revocación del token de Apple, el borrado de Storage, la anonimización de los aportes comunitarios y la purga de analítica. Aclarar FR1 ("Apple y correo, ambos de primera clase") y crear una historia para el login por correo, que hoy no tiene ninguna.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-medium">medio</span>
+              <h3 class="finding-title">Live Activity con límites de duración no contemplados</h3>
+              <span class="finding-location">FR10, Historia 4.1</span>
+            </header>
+            <div class="finding-note">ActivityKit termina las Live Activities tras unas 8 horas activas (y las retira de la pantalla bloqueada a las 12 horas como máximo), y las actualizaciones en segundo plano tienen restricciones. "La sesión sobrevive si la app se cierra" exige persistir el <code>startDate</code> y calcular el tiempo transcurrido, no contar ticks. Una sesión olvidada (el usuario se duerme) contamina las estadísticas de ritmo y racha.</div>
+            <div class="finding-fix"><strong>Corrección:</strong> Usar <code>Text(timerInterval:)</code> con la fecha de inicio persistida, un cierre automático o una pregunta tras N horas, edición manual de sesiones y la exclusión de outliers en "ritmo". Añadir esos criterios a 4.1.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-medium">medio</span>
+              <h3 class="finding-title">"Descubrir" es una pestaña sin requisitos</h3>
+              <span class="finding-location">§3 Paradigmas, Pantallas núcleo</span>
+            </header>
+            <div class="finding-note">La barra tiene "Biblioteca, Leyendo, Descubrir, Perfil", pero ninguna de las 9 pantallas núcleo es "Descubrir", ningún FR la define y no hay historia. A la vez, "recomendaciones con IA" y "red social" están fuera de alcance. El UX Expert y el Arquitecto recibirán una pestaña vacía que rellenarán inventando.</div>
+            <div class="finding-fix"><strong>Corrección:</strong> Eliminarla (3 pestañas) o definirla explícitamente, por ejemplo como "Lista de deseos + autores seguidos + precios", que de paso daría al diferenciador una superficie propia.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-medium">medio</span>
+              <h3 class="finding-title">Contradicciones entre metas, alcance y métricas</h3>
+              <span class="finding-location">§1 Metas, §6</span>
+            </header>
+            <div class="finding-note">(1) La meta dice "Retener... mediante sesiones de lectura registradas", pero la promesa diferencial es de compra y no de hábito: la retención mide el producto commodity. (2) "60 % agrega 5+ libros en la primera sesión" pero el onboarding empuja a "importar desde Goodreads": una importación de 300 libros cumple la meta de forma trivial e infla la métrica. (3) "Hábito: 3 sesiones/semana por usuario activo" no define "usuario activo", y el denominador condiciona el resultado (sobrevivientes). (4) No hay contramétricas: tasa de libros creados a mano (señal de mala cobertura), errores o vacíos de precio, crashes, desinstalación tras la primera sesión, reseñas de 1 estrella.</div>
+            <div class="finding-fix"><strong>Corrección:</strong> Separar la activación por camino (importado vs. escaneado/buscado), definir "usuario activo" (p. ej. ≥1 acción con libro en 7 días), y añadir contramétricas y la tasa de "precio no encontrado".</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-medium">medio</span>
+              <h3 class="finding-title">Analítica "a definir" pero las métricas dependen de ella</h3>
+              <span class="finding-location">§4 Analítica, §6</span>
+            </header>
+            <div class="finding-note">"TelemetryDeck o PostHog, sin datos personales — A definir por el Arquitecto". Calcular la retención a 7 y 30 días y la activación de la primera sesión exige un identificador estable por usuario o dispositivo (que es dato personal según la Ley 1581, aunque sea seudónimo) y una definición de "sesión". Ninguna historia instrumenta eventos, así que en la práctica la analítica llegará tarde o nunca.</div>
+            <div class="finding-fix"><strong>Corrección:</strong> Convertirla en una decisión de producto en el PRD, con un plan de eventos mínimo y una historia en E1 ("instrumentación base") y otra en E5 (eventos de precio). Declararla en las etiquetas de privacidad y en la política.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-medium">medio</span>
+              <h3 class="finding-title">NFR9 "costo cercano a cero" no se sostiene con el diseño</h3>
+              <span class="finding-location">NFR9, §4</span>
+            </header>
+            <div class="finding-note">Edge functions para catálogo y precio con caché, Storage de portadas subidas por usuarios, polling de autores (FR8) y Postgres con sync. El plan gratuito de Supabase pausa proyectos inactivos y tiene límites de egress y Storage; un proyecto de producción con usuarios reales prácticamente obliga a Supabase Pro (de pago). La cuota gratuita de Google Books es limitada y se agota con búsqueda incremental. "1.000 usuarios activos" no define la ventana (¿MAU?).</div>
+            <div class="finding-fix"><strong>Corrección:</strong> Reescribir NFR9 con un presupuesto mensual explícito (p. ej. ≤ USD 50/mes hasta 1.000 MAU), estimar llamadas por usuario, comprimir y redimensionar las portadas y evitar la búsqueda en cada pulsación de tecla (debounce).</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-medium">medio</span>
+              <h3 class="finding-title">NFR3 "&lt;2 s" incompatible con la búsqueda combinada</h3>
+              <span class="finding-location">NFR3, Historia 2.2</span>
+            </header>
+            <div class="finding-note">"Resultados combinados de Google Books, Open Library y catálogo comunitario, sin duplicados por ISBN" en menos de 2 s, pasando por una edge function (con cold start), con Open Library a menudo lenta y la latencia desde Colombia. Además, deduplicar "por ISBN" no resuelve libros sin ISBN, ISBN-10 vs. ISBN-13, ni ediciones distintas con el mismo título (la Historia 3.1 exige "sin duplicados de ediciones", que es aún más difícil: hace falta un concepto de "obra" que el modelo de datos no tiene).</div>
+            <div class="finding-fix"><strong>Corrección:</strong> Definir NFR3 como p95 con streaming de resultados (mostrar la primera fuente y luego completar), con un timeout por fuente. Añadir la entidad <code>works</code> o aceptar duplicados de edición en el MVP.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-medium">medio</span>
+              <h3 class="finding-title">Precio "mínimo" engañoso y sin normalizar</h3>
+              <span class="finding-location">Historia 5.1, FR19</span>
+            </header>
+            <div class="finding-note">"Muestra precio mínimo nuevo y usado" sin filtros: ML devuelve accesorios, lotes, ediciones distintas, envío no incluido y vendedores con mala reputación. Un precio mínimo falso destruye la confianza en el diferenciador más rápido que no mostrar nada. FR19 deja elegir "su país y moneda", pero ML devuelve la moneda del sitio: ¿se convierte? ¿con qué tasa?</div>
+            <div class="finding-fix"><strong>Corrección:</strong> Mostrar un rango o la mediana de los N resultados con coincidencia de ISBN o atributo, excluir lotes y usar heurísticas por título, indicar si incluye envío y quitar "moneda" como elección independiente: la moneda es la del país.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-medium">medio</span>
+              <h3 class="finding-title">Importación de Goodreads frágil y de alto riesgo para la primera impresión</h3>
+              <span class="finding-location">FR15, Historia 6.1</span>
+            </header>
+            <div class="finding-note">El export existe hoy, pero según guías de terceros solo desde la web de escritorio y no desde la app móvil (https://pickupreader.com/blog/how-to-export-goodreads-library-2026; no verificado con Goodreads). El usuario en iPhone tiene que pasar por un navegador de escritorio y luego hacer llegar el archivo a la app (Files/AirDrop): mucha fricción en el onboarding. El CSV trae ISBN con formato <code>="..."</code>, muchas filas sin ISBN y estantes personalizados. Cada libro importado requiere resolver metadatos en Google Books/OL, y con cientos de libros eso cuesta cuota, tiempo y precisión.</div>
+            <div class="finding-fix"><strong>Corrección:</strong> Documentar el flujo real con capturas paso a paso, procesar en segundo plano con progreso, guardar primero los datos del CSV y enriquecer después, y mapear los estantes personalizados a etiquetas. Probar con 5 exports reales antes de dar la historia por estimada.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-low">bajo</span>
+              <h3 class="finding-title">Lista de librerías y afiliados sin verificar</h3>
+              <span class="finding-location">FR18, Historia 5.2</span>
+            </header>
+            <div class="finding-note">"Enlaces con parámetros de afiliado cuando existan". No se sabe si Librería Nacional, Panamericana o Lerner tienen URL de búsqueda estable por ISBN ni programa de afiliados. Un enlace de búsqueda que devuelve "0 resultados" es peor que no tener enlace.</div>
+            <div class="finding-fix"><strong>Corrección:</strong> Verificar las URL de búsqueda por ISBN y por título de cada tienda, guardar en <code>stores</code> la plantilla de URL con una prueba automática periódica, y priorizar las tiendas con afiliado.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-low">bajo</span>
+              <h3 class="finding-title">Historias sin criterios de aceptación</h3>
+              <span class="finding-location">§5 Historias 6.2, 6.3</span>
+            </header>
+            <div class="finding-note">"Historia 6.2 – Exportar CSV. Como lector, quiero exportar mis datos." y la 6.3 no tienen criterios. FR12 (metas) no define qué cuenta como "libro terminado" para la meta anual (¿relecturas? ¿abandonados?), y FR11 "racha diaria" no define zona horaria ni umbral mínimo. En un flujo con agentes, los huecos se rellenan inventando. [Coincide con el crítico de la rúbrica en Claridad de "terminado".]</div>
+            <div class="finding-fix"><strong>Corrección:</strong> Añadir criterios: columnas del CSV (compatibles con Goodreads para facilitar la salida, que además genera confianza), contenido y tamaños del widget, y definiciones de racha y de libro terminado.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-low">bajo</span>
+              <h3 class="finding-title">Riesgo de dependencia de agentes subestimado y sin plan de revisión humana</h3>
+              <span class="finding-location">§1 Metodología, Riesgos</span>
+            </header>
+            <div class="finding-note">Se presentan 8 roles de agente y "varios agentes Dev en paralelo", pero el cuello de botella real es la revisión humana de un fundador solo: RLS mal escritas, el borrado de cuenta y la sync son errores de seguridad o pérdida de datos que QA-agente no detecta de forma fiable.</div>
+            <div class="finding-fix"><strong>Corrección:</strong> Marcar como "revisión humana obligatoria" las historias de RLS, sync, borrado de cuenta e import, y añadir pruebas SQL de políticas como bloqueo de CI (ya mencionado en Testing, pero no en los criterios de las historias).</div>
+          </article>
+        </div>
+      </details>
+    </section>
+
+    <div class="mechanical">
+      <h3>Notas mecánicas</h3>
+      <ul>
+        <li><strong>IDs:</strong> FR1–FR20 y NFR1–NFR9 son contiguos y sin duplicados. Faltan referencias cruzadas FR → historia, y las referencias que existen (FR5 en Riesgos, NFR2/NFR6 en §4, NFR3 en 2.2, NFR8 en §3) sí resuelven.</li>
+        <li><strong>Índice de supuestos:</strong> no existe y no hay etiquetas <code>[ASSUMPTION]</code> inline, así que no hay nada que comprobar. Ver Honestidad de alcance.</li>
+        <li><strong>UJs:</strong> no hay. Las historias usan "lector" genérico, "lector nuevo", "lector que viene de Goodreads" y "dueño del producto", sin protagonista con contexto.</li>
+        <li><strong>Deriva de glosario:</strong> Quiero / lista de deseos / deseos; cotización / Dónde comprarlo / precios; estado / estante; "Leyendo" como estado y como pestaña; "Fase 2" (§1) frente a la lista de Fase 2 (§6), que menciona "cotización real" en un sitio y "precios automáticos de más librerías" en otro.</li>
+        <li><strong>Metadatos:</strong> el front-matter dice <code>updated: 2026-10-22</code>, pero el Registro de cambios solo tiene la 0.1 del 2026-10-21 con autor "PM" (en la cabecera aparece "@Yeison"). <code>source:</code> apunta a un artifact "rev 8, versión 0.1": no queda claro cuál es la fuente canónica.</li>
+        <li><strong>Inconsistencias menores:</strong> FR5 lista "foto de portada" pero no "páginas", mientras que la Historia 2.3 incluye "páginas". El onboarding (§3 Pantalla 1) incluye "meta anual" y la Historia 1.3 la hace opcional, lo cual es coherente, pero la meta diaria (FR12) no aparece en el onboarding. "Accesibilidad WCAG AA (ver NFR8)" usa "ver" como referencia y está bien, pero §7 usa "las 9 pantallas núcleo" como dato que depende de §3.</li>
+        <li><strong>Secciones requeridas para lanzamiento público de consumo:</strong> faltan User Journeys, Glosario, Preguntas abiertas e índice de supuestos. Están presentes Visión, Metas, FR/NFR, Fuera de alcance, Riesgos y Métricas.</li>
+      </ul>
+    </div>
+
+    <footer class="report-footer">
+      <div class="meta">
+        <span>Rúbrica: .claude/skills/bmad-prd/assets/prd-validation-checklist.md</span>
+        <span>Generado: 2026-10-22</span>
+      </div>
+    </footer>
+  </div>
+</body>
+</html>
