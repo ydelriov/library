@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dirección B · Vibrante</title>
+<style>
+/* DIRECCIÓN B — VIBRANTE / JUGUETONA
+   Fondo        #FFFFFF
+   Lienzo       #F3F1FF  (fondo de tarjetas, lavanda muy clara)
+   Violeta      #5B3DF5  (primario / CTA; texto blanco sobre él 6.6:1)
+   Violeta osc. #2A1B7A  (texto de títulos sobre lavanda)
+   Coral        #FF6B4A  (racha, fuego, celebraciones)
+   Amarillo     #FFD23F  (destacados, logros)
+   Tinta        #16131F  (texto principal, 18:1)
+   Gris         #6B6880  (texto secundario, 5.4:1)
+   Tipografía: sans del sistema (SF Pro / Roboto) pesada 800 en títulos, esquinas muy redondeadas.
+   Densidad: media-alta, tarjetas y chips. */
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:#ECE8FF;color:#16131F;padding:32px 20px}
+header.doc{max-width:1000px;margin:0 auto 28px}
+header.doc .tag{display:inline-block;font-size:13px;font-weight:800;background:#FFD23F;padding:4px 10px;border-radius:99px}
+header.doc h1{font-weight:800;font-size:40px;letter-spacing:-.02em;margin:10px 0}
+header.doc p{max-width:680px;font-size:17px;line-height:1.55;color:#4a465c}
+.swatches{display:flex;gap:8px;margin-top:14px;flex-wrap:wrap}
+.sw{display:flex;align-items:center;gap:6px;font-size:12px;color:#4a465c}
+.sw i{width:22px;height:22px;border-radius:7px;border:1px solid #0002;display:inline-block}
+.row{display:flex;gap:28px;flex-wrap:wrap;justify-content:center;max-width:1100px;margin:0 auto}
+.col{display:flex;flex-direction:column;align-items:center;gap:10px}
+.cap{font-size:13px;color:#4a465c;font-weight:700}
+.phone{width:300px;height:630px;border-radius:44px;background:#16131F;padding:10px;box-shadow:0 20px 40px #2A1B7A44}
+.screen{width:100%;height:100%;border-radius:36px;background:#fff;overflow:hidden;position:relative;display:flex;flex-direction:column}
+.status{height:38px;padding-top:6px !important;display:flex;justify-content:space-between;align-items:center;padding:0 22px;font-size:12px;font-weight:700}
+.top{display:flex;justify-content:space-between;align-items:center;padding:4px 18px}
+.wordmark{font-weight:900;font-size:22px;letter-spacing:-.04em;color:#5B3DF5}
+.wordmark em{font-style:normal;color:#FF6B4A}
+.fire{background:#FF6B4A;color:#fff;font-weight:800;font-size:14px;padding:6px 12px;border-radius:99px}
+.content{padding:6px 18px;flex:1;min-height:0;overflow:hidden}
+.hi{font-size:24px;font-weight:800;letter-spacing:-.02em;line-height:1.1}
+.hi small{display:block;font-size:14px;font-weight:600;color:#6B6880;letter-spacing:0;margin-bottom:2px}
+.card{margin-top:10px;background:#F3F1FF;border-radius:28px;padding:14px 16px;position:relative;overflow:hidden}
+.card:before{content:"";position:absolute;width:180px;height:180px;border-radius:50%;background:#FFD23F;right:-60px;top:-70px}
+.cover{position:relative;width:96px;height:142px;border-radius:12px;padding:12px 10px;color:#fff;display:flex;flex-direction:column;justify-content:flex-end;box-shadow:0 12px 24px #2A1B7A55;transform:rotate(-4deg);margin:4px auto 0}
+.c-vor{background:radial-gradient(circle at 70% 25%,#9BE15D 0 18%,transparent 19%),linear-gradient(170deg,#0E7C66,#064B3E)}
+.cover .t{font-weight:900;font-size:17px;line-height:1;letter-spacing:-.02em}
+.cover .a{font-size:10px;font-weight:600;opacity:.9;margin-top:4px}
+.bk{position:relative;text-align:center;margin-top:10px}
+.bk b{display:block;font-size:20px;font-weight:800;color:#2A1B7A}
+.bk span{font-size:13px;color:#6B6880;font-weight:600}
+.ring{display:flex;align-items:center;gap:10px;margin-top:12px;position:relative}
+.bar{flex:1;height:12px;border-radius:99px;background:#fff}
+.bar b{display:block;height:100%;width:47%;border-radius:99px;background:#5B3DF5}
+.ring span{font-weight:800;font-size:14px;color:#2A1B7A}
+.btn{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;background:#5B3DF5;color:#fff;font-weight:800;font-size:18px;padding:15px;border-radius:99px;margin-top:12px;box-shadow:0 6px 0 #2A1B7A}
+.btn.alt{background:#fff;color:#5B3DF5;border:2px solid #5B3DF5;box-shadow:none}
+.chips{display:flex;gap:8px;margin-top:14px}
+.chip{flex:1;background:#fff;border:2px solid #F3F1FF;border-radius:18px;padding:10px;font-size:11px;color:#6B6880;font-weight:600}
+.chip b{display:block;font-size:20px;color:#16131F;font-weight:800}
+.tabs{display:flex;justify-content:space-around;align-items:center;padding:10px 0 18px;font-size:11px;font-weight:700;color:#6B6880}
+.tabs .on{background:#5B3DF5;color:#fff;padding:6px 12px;border-radius:99px}
+/* temporizador */
+.timer{background:#5B3DF5;color:#fff}
+.timer .status{color:#fff}
+.tbook{display:flex;align-items:center;gap:12px;padding:8px 20px}
+.mini{width:44px;height:64px;border-radius:6px;background:radial-gradient(circle at 70% 25%,#9BE15D 0 18%,transparent 19%),linear-gradient(170deg,#0E7C66,#064B3E)}
+.tbook b{display:block;font-size:16px;font-weight:800}
+.tbook span{font-size:13px;opacity:.85}
+.dial{width:230px;height:230px;border-radius:50%;margin:24px auto 0;background:conic-gradient(#FFD23F 0 60%,#7B63FF 60% 100%);display:flex;align-items:center;justify-content:center}
+.dial div{width:196px;height:196px;border-radius:50%;background:#5B3DF5;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.dial .time{font-size:54px;font-weight:900;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+.dial .lbl{font-size:13px;font-weight:700;opacity:.85}
+.goal{text-align:center;margin-top:16px;font-size:14px;font-weight:700}
+.goal em{font-style:normal;background:#FFD23F;color:#16131F;padding:2px 8px;border-radius:99px}
+.ctrls{display:flex;gap:12px;padding:0 20px;margin-top:28px}
+.ctrls a{flex:1;text-align:center;padding:16px;border-radius:99px;font-weight:800;font-size:17px}
+.ctrls .p{background:#7B63FF;color:#fff}
+.ctrls .s{background:#FF6B4A;color:#fff;box-shadow:0 6px 0 #B8402A}
+.hint{text-align:center;font-size:12px;opacity:.8;margin-top:16px;padding:0 24px}
+/* vacío */
+.emptycard{margin-top:10px;background:#F3F1FF;border-radius:28px;padding:14px 16px;text-align:center}
+.stack{position:relative;height:112px;margin-bottom:8px}
+.stack i{position:absolute;width:70px;height:104px;border-radius:12px;left:50%;top:8px}
+.stack i:nth-child(1){background:#FFD23F;transform:translateX(-95%) rotate(-12deg)}
+.stack i:nth-child(2){background:#FF6B4A;transform:translateX(-5%) rotate(10deg)}
+.stack i:nth-child(3){background:#fff;border:3px dashed #5B3DF5;transform:translateX(-50%);display:flex;align-items:center;justify-content:center;font-style:normal;font-size:40px;font-weight:900;color:#5B3DF5}
+.emptycard h3{font-size:22px;font-weight:800;color:#2A1B7A;letter-spacing:-.02em}
+.emptycard p{font-size:14px;line-height:1.45;color:#6B6880;margin-top:8px;font-weight:500}
+</style>
+</head>
+<body>
+<header class="doc">
+  <span class="tag">Dirección B</span>
+  <h1>Vibrante · “Club de lectura”</h1>
+  <p>Energía de app moderna: violeta eléctrico, coral para la Racha y amarillo para celebrar logros, con títulos pesados y formas muy redondeadas. Convierte el hábito en un juego (racha, metas, temporizador grande) en la línea de Bookly, pero con una identidad propia y joven. Botones grandes y alto contraste para que funcione a cualquier edad.</p>
+  <div class="swatches">
+    <span class="sw"><i style="background:#5B3DF5"></i>#5B3DF5 Violeta</span>
+    <span class="sw"><i style="background:#FF6B4A"></i>#FF6B4A Coral</span>
+    <span class="sw"><i style="background:#FFD23F"></i>#FFD23F Amarillo</span>
+    <span class="sw"><i style="background:#F3F1FF"></i>#F3F1FF Lienzo</span>
+    <span class="sw"><i style="background:#16131F"></i>#16131F Tinta</span>
+  </div>
+</header>
+
+<div class="row">
+  <div class="col"><div class="phone"><div class="screen">
+    <div class="status"><span>9:41</span><span>●●● 100%</span></div>
+    <div class="top"><span class="wordmark">readi<em>!</em></span><span class="fire">🔥 5 días</span></div>
+    <div class="content">
+      <div class="hi"><small>Hola, Yeison</small>Lo que estoy leyendo</div>
+      <div class="card">
+        <div class="cover c-vor"><div class="t">La vorágine</div><div class="a">José Eustasio Rivera</div></div>
+        <div class="bk"><b>La vorágine</b><span>José Eustasio Rivera</span></div>
+        <div class="ring"><div class="bar"><b></b></div><span>47 %</span></div>
+      </div>
+      <a class="btn">▶ Empezar a leer</a>
+      <div class="chips">
+        <div class="chip"><b>142</b>página actual</div>
+        <div class="chip"><b>3/12</b>Meta 2027</div>
+      </div>
+    </div>
+    <div class="tabs"><span class="on">Leyendo</span><span>Biblioteca</span><span>Listas</span><span>Yo</span></div>
+  </div></div><div class="cap">Inicio · Lo que estoy leyendo</div></div>
+
+  <div class="col"><div class="phone"><div class="screen timer">
+    <div class="status"><span>9:58</span><span>●●● 99%</span></div>
+    <div class="tbook"><div class="mini"></div><div><b>La vorágine</b><span>Sesión de lectura · desde pág. 124</span></div></div>
+    <div class="dial"><div><span class="time">18:24</span><span class="lbl">leyendo</span></div></div>
+    <div class="goal">Tu Meta diaria: 30 min · <em>¡vas en 60 %!</em></div>
+    <div class="ctrls"><a class="p">❚❚ Pausar</a><a class="s">■ Terminar</a></div>
+    <div class="hint">Al terminar te preguntamos en qué página quedaste.</div>
+  </div></div><div class="cap">Sesión de lectura activa (temporizador)</div></div>
+
+  <div class="col"><div class="phone"><div class="screen">
+    <div class="status"><span>9:41</span><span>●●● 100%</span></div>
+    <div class="top"><span class="wordmark">readi<em>!</em></span><span class="fire" style="background:#F3F1FF;color:#6B6880">🔥 0 días</span></div>
+    <div class="content">
+      <div class="hi"><small>Hola, Yeison</small>Lo que estoy leyendo</div>
+      <div class="emptycard">
+        <div class="stack"><i></i><i></i><i>+</i></div>
+        <h3>Aún no estás leyendo nada</h3>
+        <p>Escanea el ISBN o busca un título. ¡Tu primera Racha empieza hoy!</p>
+      </div>
+      <a class="btn">＋ Agregar un libro</a>
+      <a class="btn alt" style="margin-top:10px">Escanear código</a>
+    </div>
+    <div class="tabs"><span class="on">Leyendo</span><span>Biblioteca</span><span>Listas</span><span>Yo</span></div>
+  </div></div><div class="cap">Estado vacío</div></div>
+</div>
+</body>
+</html>

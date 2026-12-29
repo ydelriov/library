@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Direcciones visuales · comparación</title>
+<style>
+/* Página índice neutral: fondo #F2F2F0, texto #1A1A1A, gris #666 */
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:#F2F2F0;color:#1A1A1A;padding:24px}
+h1{font-size:30px;font-weight:700;letter-spacing:-.01em}
+.intro{font-size:16px;color:#666;margin:6px 0 18px;max-width:760px;line-height:1.5}
+nav{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:22px}
+nav a{text-decoration:none;color:#1A1A1A;background:#fff;border:1px solid #ddd;padding:10px 14px;border-radius:12px;font-size:15px;font-weight:600}
+nav a small{display:block;font-weight:400;color:#666;font-size:12px}
+.grid{display:grid;grid-template-columns:1fr;gap:24px}
+@media(min-width:1500px){.grid{grid-template-columns:1fr 1fr}}
+section{background:#fff;border-radius:18px;overflow:hidden;border:1px solid #ddd}
+section h2{font-size:17px;padding:12px 16px;border-bottom:1px solid #eee;display:flex;justify-content:space-between}
+section h2 a{font-size:13px;font-weight:600;color:#666}
+iframe{width:100%;height:1080px;border:0;display:block}
+</style>
+</head>
+<body>
+<h1>Readi · Cuatro direcciones visuales</h1>
+<p class="intro">Misma pantalla principal (“Lo que estoy leyendo”), una pantalla de la Sesión de lectura y el estado vacío, en cuatro personalidades distintas. Desliza para comparar o abre cada una en pantalla completa.</p>
+<nav>
+  <a href="#a">A · Editorial<small>Papel, serif, terracota</small></a>
+  <a href="#b">B · Vibrante<small>Violeta, coral, juego</small></a>
+  <a href="#c">C · Sereno<small>Salvia, minimal, calma</small></a>
+  <a href="#d">D · Nocturno<small>Oscuro, ámbar, lámpara</small></a>
+</nav>
+<div class="grid">
+  <section id="a"><h2>A · Editorial <a href="direction-editorial.html" target="_blank">Abrir sola ↗</a></h2><iframe src="direction-editorial.html" title="Dirección A Editorial"></iframe></section>
+  <section id="b"><h2>B · Vibrante <a href="direction-vibrante.html" target="_blank">Abrir sola ↗</a></h2><iframe src="direction-vibrante.html" title="Dirección B Vibrante"></iframe></section>
+  <section id="c"><h2>C · Sereno <a href="direction-sereno.html" target="_blank">Abrir sola ↗</a></h2><iframe src="direction-sereno.html" title="Dirección C Sereno"></iframe></section>
+  <section id="d"><h2>D · Nocturno <a href="direction-nocturno.html" target="_blank">Abrir sola ↗</a></h2><iframe src="direction-nocturno.html" title="Dirección D Nocturno"></iframe></section>
+</div>
+</body>
+</html>

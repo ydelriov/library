@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dirección C · Sereno</title>
+<style>
+/* DIRECCIÓN C — SERENA / MINIMALISTA
+   Niebla       #F4F6F5  (fondo)
+   Blanco       #FFFFFF  (superficies)
+   Salvia       #2F6B5A  (primario / CTA; texto blanco sobre él 6.3:1)
+   Salvia clara #DCEAE4  (fondos de acento, progreso)
+   Pizarra      #1C2422  (texto principal, 15.6:1)
+   Gris         #5E6B67  (texto secundario, 5.6:1)
+   Línea        #E2E7E5
+   Arena        #E9B872  (punto de racha, uso mínimo)
+   Tipografía: sans del sistema, pesos 500/600, tamaños generosos; números tabulares.
+   Densidad: muy baja, una idea por pantalla. */
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:#E7ECEA;color:#1C2422;padding:32px 20px}
+header.doc{max-width:1000px;margin:0 auto 28px}
+header.doc .tag{font-size:13px;font-weight:600;color:#2F6B5A}
+header.doc h1{font-weight:500;font-size:38px;letter-spacing:-.02em;margin:6px 0 10px}
+header.doc p{max-width:680px;font-size:17px;line-height:1.6;color:#5E6B67}
+.swatches{display:flex;gap:8px;margin-top:14px;flex-wrap:wrap}
+.sw{display:flex;align-items:center;gap:6px;font-size:12px;color:#5E6B67}
+.sw i{width:22px;height:22px;border-radius:6px;border:1px solid #0002;display:inline-block}
+.row{display:flex;gap:28px;flex-wrap:wrap;justify-content:center;max-width:1100px;margin:0 auto}
+.col{display:flex;flex-direction:column;align-items:center;gap:10px}
+.cap{font-size:13px;color:#5E6B67;font-weight:600}
+.phone{width:300px;height:630px;border-radius:44px;background:#1C2422;padding:10px;box-shadow:0 20px 40px #1C242226}
+.screen{width:100%;height:100%;border-radius:36px;background:#F4F6F5;overflow:hidden;display:flex;flex-direction:column}
+.status{height:38px;padding-top:6px !important;display:flex;justify-content:space-between;align-items:center;padding:0 22px;font-size:12px;font-weight:600}
+.top{display:flex;justify-content:space-between;align-items:center;padding:8px 22px}
+.wordmark{font-weight:500;font-size:17px;letter-spacing:.22em;text-transform:lowercase}
+.wordmark em{font-style:normal;color:#2F6B5A;font-weight:700}
+.streak{display:flex;align-items:center;gap:6px;font-size:13px;font-weight:600;color:#1C2422;background:#fff;border:1px solid #E2E7E5;padding:6px 11px;border-radius:99px}
+.streak i{width:8px;height:8px;border-radius:50%;background:#E9B872}
+.content{padding:6px 22px;flex:1;display:flex;flex-direction:column}
+.label{font-size:13px;color:#5E6B67;font-weight:500}
+.cover{width:170px;height:250px;border-radius:6px;margin:18px auto 20px;padding:18px 14px;display:flex;flex-direction:column;justify-content:space-between;box-shadow:0 24px 40px -12px #1C242240}
+.c-del{background:linear-gradient(180deg,#E8D9C4 0 58%,#C4553F 58% 100%);color:#1C2422}
+.cover .t{font-size:24px;font-weight:300;letter-spacing:.06em;text-transform:uppercase}
+.cover .a{font-size:11px;font-weight:600;color:#fff;letter-spacing:.08em;text-transform:uppercase}
+.bk{font-size:22px;font-weight:600;letter-spacing:-.01em}
+.au{font-size:15px;color:#5E6B67;margin-top:2px}
+.prog{display:flex;align-items:center;gap:10px;margin-top:14px;font-size:13px;color:#5E6B67;font-variant-numeric:tabular-nums}
+.prog .bar{flex:1;height:6px;border-radius:3px;background:#DCEAE4}
+.prog .bar b{display:block;height:100%;width:47%;background:#2F6B5A;border-radius:3px}
+.btn{display:block;text-align:center;background:#2F6B5A;color:#fff;font-weight:600;font-size:17px;padding:16px;border-radius:16px;margin-top:auto;margin-bottom:6px}
+.btn.sec{background:#fff;color:#2F6B5A;border:1px solid #E2E7E5;margin-top:10px}
+.tabs{display:flex;justify-content:space-around;padding:12px 0 18px;font-size:11px;color:#5E6B67;background:#fff;border-top:1px solid #E2E7E5}
+.tabs .on{color:#2F6B5A;font-weight:700}
+/* resumen */
+.done{width:48px;height:48px;border-radius:50%;background:#DCEAE4;color:#2F6B5A;font-size:26px;display:flex;align-items:center;justify-content:center;margin:12px 0 12px}
+.sum h3{font-size:28px;font-weight:500;letter-spacing:-.02em;line-height:1.15}
+.sum .sub{font-size:14px;color:#5E6B67;margin-top:6px}
+.list{margin-top:22px;background:#fff;border-radius:18px;border:1px solid #E2E7E5}
+.list div{display:flex;justify-content:space-between;align-items:baseline;padding:15px 16px;font-size:15px;color:#5E6B67}
+.list div+div{border-top:1px solid #E2E7E5}
+.list b{font-size:22px;font-weight:600;color:#1C2422;font-variant-numeric:tabular-nums}
+.rline{display:flex;align-items:center;gap:10px;margin:14px 0 16px;white-space:nowrap;padding:14px 16px;border-radius:18px;background:#DCEAE4;font-size:14px;color:#1C2422}
+.rline .d{display:flex;gap:4px;margin-left:auto}
+.rline .d i{width:10px;height:10px;border-radius:50%;background:#2F6B5A}
+.rline .d i.o{background:#fff}
+/* vacío */
+.emptyc{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}
+.shelf{display:flex;align-items:flex-end;gap:6px;height:120px;border-bottom:2px solid #1C2422;padding:0 10px;margin-bottom:26px}
+.shelf i{display:block;width:18px;border-radius:2px 2px 0 0;background:#DCEAE4}
+.shelf i.add{width:40px;height:100px;border:1.5px dashed #2F6B5A;background:transparent;font-style:normal;color:#2F6B5A;display:flex;align-items:center;justify-content:center;font-size:22px}
+.emptyc h3{font-size:24px;font-weight:500;letter-spacing:-.01em}
+.emptyc p{font-size:15px;line-height:1.55;color:#5E6B67;margin-top:8px;max-width:220px}
+</style>
+</head>
+<body>
+<header class="doc">
+  <div class="tag">Dirección C</div>
+  <h1>Sereno · “Una sola cosa a la vez”</h1>
+  <p>Calma escandinava: verde salvia, grises suaves y mucho aire, con una sola acción por pantalla. Es la dirección más silenciosa: la portada del libro pone el color y la interfaz se aparta. Tipografía sans grande y de peso medio, muy legible para todas las edades y fácil de escalar con texto dinámico.</p>
+  <div class="swatches">
+    <span class="sw"><i style="background:#2F6B5A"></i>#2F6B5A Salvia</span>
+    <span class="sw"><i style="background:#DCEAE4"></i>#DCEAE4 Salvia clara</span>
+    <span class="sw"><i style="background:#F4F6F5"></i>#F4F6F5 Niebla</span>
+    <span class="sw"><i style="background:#1C2422"></i>#1C2422 Pizarra</span>
+    <span class="sw"><i style="background:#E9B872"></i>#E9B872 Arena</span>
+  </div>
+</header>
+
+<div class="row">
+  <div class="col"><div class="phone"><div class="screen">
+    <div class="status"><span>9:41</span><span>●●● 100%</span></div>
+    <div class="top"><span class="wordmark">read<em>i</em></span><span class="streak"><i></i>Racha · 5 días</span></div>
+    <div class="content">
+      <div class="label">Lo que estoy leyendo</div>
+      <div class="cover c-del"><div class="t">Delirio</div><div class="a">Laura Restrepo</div></div>
+      <div class="bk">Delirio</div>
+      <div class="au">Laura Restrepo</div>
+      <div class="prog"><div class="bar"><b></b></div><span>Pág. 142 · 47 %</span></div>
+      <a class="btn" style="margin-top:18px">Empezar a leer</a>
+    </div>
+    <div class="tabs"><span class="on">Leyendo</span><span>Biblioteca</span><span>Listas</span><span>Estadísticas</span></div>
+  </div></div><div class="cap">Inicio · Lo que estoy leyendo</div></div>
+
+  <div class="col"><div class="phone"><div class="screen">
+    <div class="status"><span>10:12</span><span>●●● 98%</span></div>
+    <div class="content sum">
+      <div class="done">✓</div>
+      <h3>Sesión de lectura<br>guardada</h3>
+      <div class="sub">Delirio · quedaste en la página 142</div>
+      <div class="list">
+        <div>Tiempo<b>30 min</b></div>
+        <div>Páginas<b>18</b></div>
+        <div>Progreso<b>47 %</b></div>
+      </div>
+      <div class="rline"><span><b>Racha de 5 días</b></span><span class="d"><i></i><i></i><i></i><i></i><i></i><i class="o"></i><i class="o"></i></span></div>
+      <a class="btn" style="margin-top:auto">Listo</a>
+      <a class="btn sec" style="margin-bottom:22px">Compartir</a>
+    </div>
+  </div></div><div class="cap">Resumen al terminar la sesión</div></div>
+
+  <div class="col"><div class="phone"><div class="screen">
+    <div class="status"><span>9:41</span><span>●●● 100%</span></div>
+    <div class="top"><span class="wordmark">read<em>i</em></span><span class="streak"><i style="background:#E2E7E5"></i>Racha · 0</span></div>
+    <div class="content">
+      <div class="emptyc">
+        <div class="shelf"><i style="height:70px"></i><i style="height:90px"></i><i style="height:60px"></i><i class="add">+</i><i style="height:80px"></i></div>
+        <h3>Aún no estás leyendo nada</h3>
+        <p>Agrega un libro y márcalo como Leyendo para empezar tu Racha.</p>
+      </div>
+      <a class="btn">Agregar un libro</a>
+      <a class="btn sec" style="margin-bottom:14px">Ver mi Biblioteca</a>
+    </div>
+    <div class="tabs"><span class="on">Leyendo</span><span>Biblioteca</span><span>Listas</span><span>Estadísticas</span></div>
+  </div></div><div class="cap">Estado vacío</div></div>
+</div>
+</body>
+</html>
