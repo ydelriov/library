@@ -3,7 +3,7 @@
     "name": "Biblioteca",
     "slug": "library",
     "version": "1.0.0",
-    "orientation": "portrait",
+    "orientation": "default",
     "icon": "./assets/images/icon.png",
     "scheme": "library",
     "userInterfaceStyle": "automatic",

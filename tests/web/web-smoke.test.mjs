@@ -262,6 +262,13 @@ after(async () => {
 });
 
 describe('static export', () => {
+  it('declares Spanish as the page language on every route (WCAG 3.1.1)', () => {
+    for (const file of ['index.html', 'sign-in.html', 'onboarding.html', 'profile.html', 'privacidad.html']) {
+      const html = fs.readFileSync(path.join(OUT, file), 'utf8');
+      assert.match(html, /<html[^>]*\blang="es-CO"/, `${file} must declare lang="es-CO"`);
+    }
+  });
+
   it('writes one HTML file per route and copies _headers', () => {
     for (const file of [
       'index.html',
