@@ -1,0 +1,471 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Readi · paletas morado y amarillo</title>
+<meta name="claude:search" content="Tres paletas luminosas en morado y amarillo para la app de lectura Readi, en modo claro y oscuro, con fichas de tokens y una tarjeta de ejemplo. Sirve para elegir los colores del design system.">
+<style>
+/* Readi · ronda 3 — tres paletas luminosas en morado y amarillo.
+   Pedido: la ronda 2 se veía muy oscura, sobre todo en modo claro. Gustan el morado y el amarillo.
+   La app sigue el ajuste del sistema: claro de día (luminoso, fresco), oscuro de noche (personalidad Nocturno, noche morada).
+   Contrastes calculados con la fórmula de luminancia relativa WCAG 2.x (AA: 4.5:1 texto, 3:1 UI y texto grande).
+   Reglas comunes:
+   - El amarillo NUNCA es texto sobre blanco: solo relleno (chip de racha, botón) con texto oscuro encima.
+   - El chip «Quiero» es un tinte claro del acento (12 % sobre la superficie) con el acento como texto, en lugar de un color oscuro.
+   - En modo claro la i del wordmark es morada; de noche es amarilla y brilla.
+   - Los resplandores (box-shadow / text-shadow) son solo decorativos en modo oscuro. */
+
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",sans-serif;background:#F3F1F8;color:#1E1B22;padding:32px 18px;line-height:1.45}
+.serif,.wordmark,h2{font-family:"Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif}
+.doc,.var{max-width:900px;margin:0 auto}
+.doc h1{font-size:34px;letter-spacing:-.02em;font-weight:600}
+.doc h1 em{font-style:normal;color:#6A3DE8}
+.doc p{font-size:17px;color:#4A4452;margin-top:8px;max-width:700px}
+.var{background:#FFFFFF;border-radius:20px;padding:24px;margin-top:28px;box-shadow:0 2px 10px #0001}
+.var header .vk{font-size:12px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:#5E5767}
+.var h2{font-size:28px;font-weight:500;margin:2px 0 4px}
+.var header p{font-size:16px;color:#4A4452}
+details{margin:16px 0}
+summary{cursor:pointer;font-weight:600;font-size:15px}
+.tok{width:100%;border-collapse:collapse;font-size:14px;margin-top:8px}
+.tok th{text-align:left;font-size:12px;color:#5E5767;font-weight:600;padding:4px 6px;border-bottom:1px solid #DDD6CC}
+.tok td{padding:5px 6px;border-bottom:1px solid #ECE6DD}
+.tok code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px}
+.sw{display:inline-block;width:20px;height:20px;border-radius:50%;vertical-align:middle;margin-right:8px;box-shadow:inset 0 0 0 1px #0002}
+.pair{display:flex;flex-wrap:wrap;gap:16px}
+.mode{flex:1 1 320px;min-width:0}
+.mode figcaption{font-size:13px;font-weight:600;color:#4A4452;margin-bottom:6px}
+.screen{background:var(--bg);color:var(--text);border-radius:24px;padding:18px;box-shadow:0 0 0 1px #0000001a}
+.top{display:flex;justify-content:space-between;align-items:center}
+.wordmark{font-size:22px}
+.wordmark em{font-style:normal;color:var(--mark);text-shadow:0 0 12px var(--rglow)}
+.racha{font-size:13px;font-weight:700;color:var(--onr);background:var(--racha);box-shadow:0 0 14px var(--rglow);padding:6px 11px;border-radius:99px}
+.eyebrow{font-size:14px;color:var(--muted);margin:14px 0 8px;font-weight:600}
+.card{display:flex;gap:16px;background:var(--surface);border:1px solid var(--border);border-radius:18px;padding:16px}
+.cover{flex:0 0 96px;height:144px;border-radius:3px 8px 8px 3px;background:linear-gradient(200deg,#4B3C8F 0%,#231A4A 75%);color:#F3EDE4;padding:10px 8px;display:flex;flex-direction:column;justify-content:flex-end;gap:6px;box-shadow:inset 4px 0 0 #0003,0 8px 18px #0004}
+.ct{font-family:"Iowan Old Style",Georgia,serif;font-size:14px;line-height:1.15}
+.ca{font-size:7px;letter-spacing:.12em;text-transform:uppercase;color:#F2C88A}
+.info{flex:1;min-width:0;display:flex;flex-direction:column}
+.info h3{font-weight:500;font-size:20px;line-height:1.2}
+.author{font-size:14px;color:var(--muted);margin-top:2px}
+.prog-l{font-size:14px;margin-top:10px;font-variant-numeric:tabular-nums}
+.track{height:8px;border-radius:99px;background:var(--raised);margin-top:6px;overflow:hidden}
+.fill{width:47%;height:100%;background:var(--acc);border-radius:99px}
+.btn{display:block;text-align:center;background:var(--primary);color:var(--onp);font-weight:700;font-size:16px;padding:12px;border-radius:14px;margin-top:auto;box-shadow:0 4px 18px var(--glow)}
+.info .btn{margin-top:14px}
+.row{display:flex;align-items:center;gap:12px;background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:10px 12px;margin-top:10px}
+.mini{flex:0 0 36px;height:54px;border-radius:2px 5px 5px 2px;background:linear-gradient(200deg,#8A4B3A,#4A2620)}
+.rinfo{flex:1;display:flex;flex-direction:column;min-width:0}
+.rinfo b{font-weight:500;font-size:17px}
+.rinfo span{font-size:13px;color:var(--muted)}
+.link{color:var(--acc);font-size:14px;font-weight:600;text-decoration:underline;text-underline-offset:3px;margin-top:2px}
+.estado{font-size:13px;font-weight:700;color:var(--acc);background:var(--accbg);padding:5px 12px;border-radius:99px}
+.sem{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:13px;font-weight:600;margin-top:12px;padding:8px 12px;background:var(--surface);border-radius:12px}
+.ratios{font-size:12px;color:#4A4452;margin-top:6px}
+footer{max-width:900px;margin:28px auto 0;font-size:14px;color:#4A4452}
+
+.combo{font-size:15px!important;font-weight:600;color:#3A3440!important;background:#F1EDFB;display:inline-block;padding:4px 10px;border-radius:8px;margin:4px 0 6px}
+
+
+/* ================= PALETA 1 · Violeta eléctrico =================
+   blanco puro · violeta vivo #7C4DFF · racha amarillo sol #FFD23F
+   La más luminosa y moderna: blanco puro de día con un violeta vivo en el botón y la racha en amarillo sol; de noche, un morado profundo donde el violeta y el amarillo brillan.
+   -- MODO CLARO --
+   Fondo                                  #FFFFFF
+   Superficie                             #F8F6FF
+   Superficie elevada                     #ECE7FD
+   Texto                                  #17132B
+   Texto secundario                       #5A5573
+   Primario / acento                      #7C4DFF
+   Sobre primario                         #FFFFFF
+   Acento como texto (enlaces, progreso)  #6A3DE8
+   Racha                                  #FFD23F
+   Éxito                                  #1E7F4F
+   Aviso                                  #8A5A00
+   Error                                  #C4262E
+   Borde                                  #E4DEF7
+   Texto sobre la racha (chip relleno)       #17132B
+   i del wordmark                         #7C4DFF
+   Chip «Quiero»: tinte del acento al 12 % sobre la superficie = #E7E0FC
+   Contrastes WCAG (mín. 4.5:1 texto, 3:1 UI/texto grande):
+     text/bg                                #17132B sobre #FFFFFF = 18.03:1  (mín 4.5) OK
+     text/surface                           #17132B sobre #F8F6FF = 16.85:1  (mín 4.5) OK
+     text/raised                            #17132B sobre #ECE7FD = 14.96:1  (mín 4.5) OK
+     muted/surface                          #5A5573 sobre #F8F6FF =  6.58:1  (mín 4.5) OK
+     muted/bg                               #5A5573 sobre #FFFFFF =  7.04:1  (mín 4.5) OK
+     muted/raised                           #5A5573 sobre #ECE7FD =  5.84:1  (mín 4.5) OK
+     on-primary/primary (botón)             #FFFFFF sobre #7C4DFF =  4.81:1  (mín 4.5) OK
+     accent-text/surface (enlace)           #6A3DE8 sobre #F8F6FF =  5.69:1  (mín 4.5) OK
+     accent-text/bg                         #6A3DE8 sobre #FFFFFF =  6.09:1  (mín 4.5) OK
+     texto del chip racha/relleno racha     #17132B sobre #FFD23F = 12.49:1  (mín 4.5) OK
+     estado Quiero/chip                     #6A3DE8 sobre #E7E0FC =  4.78:1  (mín 4.5) OK
+     i del wordmark/fondo (texto grande)    #7C4DFF sobre #FFFFFF =  4.81:1  (mín 3.0) OK
+     success/surface                        #1E7F4F sobre #F8F6FF =  4.67:1  (mín 4.5) OK
+     warning/surface                        #8A5A00 sobre #F8F6FF =  5.54:1  (mín 4.5) OK
+     error/surface                          #C4262E sobre #F8F6FF =  5.35:1  (mín 4.5) OK
+     progreso relleno/pista                 #6A3DE8 sobre #ECE7FD =  5.05:1  (mín 3.0) OK
+     botón primario vs fondo: 4.81:1 — el botón se identifica por su texto, no por el borde (1.4.11 no aplica al relleno)
+     borde: decorativo (las tarjetas se distinguen por el cambio de superficie), no requiere 3:1
+   -- MODO OSCURO --
+   Fondo                                  #110D22
+   Superficie                             #1B1633
+   Superficie elevada                     #272044
+   Texto                                  #F4F1FF
+   Texto secundario                       #ABA4C8
+   Primario / acento                      #A98BFF
+   Sobre primario                         #110D22
+   Acento como texto (enlaces, progreso)  #B59BFF
+   Racha                                  #FFD23F
+   Éxito                                  #6FD3A0
+   Aviso                                  #FFD66B
+   Error                                  #FF8A8A
+   Borde                                  #342C55
+   Texto sobre la racha (chip relleno)       #110D22
+   i del wordmark                         #FFD23F
+   Chip «Quiero»: tinte del acento al 12 % sobre la superficie = #2D264B
+   Contrastes WCAG (mín. 4.5:1 texto, 3:1 UI/texto grande):
+     text/bg                                #F4F1FF sobre #110D22 = 17.09:1  (mín 4.5) OK
+     text/surface                           #F4F1FF sobre #1B1633 = 15.61:1  (mín 4.5) OK
+     text/raised                            #F4F1FF sobre #272044 = 13.71:1  (mín 4.5) OK
+     muted/surface                          #ABA4C8 sobre #1B1633 =  7.34:1  (mín 4.5) OK
+     muted/bg                               #ABA4C8 sobre #110D22 =  8.04:1  (mín 4.5) OK
+     muted/raised                           #ABA4C8 sobre #272044 =  6.45:1  (mín 4.5) OK
+     on-primary/primary (botón)             #110D22 sobre #A98BFF =  7.08:1  (mín 4.5) OK
+     accent-text/surface (enlace)           #B59BFF sobre #1B1633 =  7.52:1  (mín 4.5) OK
+     accent-text/bg                         #B59BFF sobre #110D22 =  8.24:1  (mín 4.5) OK
+     texto del chip racha/relleno racha     #110D22 sobre #FFD23F = 13.17:1  (mín 4.5) OK
+     estado Quiero/chip                     #B59BFF sobre #2D264B =  6.10:1  (mín 4.5) OK
+     i del wordmark/fondo (texto grande)    #FFD23F sobre #110D22 = 13.17:1  (mín 3.0) OK
+     success/surface                        #6FD3A0 sobre #1B1633 =  9.51:1  (mín 4.5) OK
+     warning/surface                        #FFD66B sobre #1B1633 = 12.47:1  (mín 4.5) OK
+     error/surface                          #FF8A8A sobre #1B1633 =  7.65:1  (mín 4.5) OK
+     progreso relleno/pista                 #B59BFF sobre #272044 =  6.61:1  (mín 3.0) OK
+     botón primario vs fondo: 7.08:1 — el botón se identifica por su texto, no por el borde (1.4.11 no aplica al relleno)
+     borde: decorativo (las tarjetas se distinguen por el cambio de superficie), no requiere 3:1
+*/
+.p1-light{--bg:#FFFFFF;--surface:#F8F6FF;--raised:#ECE7FD;--text:#17132B;--muted:#5A5573;--primary:#7C4DFF;--onp:#FFFFFF;--acc:#6A3DE8;--racha:#FFD23F;--success:#1E7F4F;--warning:#8A5A00;--error:#C4262E;--border:#E4DEF7;--onr:#17132B;--mark:#7C4DFF;--accbg:#E7E0FC;--glow:transparent;--rglow:transparent}
+.p1-dark{--bg:#110D22;--surface:#1B1633;--raised:#272044;--text:#F4F1FF;--muted:#ABA4C8;--primary:#A98BFF;--onp:#110D22;--acc:#B59BFF;--racha:#FFD23F;--success:#6FD3A0;--warning:#FFD66B;--error:#FF8A8A;--border:#342C55;--onr:#110D22;--mark:#FFD23F;--accbg:#2D264B;--glow:#A98BFF66;--rglow:#FFD23F55}
+/* ================= PALETA 2 · Lavanda soleada =================
+   fondo lavanda #F5F1FF · morado medio #7E57D8 · racha amarillo cálido #FFC94A
+   Más suave y acogedora: fondos lavanda muy claros, un morado medio amable y un amarillo cálido de media tarde; de noche, lavanda luminosa sobre noche violeta.
+   -- MODO CLARO --
+   Fondo                                  #F5F1FF
+   Superficie                             #FFFFFF
+   Superficie elevada                     #EAE3FA
+   Texto                                  #221B36
+   Texto secundario                       #5F5776
+   Primario / acento                      #7E57D8
+   Sobre primario                         #FFFFFF
+   Acento como texto (enlaces, progreso)  #6845C4
+   Racha                                  #FFC94A
+   Éxito                                  #2A7B50
+   Aviso                                  #875700
+   Error                                  #C0303A
+   Borde                                  #E2D9F5
+   Texto sobre la racha (chip relleno)       #221B36
+   i del wordmark                         #7E57D8
+   Chip «Quiero»: tinte del acento al 12 % sobre la superficie = #EDE9F8
+   Contrastes WCAG (mín. 4.5:1 texto, 3:1 UI/texto grande):
+     text/bg                                #221B36 sobre #F5F1FF = 14.79:1  (mín 4.5) OK
+     text/surface                           #221B36 sobre #FFFFFF = 16.43:1  (mín 4.5) OK
+     text/raised                            #221B36 sobre #EAE3FA = 13.20:1  (mín 4.5) OK
+     muted/surface                          #5F5776 sobre #FFFFFF =  6.75:1  (mín 4.5) OK
+     muted/bg                               #5F5776 sobre #F5F1FF =  6.08:1  (mín 4.5) OK
+     muted/raised                           #5F5776 sobre #EAE3FA =  5.42:1  (mín 4.5) OK
+     on-primary/primary (botón)             #FFFFFF sobre #7E57D8 =  4.95:1  (mín 4.5) OK
+     accent-text/surface (enlace)           #6845C4 sobre #FFFFFF =  6.49:1  (mín 4.5) OK
+     accent-text/bg                         #6845C4 sobre #F5F1FF =  5.84:1  (mín 4.5) OK
+     texto del chip racha/relleno racha     #221B36 sobre #FFC94A = 10.72:1  (mín 4.5) OK
+     estado Quiero/chip                     #6845C4 sobre #EDE9F8 =  5.44:1  (mín 4.5) OK
+     i del wordmark/fondo (texto grande)    #7E57D8 sobre #F5F1FF =  4.46:1  (mín 3.0) OK
+     success/surface                        #2A7B50 sobre #FFFFFF =  5.19:1  (mín 4.5) OK
+     warning/surface                        #875700 sobre #FFFFFF =  6.19:1  (mín 4.5) OK
+     error/surface                          #C0303A sobre #FFFFFF =  5.64:1  (mín 4.5) OK
+     progreso relleno/pista                 #6845C4 sobre #EAE3FA =  5.21:1  (mín 3.0) OK
+     botón primario vs fondo: 4.46:1 — el botón se identifica por su texto, no por el borde (1.4.11 no aplica al relleno)
+     borde: decorativo (las tarjetas se distinguen por el cambio de superficie), no requiere 3:1
+   -- MODO OSCURO --
+   Fondo                                  #17132A
+   Superficie                             #221C38
+   Superficie elevada                     #2E2747
+   Texto                                  #F3EEFF
+   Texto secundario                       #B0A8CC
+   Primario / acento                      #C3A8FF
+   Sobre primario                         #17132A
+   Acento como texto (enlaces, progreso)  #C9B2FF
+   Racha                                  #FFC94A
+   Éxito                                  #7FD4A6
+   Aviso                                  #FFD27A
+   Error                                  #FF9494
+   Borde                                  #3A3259
+   Texto sobre la racha (chip relleno)       #17132A
+   i del wordmark                         #FFC94A
+   Chip «Quiero»: tinte del acento al 12 % sobre la superficie = #362E50
+   Contrastes WCAG (mín. 4.5:1 texto, 3:1 UI/texto grande):
+     text/bg                                #F3EEFF sobre #17132A = 15.89:1  (mín 4.5) OK
+     text/surface                           #F3EEFF sobre #221C38 = 14.32:1  (mín 4.5) OK
+     text/raised                            #F3EEFF sobre #2E2747 = 12.34:1  (mín 4.5) OK
+     muted/surface                          #B0A8CC sobre #221C38 =  7.22:1  (mín 4.5) OK
+     muted/bg                               #B0A8CC sobre #17132A =  8.01:1  (mín 4.5) OK
+     muted/raised                           #B0A8CC sobre #2E2747 =  6.22:1  (mín 4.5) OK
+     on-primary/primary (botón)             #17132A sobre #C3A8FF =  8.91:1  (mín 4.5) OK
+     accent-text/surface (enlace)           #C9B2FF sobre #221C38 =  8.75:1  (mín 4.5) OK
+     accent-text/bg                         #C9B2FF sobre #17132A =  9.71:1  (mín 4.5) OK
+     texto del chip racha/relleno racha     #17132A sobre #FFC94A = 11.78:1  (mín 4.5) OK
+     estado Quiero/chip                     #C9B2FF sobre #362E50 =  6.79:1  (mín 4.5) OK
+     i del wordmark/fondo (texto grande)    #FFC94A sobre #17132A = 11.78:1  (mín 3.0) OK
+     success/surface                        #7FD4A6 sobre #221C38 =  9.19:1  (mín 4.5) OK
+     warning/surface                        #FFD27A sobre #221C38 = 11.42:1  (mín 4.5) OK
+     error/surface                          #FF9494 sobre #221C38 =  7.68:1  (mín 4.5) OK
+     progreso relleno/pista                 #C9B2FF sobre #2E2747 =  7.54:1  (mín 3.0) OK
+     botón primario vs fondo: 8.91:1 — el botón se identifica por su texto, no por el borde (1.4.11 no aplica al relleno)
+     borde: decorativo (las tarjetas se distinguen por el cambio de superficie), no requiere 3:1
+*/
+.p2-light{--bg:#F5F1FF;--surface:#FFFFFF;--raised:#EAE3FA;--text:#221B36;--muted:#5F5776;--primary:#7E57D8;--onp:#FFFFFF;--acc:#6845C4;--racha:#FFC94A;--success:#2A7B50;--warning:#875700;--error:#C0303A;--border:#E2D9F5;--onr:#221B36;--mark:#7E57D8;--accbg:#EDE9F8;--glow:transparent;--rglow:transparent}
+.p2-dark{--bg:#17132A;--surface:#221C38;--raised:#2E2747;--text:#F3EEFF;--muted:#B0A8CC;--primary:#C3A8FF;--onp:#17132A;--acc:#C9B2FF;--racha:#FFC94A;--success:#7FD4A6;--warning:#FFD27A;--error:#FF9494;--border:#3A3259;--onr:#17132A;--mark:#FFC94A;--accbg:#362E50;--glow:#C3A8FF66;--rglow:#FFC94A55}
+/* ================= PALETA 3 · Sol y ciruela =================
+   botón amarillo #FFCB2E · acentos morado #7B3FE4 · racha morada con texto blanco
+   La más alegre y enérgica: el amarillo es el botón principal, como un rayo de sol, y el morado da los acentos de texto y la racha; de noche, el amarillo se enciende como lámpara.
+   -- MODO CLARO --
+   Fondo                                  #FFFFFF
+   Superficie                             #FFFCF2
+   Superficie elevada                     #F1EDFA
+   Texto                                  #1D1729
+   Texto secundario                       #5E5770
+   Primario / acento                      #FFCB2E
+   Sobre primario                         #1D1729
+   Acento como texto (enlaces, progreso)  #7B3FE4
+   Racha                                  #7B3FE4
+   Éxito                                  #1E7F4F
+   Aviso                                  #8A5A00
+   Error                                  #C4262E
+   Borde                                  #EEE6D2
+   Texto sobre la racha (chip relleno)       #FFFFFF
+   i del wordmark                         #7B3FE4
+   Chip «Quiero»: tinte del acento al 12 % sobre la superficie = #EFE5F0
+   Contrastes WCAG (mín. 4.5:1 texto, 3:1 UI/texto grande):
+     text/bg                                #1D1729 sobre #FFFFFF = 17.40:1  (mín 4.5) OK
+     text/surface                           #1D1729 sobre #FFFCF2 = 16.95:1  (mín 4.5) OK
+     text/raised                            #1D1729 sobre #F1EDFA = 15.11:1  (mín 4.5) OK
+     muted/surface                          #5E5770 sobre #FFFCF2 =  6.66:1  (mín 4.5) OK
+     muted/bg                               #5E5770 sobre #FFFFFF =  6.83:1  (mín 4.5) OK
+     muted/raised                           #5E5770 sobre #F1EDFA =  5.93:1  (mín 4.5) OK
+     on-primary/primary (botón)             #1D1729 sobre #FFCB2E = 11.46:1  (mín 4.5) OK
+     accent-text/surface (enlace)           #7B3FE4 sobre #FFFCF2 =  5.57:1  (mín 4.5) OK
+     accent-text/bg                         #7B3FE4 sobre #FFFFFF =  5.72:1  (mín 4.5) OK
+     texto del chip racha/relleno racha     #FFFFFF sobre #7B3FE4 =  5.72:1  (mín 4.5) OK
+     estado Quiero/chip                     #7B3FE4 sobre #EFE5F0 =  4.66:1  (mín 4.5) OK
+     i del wordmark/fondo (texto grande)    #7B3FE4 sobre #FFFFFF =  5.72:1  (mín 3.0) OK
+     success/surface                        #1E7F4F sobre #FFFCF2 =  4.87:1  (mín 4.5) OK
+     warning/surface                        #8A5A00 sobre #FFFCF2 =  5.77:1  (mín 4.5) OK
+     error/surface                          #C4262E sobre #FFFCF2 =  5.58:1  (mín 4.5) OK
+     progreso relleno/pista                 #7B3FE4 sobre #F1EDFA =  4.96:1  (mín 3.0) OK
+     botón primario vs fondo: 1.52:1 — el botón se identifica por su texto, no por el borde (1.4.11 no aplica al relleno)
+     borde: decorativo (las tarjetas se distinguen por el cambio de superficie), no requiere 3:1
+   -- MODO OSCURO --
+   Fondo                                  #15112A
+   Superficie                             #201A38
+   Superficie elevada                     #2C2547
+   Texto                                  #F6F2FF
+   Texto secundario                       #ADA5C9
+   Primario / acento                      #FFD54A
+   Sobre primario                         #15112A
+   Acento como texto (enlaces, progreso)  #C4A6FF
+   Racha                                  #A685FF
+   Éxito                                  #7FD4A6
+   Aviso                                  #FFD66B
+   Error                                  #FF9494
+   Borde                                  #3A3259
+   Texto sobre la racha (chip relleno)       #15112A
+   i del wordmark                         #FFD54A
+   Chip «Quiero»: tinte del acento al 12 % sobre la superficie = #342B50
+   Contrastes WCAG (mín. 4.5:1 texto, 3:1 UI/texto grande):
+     text/bg                                #F6F2FF sobre #15112A = 16.64:1  (mín 4.5) OK
+     text/surface                           #F6F2FF sobre #201A38 = 15.05:1  (mín 4.5) OK
+     text/raised                            #F6F2FF sobre #2C2547 = 13.03:1  (mín 4.5) OK
+     muted/surface                          #ADA5C9 sobre #201A38 =  7.11:1  (mín 4.5) OK
+     muted/bg                               #ADA5C9 sobre #15112A =  7.86:1  (mín 4.5) OK
+     muted/raised                           #ADA5C9 sobre #2C2547 =  6.15:1  (mín 4.5) OK
+     on-primary/primary (botón)             #15112A sobre #FFD54A = 12.98:1  (mín 4.5) OK
+     accent-text/surface (enlace)           #C4A6FF sobre #201A38 =  8.09:1  (mín 4.5) OK
+     accent-text/bg                         #C4A6FF sobre #15112A =  8.94:1  (mín 4.5) OK
+     texto del chip racha/relleno racha     #15112A sobre #A685FF =  6.48:1  (mín 4.5) OK
+     estado Quiero/chip                     #C4A6FF sobre #342B50 =  6.37:1  (mín 4.5) OK
+     i del wordmark/fondo (texto grande)    #FFD54A sobre #15112A = 12.98:1  (mín 3.0) OK
+     success/surface                        #7FD4A6 sobre #201A38 =  9.37:1  (mín 4.5) OK
+     warning/surface                        #FFD66B sobre #201A38 = 11.91:1  (mín 4.5) OK
+     error/surface                          #FF9494 sobre #201A38 =  7.83:1  (mín 4.5) OK
+     progreso relleno/pista                 #C4A6FF sobre #2C2547 =  7.00:1  (mín 3.0) OK
+     botón primario vs fondo: 12.98:1 — el botón se identifica por su texto, no por el borde (1.4.11 no aplica al relleno)
+     borde: decorativo (las tarjetas se distinguen por el cambio de superficie), no requiere 3:1
+*/
+.p3-light{--bg:#FFFFFF;--surface:#FFFCF2;--raised:#F1EDFA;--text:#1D1729;--muted:#5E5770;--primary:#FFCB2E;--onp:#1D1729;--acc:#7B3FE4;--racha:#7B3FE4;--success:#1E7F4F;--warning:#8A5A00;--error:#C4262E;--border:#EEE6D2;--onr:#FFFFFF;--mark:#7B3FE4;--accbg:#EFE5F0;--glow:transparent;--rglow:transparent}
+.p3-dark{--bg:#15112A;--surface:#201A38;--raised:#2C2547;--text:#F6F2FF;--muted:#ADA5C9;--primary:#FFD54A;--onp:#15112A;--acc:#C4A6FF;--racha:#A685FF;--success:#7FD4A6;--warning:#FFD66B;--error:#FF9494;--border:#3A3259;--onr:#15112A;--mark:#FFD54A;--accbg:#342B50;--glow:#FFD54A66;--rglow:#A685FF55}
+</style>
+</head>
+<body>
+<header class="doc">
+<h1>Read<em>i</em> · morado y amarillo</h1>
+<p>Dijiste que la ronda anterior se veía muy oscura, sobre todo de día, y que te gustan el morado y el amarillo. Estas tres paletas parten de ahí: de día, fondos blancos o lavanda muy claros, un morado vivo y el amarillo como relleno alegre; de noche, el Nocturno en una noche morada donde el morado claro y el amarillo brillan. Readi sigue el ajuste del teléfono. Todas pasan WCAG AA (4.5:1 texto, 3:1 interfaz); los contrastes van debajo de cada pantalla.</p>
+</header>
+<section class="var">
+<header><span class="vk">Paleta 1</span><h2>Violeta eléctrico</h2><p class="combo">blanco puro · violeta vivo #7C4DFF · racha amarillo sol #FFD23F</p><p>La más luminosa y moderna: blanco puro de día con un violeta vivo en el botón y la racha en amarillo sol; de noche, un morado profundo donde el violeta y el amarillo brillan.</p></header>
+<details open><summary>Tokens semánticos</summary>
+<table class="tok"><thead><tr><th>Rol</th><th>Modo claro</th><th>Modo oscuro</th></tr></thead><tbody><tr><td>Fondo</td><td><span class="sw" style="background:#FFFFFF"></span><code>#FFFFFF</code></td><td><span class="sw" style="background:#110D22"></span><code>#110D22</code></td></tr><tr><td>Superficie</td><td><span class="sw" style="background:#F8F6FF"></span><code>#F8F6FF</code></td><td><span class="sw" style="background:#1B1633"></span><code>#1B1633</code></td></tr><tr><td>Superficie elevada</td><td><span class="sw" style="background:#ECE7FD"></span><code>#ECE7FD</code></td><td><span class="sw" style="background:#272044"></span><code>#272044</code></td></tr><tr><td>Texto</td><td><span class="sw" style="background:#17132B"></span><code>#17132B</code></td><td><span class="sw" style="background:#F4F1FF"></span><code>#F4F1FF</code></td></tr><tr><td>Texto secundario</td><td><span class="sw" style="background:#5A5573"></span><code>#5A5573</code></td><td><span class="sw" style="background:#ABA4C8"></span><code>#ABA4C8</code></td></tr><tr><td>Primario / acento</td><td><span class="sw" style="background:#7C4DFF"></span><code>#7C4DFF</code></td><td><span class="sw" style="background:#A98BFF"></span><code>#A98BFF</code></td></tr><tr><td>Sobre primario</td><td><span class="sw" style="background:#FFFFFF"></span><code>#FFFFFF</code></td><td><span class="sw" style="background:#110D22"></span><code>#110D22</code></td></tr><tr><td>Acento como texto (enlaces, progreso)</td><td><span class="sw" style="background:#6A3DE8"></span><code>#6A3DE8</code></td><td><span class="sw" style="background:#B59BFF"></span><code>#B59BFF</code></td></tr><tr><td>Racha</td><td><span class="sw" style="background:#FFD23F"></span><code>#FFD23F</code></td><td><span class="sw" style="background:#FFD23F"></span><code>#FFD23F</code></td></tr><tr><td>Éxito</td><td><span class="sw" style="background:#1E7F4F"></span><code>#1E7F4F</code></td><td><span class="sw" style="background:#6FD3A0"></span><code>#6FD3A0</code></td></tr><tr><td>Aviso</td><td><span class="sw" style="background:#8A5A00"></span><code>#8A5A00</code></td><td><span class="sw" style="background:#FFD66B"></span><code>#FFD66B</code></td></tr><tr><td>Error</td><td><span class="sw" style="background:#C4262E"></span><code>#C4262E</code></td><td><span class="sw" style="background:#FF8A8A"></span><code>#FF8A8A</code></td></tr><tr><td>Borde</td><td><span class="sw" style="background:#E4DEF7"></span><code>#E4DEF7</code></td><td><span class="sw" style="background:#342C55"></span><code>#342C55</code></td></tr></tbody></table></details>
+<div class="pair"><figure class="mode p1-light">
+<figcaption>☀ Modo claro · de día</figcaption>
+<div class="screen">
+ <div class="top"><span class="wordmark">Read<em>i</em></span><span class="racha">● Racha de 5 días</span></div>
+ <p class="eyebrow">Lo que estoy leyendo</p>
+ <div class="card">
+  <div class="cover"><span class="ct">El olvido que seremos</span><span class="ca">Héctor Abad Faciolince</span></div>
+  <div class="info">
+   <h3 class="serif">El olvido que seremos</h3>
+   <p class="author">Héctor Abad Faciolince</p>
+   <p class="prog-l">Página 142 · 47 %</p>
+   <div class="track"><div class="fill"></div></div>
+   <a class="btn">Empezar a leer</a>
+  </div>
+ </div>
+ <div class="row">
+  <div class="mini"></div>
+  <div class="rinfo"><b class="serif">Delirio</b><span>Laura Restrepo</span><a class="link">Dónde comprarlo</a></div>
+  <span class="estado">Quiero</span>
+ </div>
+ <p class="sem"><span style="color:var(--success)">✓ Meta cumplida</span><span style="color:var(--warning)">! Sin conexión</span><span style="color:var(--error)">✕ No se pudo guardar</span></p>
+</div>
+<p class="ratios">Texto 16.8:1 · secundario 5.8:1 · botón 4.8:1 · enlace 5.7:1 · progreso 5.1:1 · racha 12.5:1 · i 4.8:1 · «Quiero» 4.8:1</p>
+</figure><figure class="mode p1-dark">
+<figcaption>☾ Modo oscuro · de noche</figcaption>
+<div class="screen">
+ <div class="top"><span class="wordmark">Read<em>i</em></span><span class="racha">● Racha de 5 días</span></div>
+ <p class="eyebrow">Lo que estoy leyendo</p>
+ <div class="card">
+  <div class="cover"><span class="ct">El olvido que seremos</span><span class="ca">Héctor Abad Faciolince</span></div>
+  <div class="info">
+   <h3 class="serif">El olvido que seremos</h3>
+   <p class="author">Héctor Abad Faciolince</p>
+   <p class="prog-l">Página 142 · 47 %</p>
+   <div class="track"><div class="fill"></div></div>
+   <a class="btn">Empezar a leer</a>
+  </div>
+ </div>
+ <div class="row">
+  <div class="mini"></div>
+  <div class="rinfo"><b class="serif">Delirio</b><span>Laura Restrepo</span><a class="link">Dónde comprarlo</a></div>
+  <span class="estado">Quiero</span>
+ </div>
+ <p class="sem"><span style="color:var(--success)">✓ Meta cumplida</span><span style="color:var(--warning)">! Sin conexión</span><span style="color:var(--error)">✕ No se pudo guardar</span></p>
+</div>
+<p class="ratios">Texto 15.6:1 · secundario 6.4:1 · botón 7.1:1 · enlace 7.5:1 · progreso 6.6:1 · racha 13.2:1 · i 13.2:1 · «Quiero» 6.1:1</p>
+</figure></div>
+</section>
+<section class="var">
+<header><span class="vk">Paleta 2</span><h2>Lavanda soleada</h2><p class="combo">fondo lavanda #F5F1FF · morado medio #7E57D8 · racha amarillo cálido #FFC94A</p><p>Más suave y acogedora: fondos lavanda muy claros, un morado medio amable y un amarillo cálido de media tarde; de noche, lavanda luminosa sobre noche violeta.</p></header>
+<details open><summary>Tokens semánticos</summary>
+<table class="tok"><thead><tr><th>Rol</th><th>Modo claro</th><th>Modo oscuro</th></tr></thead><tbody><tr><td>Fondo</td><td><span class="sw" style="background:#F5F1FF"></span><code>#F5F1FF</code></td><td><span class="sw" style="background:#17132A"></span><code>#17132A</code></td></tr><tr><td>Superficie</td><td><span class="sw" style="background:#FFFFFF"></span><code>#FFFFFF</code></td><td><span class="sw" style="background:#221C38"></span><code>#221C38</code></td></tr><tr><td>Superficie elevada</td><td><span class="sw" style="background:#EAE3FA"></span><code>#EAE3FA</code></td><td><span class="sw" style="background:#2E2747"></span><code>#2E2747</code></td></tr><tr><td>Texto</td><td><span class="sw" style="background:#221B36"></span><code>#221B36</code></td><td><span class="sw" style="background:#F3EEFF"></span><code>#F3EEFF</code></td></tr><tr><td>Texto secundario</td><td><span class="sw" style="background:#5F5776"></span><code>#5F5776</code></td><td><span class="sw" style="background:#B0A8CC"></span><code>#B0A8CC</code></td></tr><tr><td>Primario / acento</td><td><span class="sw" style="background:#7E57D8"></span><code>#7E57D8</code></td><td><span class="sw" style="background:#C3A8FF"></span><code>#C3A8FF</code></td></tr><tr><td>Sobre primario</td><td><span class="sw" style="background:#FFFFFF"></span><code>#FFFFFF</code></td><td><span class="sw" style="background:#17132A"></span><code>#17132A</code></td></tr><tr><td>Acento como texto (enlaces, progreso)</td><td><span class="sw" style="background:#6845C4"></span><code>#6845C4</code></td><td><span class="sw" style="background:#C9B2FF"></span><code>#C9B2FF</code></td></tr><tr><td>Racha</td><td><span class="sw" style="background:#FFC94A"></span><code>#FFC94A</code></td><td><span class="sw" style="background:#FFC94A"></span><code>#FFC94A</code></td></tr><tr><td>Éxito</td><td><span class="sw" style="background:#2A7B50"></span><code>#2A7B50</code></td><td><span class="sw" style="background:#7FD4A6"></span><code>#7FD4A6</code></td></tr><tr><td>Aviso</td><td><span class="sw" style="background:#875700"></span><code>#875700</code></td><td><span class="sw" style="background:#FFD27A"></span><code>#FFD27A</code></td></tr><tr><td>Error</td><td><span class="sw" style="background:#C0303A"></span><code>#C0303A</code></td><td><span class="sw" style="background:#FF9494"></span><code>#FF9494</code></td></tr><tr><td>Borde</td><td><span class="sw" style="background:#E2D9F5"></span><code>#E2D9F5</code></td><td><span class="sw" style="background:#3A3259"></span><code>#3A3259</code></td></tr></tbody></table></details>
+<div class="pair"><figure class="mode p2-light">
+<figcaption>☀ Modo claro · de día</figcaption>
+<div class="screen">
+ <div class="top"><span class="wordmark">Read<em>i</em></span><span class="racha">● Racha de 5 días</span></div>
+ <p class="eyebrow">Lo que estoy leyendo</p>
+ <div class="card">
+  <div class="cover"><span class="ct">El olvido que seremos</span><span class="ca">Héctor Abad Faciolince</span></div>
+  <div class="info">
+   <h3 class="serif">El olvido que seremos</h3>
+   <p class="author">Héctor Abad Faciolince</p>
+   <p class="prog-l">Página 142 · 47 %</p>
+   <div class="track"><div class="fill"></div></div>
+   <a class="btn">Empezar a leer</a>
+  </div>
+ </div>
+ <div class="row">
+  <div class="mini"></div>
+  <div class="rinfo"><b class="serif">Delirio</b><span>Laura Restrepo</span><a class="link">Dónde comprarlo</a></div>
+  <span class="estado">Quiero</span>
+ </div>
+ <p class="sem"><span style="color:var(--success)">✓ Meta cumplida</span><span style="color:var(--warning)">! Sin conexión</span><span style="color:var(--error)">✕ No se pudo guardar</span></p>
+</div>
+<p class="ratios">Texto 16.4:1 · secundario 5.4:1 · botón 5.0:1 · enlace 6.5:1 · progreso 5.2:1 · racha 10.7:1 · i 4.5:1 · «Quiero» 5.4:1</p>
+</figure><figure class="mode p2-dark">
+<figcaption>☾ Modo oscuro · de noche</figcaption>
+<div class="screen">
+ <div class="top"><span class="wordmark">Read<em>i</em></span><span class="racha">● Racha de 5 días</span></div>
+ <p class="eyebrow">Lo que estoy leyendo</p>
+ <div class="card">
+  <div class="cover"><span class="ct">El olvido que seremos</span><span class="ca">Héctor Abad Faciolince</span></div>
+  <div class="info">
+   <h3 class="serif">El olvido que seremos</h3>
+   <p class="author">Héctor Abad Faciolince</p>
+   <p class="prog-l">Página 142 · 47 %</p>
+   <div class="track"><div class="fill"></div></div>
+   <a class="btn">Empezar a leer</a>
+  </div>
+ </div>
+ <div class="row">
+  <div class="mini"></div>
+  <div class="rinfo"><b class="serif">Delirio</b><span>Laura Restrepo</span><a class="link">Dónde comprarlo</a></div>
+  <span class="estado">Quiero</span>
+ </div>
+ <p class="sem"><span style="color:var(--success)">✓ Meta cumplida</span><span style="color:var(--warning)">! Sin conexión</span><span style="color:var(--error)">✕ No se pudo guardar</span></p>
+</div>
+<p class="ratios">Texto 14.3:1 · secundario 6.2:1 · botón 8.9:1 · enlace 8.7:1 · progreso 7.5:1 · racha 11.8:1 · i 11.8:1 · «Quiero» 6.8:1</p>
+</figure></div>
+</section>
+<section class="var">
+<header><span class="vk">Paleta 3</span><h2>Sol y ciruela</h2><p class="combo">botón amarillo #FFCB2E · acentos morado #7B3FE4 · racha morada con texto blanco</p><p>La más alegre y enérgica: el amarillo es el botón principal, como un rayo de sol, y el morado da los acentos de texto y la racha; de noche, el amarillo se enciende como lámpara.</p></header>
+<details open><summary>Tokens semánticos</summary>
+<table class="tok"><thead><tr><th>Rol</th><th>Modo claro</th><th>Modo oscuro</th></tr></thead><tbody><tr><td>Fondo</td><td><span class="sw" style="background:#FFFFFF"></span><code>#FFFFFF</code></td><td><span class="sw" style="background:#15112A"></span><code>#15112A</code></td></tr><tr><td>Superficie</td><td><span class="sw" style="background:#FFFCF2"></span><code>#FFFCF2</code></td><td><span class="sw" style="background:#201A38"></span><code>#201A38</code></td></tr><tr><td>Superficie elevada</td><td><span class="sw" style="background:#F1EDFA"></span><code>#F1EDFA</code></td><td><span class="sw" style="background:#2C2547"></span><code>#2C2547</code></td></tr><tr><td>Texto</td><td><span class="sw" style="background:#1D1729"></span><code>#1D1729</code></td><td><span class="sw" style="background:#F6F2FF"></span><code>#F6F2FF</code></td></tr><tr><td>Texto secundario</td><td><span class="sw" style="background:#5E5770"></span><code>#5E5770</code></td><td><span class="sw" style="background:#ADA5C9"></span><code>#ADA5C9</code></td></tr><tr><td>Primario / acento</td><td><span class="sw" style="background:#FFCB2E"></span><code>#FFCB2E</code></td><td><span class="sw" style="background:#FFD54A"></span><code>#FFD54A</code></td></tr><tr><td>Sobre primario</td><td><span class="sw" style="background:#1D1729"></span><code>#1D1729</code></td><td><span class="sw" style="background:#15112A"></span><code>#15112A</code></td></tr><tr><td>Acento como texto (enlaces, progreso)</td><td><span class="sw" style="background:#7B3FE4"></span><code>#7B3FE4</code></td><td><span class="sw" style="background:#C4A6FF"></span><code>#C4A6FF</code></td></tr><tr><td>Racha</td><td><span class="sw" style="background:#7B3FE4"></span><code>#7B3FE4</code></td><td><span class="sw" style="background:#A685FF"></span><code>#A685FF</code></td></tr><tr><td>Éxito</td><td><span class="sw" style="background:#1E7F4F"></span><code>#1E7F4F</code></td><td><span class="sw" style="background:#7FD4A6"></span><code>#7FD4A6</code></td></tr><tr><td>Aviso</td><td><span class="sw" style="background:#8A5A00"></span><code>#8A5A00</code></td><td><span class="sw" style="background:#FFD66B"></span><code>#FFD66B</code></td></tr><tr><td>Error</td><td><span class="sw" style="background:#C4262E"></span><code>#C4262E</code></td><td><span class="sw" style="background:#FF9494"></span><code>#FF9494</code></td></tr><tr><td>Borde</td><td><span class="sw" style="background:#EEE6D2"></span><code>#EEE6D2</code></td><td><span class="sw" style="background:#3A3259"></span><code>#3A3259</code></td></tr></tbody></table></details>
+<div class="pair"><figure class="mode p3-light">
+<figcaption>☀ Modo claro · de día</figcaption>
+<div class="screen">
+ <div class="top"><span class="wordmark">Read<em>i</em></span><span class="racha">● Racha de 5 días</span></div>
+ <p class="eyebrow">Lo que estoy leyendo</p>
+ <div class="card">
+  <div class="cover"><span class="ct">El olvido que seremos</span><span class="ca">Héctor Abad Faciolince</span></div>
+  <div class="info">
+   <h3 class="serif">El olvido que seremos</h3>
+   <p class="author">Héctor Abad Faciolince</p>
+   <p class="prog-l">Página 142 · 47 %</p>
+   <div class="track"><div class="fill"></div></div>
+   <a class="btn">Empezar a leer</a>
+  </div>
+ </div>
+ <div class="row">
+  <div class="mini"></div>
+  <div class="rinfo"><b class="serif">Delirio</b><span>Laura Restrepo</span><a class="link">Dónde comprarlo</a></div>
+  <span class="estado">Quiero</span>
+ </div>
+ <p class="sem"><span style="color:var(--success)">✓ Meta cumplida</span><span style="color:var(--warning)">! Sin conexión</span><span style="color:var(--error)">✕ No se pudo guardar</span></p>
+</div>
+<p class="ratios">Texto 17.0:1 · secundario 5.9:1 · botón 11.5:1 · enlace 5.6:1 · progreso 5.0:1 · racha 5.7:1 · i 5.7:1 · «Quiero» 4.7:1</p>
+</figure><figure class="mode p3-dark">
+<figcaption>☾ Modo oscuro · de noche</figcaption>
+<div class="screen">
+ <div class="top"><span class="wordmark">Read<em>i</em></span><span class="racha">● Racha de 5 días</span></div>
+ <p class="eyebrow">Lo que estoy leyendo</p>
+ <div class="card">
+  <div class="cover"><span class="ct">El olvido que seremos</span><span class="ca">Héctor Abad Faciolince</span></div>
+  <div class="info">
+   <h3 class="serif">El olvido que seremos</h3>
+   <p class="author">Héctor Abad Faciolince</p>
+   <p class="prog-l">Página 142 · 47 %</p>
+   <div class="track"><div class="fill"></div></div>
+   <a class="btn">Empezar a leer</a>
+  </div>
+ </div>
+ <div class="row">
+  <div class="mini"></div>
+  <div class="rinfo"><b class="serif">Delirio</b><span>Laura Restrepo</span><a class="link">Dónde comprarlo</a></div>
+  <span class="estado">Quiero</span>
+ </div>
+ <p class="sem"><span style="color:var(--success)">✓ Meta cumplida</span><span style="color:var(--warning)">! Sin conexión</span><span style="color:var(--error)">✕ No se pudo guardar</span></p>
+</div>
+<p class="ratios">Texto 15.1:1 · secundario 6.2:1 · botón 13.0:1 · enlace 8.1:1 · progreso 7.0:1 · racha 6.5:1 · i 13.0:1 · «Quiero» 6.4:1</p>
+</figure></div>
+</section>
+<footer>Los valores hex completos y todos los contrastes calculados están en los comentarios del bloque &lt;style&gt; de este archivo. Contraste más bajo de toda la página: 4.46:1 (Lavanda soleada MODO CLARO i del wordmark/fondo (texto grande)).</footer>
+</body>
+</html>

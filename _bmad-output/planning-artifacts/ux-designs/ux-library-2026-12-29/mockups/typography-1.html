@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8">
+<title>Readi · tipografías</title>
+<meta name="claude:search" content="Comparación de cuatro combinaciones tipográficas para la app de lectura Readi: una serifa para títulos de libros y una sans redondeada para la interfaz, en modo claro y oscuro. Sirve para elegir la tipografía del design system.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Nunito:wght@400;600;700;800&family=Lora:wght@600;700&family=Quicksand:wght@500;600;700&family=Literata:opsz,wght@7..72,600;7..72,700&family=Varela+Round&family=Young+Serif&family=Fredoka:wght@400;500;600&display=swap">
+<style>
+/* Readi · tipografía ronda 1 — cuatro combinaciones serifa (títulos de libro) + sans redondeada (interfaz).
+   Paleta 3 «Sol y ciruela» (color-themes-3.html), tokens exactos:
+   CLARO  fondo #FFFFFF · superficie #FFFCF2 · elevada #F1EDFA · texto #1D1729 · secundario #5E5770
+          primario #FFCB2E / sobre primario #1D1729 · acento texto #7B3FE4 · racha #7B3FE4 / texto #FFFFFF · borde #EEE6D2 · i #7B3FE4
+   OSCURO fondo #15112A · superficie #201A38 · elevada #2C2547 · texto #F6F2FF · secundario #ADA5C9
+          primario #FFD54A / sobre primario #15112A · acento texto #C4A6FF · racha #A685FF / texto #15112A · borde #3A3259 · i #FFD54A
+   Contrastes (de color-themes-3): claro texto/superficie 16.95:1, secundario/superficie 6.66:1, botón 11.46:1, acento 5.57:1, racha 5.72:1.
+   Ningún texto usa el amarillo sobre fondo claro. Tamaños: título de libro 20, cuerpo 16–17, etiqueta 13 (mínimo); bloque 130 % = Dynamic Type grande.
+   Todas las fuentes: Google Fonts, licencia OFL, paquetes @expo-google-fonts/*, con á é í ó ú ñ ü ¿ ¡ (latin + latin-ext). */
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:#F3F1F8;color:#1D1729;padding:32px 18px;line-height:1.45}
+.doc,.var{max-width:900px;margin:0 auto}
+.doc h1{font-family:Georgia,serif;font-size:34px;font-weight:600;letter-spacing:-.02em}
+.doc h1 em{font-style:normal;color:#7B3FE4}
+.doc p{font-size:17px;color:#5E5770;margin-top:8px;max-width:720px}
+.var{background:#FFFFFF;border-radius:20px;padding:24px;margin-top:28px;box-shadow:0 2px 10px #0001}
+.vk{font-size:12px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:#5E5770}
+.var h2{font-family:var(--serif);font-size:30px;font-weight:var(--wm);margin:2px 0 4px;line-height:1.2}
+.var h2 small{font-family:var(--ui);font-size:17px;color:#5E5770;font-weight:var(--lab)}
+.pers{font-family:var(--ui);font-size:17px;font-weight:var(--body);color:#1D1729}
+.spec{width:100%;border-collapse:collapse;font-size:14px;margin:14px 0 6px}
+.spec th{text-align:left;font-size:12px;color:#5E5770;font-weight:600;padding:4px 6px;border-bottom:1px solid #EEE6D2;white-space:nowrap}
+.spec td{padding:6px;border-bottom:1px solid #EEE6D2;vertical-align:top}
+.spec code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12.5px;color:#5E5770}
+.note{font-size:14px;color:#5E5770;margin-bottom:12px}
+.pair{display:flex;flex-wrap:wrap;gap:16px}
+.mode{flex:1 1 330px;min-width:0}
+.mode figcaption{font-size:13px;font-weight:600;color:#5E5770;margin-bottom:6px}
+.screen{background:var(--bg);color:var(--text);border-radius:24px;padding:18px;box-shadow:0 0 0 1px #0000001a;font-family:var(--ui);font-weight:var(--body);--s:1}
+.top{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.wordmark{font-family:var(--serif);font-weight:var(--wm);font-size:calc(26px*var(--s));letter-spacing:-.01em;line-height:1.1}
+.wordmark em{font-style:normal;color:var(--mark);text-shadow:0 0 12px var(--glow)}
+.racha{font-size:calc(13px*var(--s));font-weight:var(--chip);color:var(--onr);background:var(--racha);padding:6px 11px;border-radius:99px;white-space:nowrap}
+.eyebrow{font-size:calc(14px*var(--s));color:var(--muted);margin:14px 0 8px;font-weight:var(--lab)}
+.card{display:flex;gap:14px;background:var(--surface);border:1px solid var(--border);border-radius:18px;padding:14px}
+.cover{flex:0 0 calc(84px*var(--s));height:calc(126px*var(--s));border-radius:3px 8px 8px 3px;background:linear-gradient(200deg,#4B3C8F 0%,#231A4A 75%);color:#F3EDE4;padding:8px 7px;display:flex;flex-direction:column;justify-content:flex-end;gap:4px;box-shadow:inset 4px 0 0 #0003,0 8px 18px #0004}
+.ct{font-family:var(--serif);font-weight:var(--t);font-size:calc(12px*var(--s));line-height:1.15}
+.ca{font-family:var(--ui);font-size:calc(9px*var(--s));opacity:.9}
+.info{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px}
+.info h3{font-family:var(--serif);font-weight:var(--t);font-size:calc(20px*var(--s));line-height:1.2;overflow-wrap:anywhere}
+.author{font-size:calc(15px*var(--s));color:var(--muted)}
+.prog{font-size:calc(13px*var(--s));font-weight:var(--lab);color:var(--acc);margin-top:2px}
+.track{height:6px;border-radius:9px;background:var(--raised);overflow:hidden}
+.fill{width:47%;height:100%;background:var(--acc)}
+.btn{display:inline-block;align-self:flex-start;margin-top:8px;background:var(--primary);color:var(--onp);font-weight:var(--btn);font-size:calc(16px*var(--s));padding:calc(10px*var(--s)) calc(16px*var(--s));border-radius:calc(22px*var(--s));text-align:center;box-shadow:0 0 16px var(--glow);max-width:100%}
+.scale{margin-top:16px;border-top:1px solid var(--border);padding-top:14px}
+.scale .lbl{font-size:13px;font-weight:var(--lab);color:var(--muted);display:block;margin-bottom:2px}
+.scale .h32{font-family:var(--serif);font-weight:var(--t);font-size:32px;line-height:1.15}
+.scale .h24{font-family:var(--serif);font-weight:var(--t);font-size:24px;line-height:1.2;margin-top:8px}
+.scale .h20{font-family:var(--ui);font-weight:var(--btn);font-size:20px;line-height:1.25;margin-top:8px}
+.scale .b17{font-size:17px;margin-top:8px}
+.scale .b16{font-size:16px;color:var(--muted);margin-top:4px}
+.scale .l13{font-size:13px;font-weight:var(--lab);color:var(--acc);margin-top:6px;letter-spacing:.02em}
+.big{margin-top:16px;border-top:1px solid var(--border);padding-top:12px;--s:1.3}
+.big .tag{font-size:13px;font-weight:var(--lab);color:var(--muted);margin-bottom:8px}
+.light{--bg:#FFFFFF;--surface:#FFFCF2;--raised:#F1EDFA;--text:#1D1729;--muted:#5E5770;--primary:#FFCB2E;--onp:#1D1729;--acc:#7B3FE4;--racha:#7B3FE4;--onr:#FFFFFF;--border:#EEE6D2;--mark:#7B3FE4;--glow:transparent}
+.dark{--bg:#15112A;--surface:#201A38;--raised:#2C2547;--text:#F6F2FF;--muted:#ADA5C9;--primary:#FFD54A;--onp:#15112A;--acc:#C4A6FF;--racha:#A685FF;--onr:#15112A;--border:#3A3259;--mark:#FFD54A;--glow:#FFD54A55}
+.cmp{font-size:15px;margin-top:10px;color:#1D1729}
+.cmp li{margin:6px 0 0 20px}
+.pa{--serif:"Fraunces",Georgia,serif;--ui:"Nunito",system-ui,sans-serif;--t:600;--wm:700;--body:400;--lab:600;--btn:700;--chip:800}
+.pb{--serif:"Lora",Georgia,serif;--ui:"Quicksand",system-ui,sans-serif;--t:600;--wm:700;--body:500;--lab:600;--btn:700;--chip:700}
+.pc{--serif:"Literata",Georgia,serif;--ui:"Varela Round",system-ui,sans-serif;--t:600;--wm:700;--body:400;--lab:400;--btn:400;--chip:400}
+.pd{--serif:"Young Serif",Georgia,serif;--ui:"Fredoka",system-ui,sans-serif;--t:400;--wm:400;--body:400;--lab:500;--btn:600;--chip:600}
+</style></head>
+<body>
+<header class="doc"><h1>Read<em>i</em> · tipografías</h1>
+<p>Cuatro combinaciones con la paleta «Sol y ciruela»: una serifa para los títulos de los libros (y el wordmark) y una letra redondeada y amigable para la interfaz, como pediste. Todas son gratuitas (Google Fonts, licencia OFL), funcionan en Expo para iPhone, Android y web, y tienen tildes, ñ, ¿ y ¡. Cada una se ve de día y de noche, con la escala de tamaños y la tarjeta con letra al 130 %, para lectores de todas las edades.</p>
+<ul class="cmp"><li><b>1 · Cuento cálido</b> — Fraunces + Nunito: cálida, la más cercana a Bookly.</li><li><b>2 · Clásico ligero</b> — Lora + Quicksand: elegante y aireada.</li><li><b>3 · Pantalla lectora</b> — Literata + Varela Round: sobria, la más legible.</li><li><b>4 · Sol juguetón</b> — Young Serif + Fredoka: alegre y burbujeante.</li></ul>
+</header>
+<section class="var pa">
+<header><span class="vk">Combinación 1</span><h2>Cuento cálido <small>· Fraunces + Nunito</small></h2><p class="pers">Cálida y con picardía: la serifa tiene curvas suaves de libro ilustrado y la interfaz es redonda y cercana; la más «Bookly» con alma literaria.</p></header>
+<table class="spec"><thead><tr><th>Uso</th><th>Fuente</th><th>Pesos</th></tr></thead><tbody>
+<tr><td>Títulos de libro, wordmark, títulos 32/24</td><td><b>Fraunces</b></td><td>600 títulos de libro · 700 wordmark (eje óptico «opsz» automático)</td></tr>
+<tr><td>Interfaz: cuerpo, botones, etiquetas, título 20</td><td><b>Nunito</b></td><td>400 cuerpo · 600 etiquetas · 700 botones · 800 chip</td></tr>
+<tr><td>Expo</td><td colspan="2"><code>@expo-google-fonts/fraunces · @expo-google-fonts/nunito</code></td></tr></tbody></table>
+<p class="note">Nunito tiene terminales redondeadas reales y muchos pesos; Fraunces trae tamaño óptico, así el título se ve fino en grande y robusto en pequeño.</p>
+<div class="pair"><figure class="mode light"><figcaption>☀ Modo claro · de día</figcaption><div class="screen">
+ <div class="top"><span class="wordmark">Read<em>i</em></span><span class="racha">● Racha de 5 días</span></div>
+ <p class="eyebrow">Lo que estoy leyendo</p>
+ <div class="card"><div class="cover"><span class="ct">El olvido que seremos</span><span class="ca">Héctor Abad Faciolince</span></div>
+  <div class="info"><h3>El olvido que seremos</h3><p class="author">Héctor Abad Faciolince</p><p class="prog">Página 142 · 47 %</p><div class="track"><div class="fill"></div></div><span class="btn">Empezar a leer</span></div></div>
+ <div class="scale">
+  <span class="lbl">Escala · Título 32 / 24 / 20 · cuerpo 17 / 16 · etiqueta 13</span>
+  <p class="h32">¿Qué leerás mañana?</p>
+  <p class="h24">Añade tu próximo libro</p>
+  <p class="h20">Tu racha está en camino</p>
+  <p class="b17">¿Qué leerás mañana? Añade tu próximo libro.</p>
+  <p class="b16">Llevas 3 capítulos: ¡qué ritmo! Sigue así, año tras año.</p>
+  <p class="l13">ETIQUETA · RESEÑAS · ÑANDÚ ÁÉÍÓÚ</p>
+ </div>
+ <div class="big"><p class="tag">La misma tarjeta con letra al 130 % (texto grande del sistema)</p>
+ <div class="top"><span class="wordmark">Read<em>i</em></span><span class="racha">● Racha de 5 días</span></div>
+ <p class="eyebrow">Lo que estoy leyendo</p>
+ <div class="card"><div class="cover"><span class="ct">El olvido que seremos</span><span class="ca">Héctor Abad Faciolince</span></div>
+  <div class="info"><h3>El olvido que seremos</h3><p class="author">Héctor Abad Faciolince</p><p class="prog">Página 142 · 47 %</p><div class="track"><div class="fill"></div></div><span class="btn">Empezar a leer</span></div></div></div>
+</div></figure><figure class="mode dark"><figcaption>☾ Modo oscuro · de noche</figcaption><div class="screen">
+ <div class="top"><span class="wordmark">Read<em>i</em></span><span class="racha">● Racha de 5 días</span></div>
+ <p class="eyebrow">Lo que estoy leyendo</p>
+ <div class="card"><div class="cover"><span class="ct">El olvido que seremos</span><span class="ca">Héctor Abad Faciolince</span></div>
+  <div class="info"><h3>El olvido que seremos</h3><p class="author">Héctor Abad Faciolince</p><p class="prog">Página 142 · 47 %</p><div class="track"><div class="fill"></div></div><span class="btn">Empezar a leer</span></div></div>
+ <div class="scale">
+  <span class="lbl">Escala · Título 32 / 24 / 20 · cuerpo 17 / 16 · etiqueta 13</span>
+  <p class="h32">¿Qué leerás mañana?</p>
+  <p class="h24">Añade tu próximo libro</p>
+  <p class="h20">Tu racha está en camino</p>
+  <p class="b17">¿Qué leerás mañana? Añade tu próximo libro.</p>
+  <p class="b16">Llevas 3 capítulos: ¡qué ritmo! Sigue así, año tras año.</p>
+  <p class="l13">ETIQUETA · RESEÑAS · ÑANDÚ ÁÉÍÓÚ</p>
+ </div>
+ <div class="big"><p class="tag">La misma tarjeta con letra al 130 % (texto grande del sistema)</p>
+ <div class="top"><span class="wordmark">Read<em>i</em></span><span class="racha">● Racha de 5 días</span></div>
+ <p class="eyebrow">Lo que estoy leyendo</p>
+ <div class="card"><div class="cover"><span class="ct">El olvido que seremos</span><span class="ca">Héctor Abad Faciolince</span></div>
+  <div class="info"><h3>El olvido que seremos</h3><p class="author">Héctor Abad Faciolince</p><p class="prog">Página 142 · 47 %</p><div class="track"><div class="fill"></div></div><span class="btn">Empezar a leer</span></div></div></div>
+</div></figure></div>
+</section>
+<section class="var pb">
+<header><span class="vk">Combinación 2</span><h2>Clásico ligero <small>· Lora + Quicksand</small></h2><p class="pers">Elegante y aireada: una serifa de novela tradicional con una interfaz geométrica y redonda; serena, para leer de noche.</p></header>
+<table class="spec"><thead><tr><th>Uso</th><th>Fuente</th><th>Pesos</th></tr></thead><tbody>
+<tr><td>Títulos de libro, wordmark, títulos 32/24</td><td><b>Lora</b></td><td>600 títulos de libro · 700 wordmark</td></tr>
+<tr><td>Interfaz: cuerpo, botones, etiquetas, título 20</td><td><b>Quicksand</b></td><td>500 cuerpo (nunca 300–400: se adelgaza) · 600 etiquetas · 700 botones y chip</td></tr>
+<tr><td>Expo</td><td colspan="2"><code>@expo-google-fonts/lora · @expo-google-fonts/quicksand</code></td></tr></tbody></table>
+<p class="note">Quicksand es la más delgada de las cuatro: en cuerpo hay que usar 500 o más y vigilar el contraste del texto secundario.</p>
+<div class="pair"><figure class="mode light"><figcaption>☀ Modo claro · de día</figcaption><div class="screen">
+ <div class="top"><span class="wordmark">Read<em>i</em></span><span class="racha">● Racha de 5 días</span></div>
+ <p class="eyebrow">Lo que estoy leyendo</p>
+ <div class="card"><div class="cover"><span class="ct">El olvido que seremos</span><span class="ca">Héctor Abad Faciolince</span></div>
+  <div class="info"><h3>El olvido que seremos</h3><p class="author">Héctor Abad Faciolince</p><p class="prog">Página 142 · 47 %</p><div class="track"><div class="fill"></div></div><span class="btn">Empezar a leer</span></div></div>
+ <div class="scale">
+  <span class="lbl">Escala · Título 32 / 24 / 20 · cuerpo 17 / 16 · etiqueta 13</span>
+  <p class="h32">¿Qué leerás mañana?</p>
+  <p class="h24">Añade tu próximo libro</p>
+  <p class="h20">Tu racha está en camino</p>
+  <p class="b17">¿Qué leerás mañana? Añade tu próximo libro.</p>
+  <p class="b16">Llevas 3 capítulos: ¡qué ritmo! Sigue así, año tras año.</p>
+  <p class="l13">ETIQUETA · RESEÑAS · ÑANDÚ ÁÉÍÓÚ</p>
+ </div>
+ <div class="big"><p class="tag">La misma tarjeta con letra al 130 % (texto grande del sistema)</p>
+ <div class="top"><span class="wordmark">Read<em>i</em></span><span class="racha">● Racha de 5 días</span></div>
+ <p class="eyebrow">Lo que estoy leyendo</p>
+ <div class="card"><div class="cover"><span class="ct">El olvido que seremos</span><span class="ca">Héctor Abad Faciolince</span></div>
+  <div class="info"><h3>El olvido que seremos</h3><p class="author">Héctor Abad Faciolince</p><p class="prog">Página 142 · 47 %</p><div class="track"><div class="fill"></div></div><span class="btn">Empezar a leer</span></div></div></div>
+</div></figure><figure class="mode dark"><figcaption>☾ Modo oscuro · de noche</figcaption><div class="screen">
+ <div class="top"><span class="wordmark">Read<em>i</em></span><span class="racha">● Racha de 5 días</span></div>
+ <p class="eyebrow">Lo que estoy leyendo</p>
+ <div class="card"><div class="cover"><span class="ct">El olvido que seremos</span><span class="ca">Héctor Abad Faciolince</span></div>
+  <div class="info"><h3>El olvido que seremos</h3><p class="author">Héctor Abad Faciolince</p><p class="prog">Página 142 · 47 %</p><div class="track"><div class="fill"></div></div><span class="btn">Empezar a leer</span></div></div>
+ <div class="scale">
+  <span class="lbl">Escala · Título 32 / 24 / 20 · cuerpo 17 / 16 · etiqueta 13</span>
+  <p class="h32">¿Qué leerás mañana?</p>
+  <p class="h24">Añade tu próximo libro</p>
+  <p class="h20">Tu racha está en camino</p>
+  <p class="b17">¿Qué leerás mañana? Añade tu próximo libro.</p>
+  <p class="b16">Llevas 3 capítulos: ¡qué ritmo! Sigue así, año tras año.</p>
+  <p class="l13">ETIQUETA · RESEÑAS · ÑANDÚ ÁÉÍÓÚ</p>
+ </div>
+ <div class="big"><p class="tag">La misma tarjeta con letra al 130 % (texto grande del sistema)</p>
+ <div class="top"><span class="wordmark">Read<em>i</em></span><span class="racha">● Racha de 5 días</span></div>
+ <p class="eyebrow">Lo que estoy leyendo</p>
+ <div class="card"><div class="cover"><span class="ct">El olvido que seremos</span><span class="ca">Héctor Abad Faciolince</span></div>
+  <div class="info"><h3>El olvido que seremos</h3><p class="author">Héctor Abad Faciolince</p><p class="prog">Página 142 · 47 %</p><div class="track"><div class="fill"></div></div><span class="btn">Empezar a leer</span></div></div></div>
+</div></figure></div>
+</section>
+<section class="var pc">
+<header><span class="vk">Combinación 3</span><h2>Pantalla lectora <small>· Literata + Varela Round</small></h2><p class="pers">Seria y muy legible: Literata nació para leer libros en pantalla (Google Play Libros) y Varela Round es sencilla y amable; la más sobria.</p></header>
+<table class="spec"><thead><tr><th>Uso</th><th>Fuente</th><th>Pesos</th></tr></thead><tbody>
+<tr><td>Títulos de libro, wordmark, títulos 32/24</td><td><b>Literata</b></td><td>600 títulos de libro · 700 wordmark (eje óptico «opsz»)</td></tr>
+<tr><td>Interfaz: cuerpo, botones, etiquetas, título 20</td><td><b>Varela Round</b></td><td>400 único peso (cuerpo, etiquetas, botones)</td></tr>
+<tr><td>Expo</td><td colspan="2"><code>@expo-google-fonts/literata · @expo-google-fonts/varela-round</code></td></tr></tbody></table>
+<p class="note">Varela Round solo tiene un peso (400): la jerarquía depende del tamaño y del color, no de la negrita. El navegador «falsea» la negrita si se pide.</p>
+<div class="pair"><figure class="mode light"><figcaption>☀ Modo claro · de día</figcaption><div class="screen">
+ <div class="top"><span class="wordmark">Read<em>i</em></span><span class="racha">● Racha de 5 días</span></div>
+ <p class="eyebrow">Lo que estoy leyendo</p>
+ <div class="card"><div class="cover"><span class="ct">El olvido que seremos</span><span class="ca">Héctor Abad Faciolince</span></div>
+  <div class="info"><h3>El olvido que seremos</h3><p class="author">Héctor Abad Faciolince</p><p class="prog">Página 142 · 47 %</p><div class="track"><div class="fill"></div></div><span class="btn">Empezar a leer</span></div></div>
+ <div class="scale">
+  <span class="lbl">Escala · Título 32 / 24 / 20 · cuerpo 17 / 16 · etiqueta 13</span>
+  <p class="h32">¿Qué leerás mañana?</p>
+  <p class="h24">Añade tu próximo libro</p>
+  <p class="h20">Tu racha está en camino</p>
+  <p class="b17">¿Qué leerás mañana? Añade tu próximo libro.</p>
+  <p class="b16">Llevas 3 capítulos: ¡qué ritmo! Sigue así, año tras año.</p>
+  <p class="l13">ETIQUETA · RESEÑAS · ÑANDÚ ÁÉÍÓÚ</p>
+ </div>
+ <div class="big"><p class="tag">La misma tarjeta con letra al 130 % (texto grande del sistema)</p>
+ <div class="top"><span class="wordmark">Read<em>i</em></span><span class="racha">● Racha de 5 días</span></div>
+ <p class="eyebrow">Lo que estoy leyendo</p>
+ <div class="card"><div class="cover"><span class="ct">El olvido que seremos</span><span class="ca">Héctor Abad Faciolince</span></div>
+  <div class="info"><h3>El olvido que seremos</h3><p class="author">Héctor Abad Faciolince</p><p class="prog">Página 142 · 47 %</p><div class="track"><div class="fill"></div></div><span class="btn">Empezar a leer</span></div></div></div>
+</div></figure><figure class="mode dark"><figcaption>☾ Modo oscuro · de noche</figcaption><div class="screen">
+ <div class="top"><span class="wordmark">Read<em>i</em></span><span class="racha">● Racha de 5 días</span></div>
+ <p class="eyebrow">Lo que estoy leyendo</p>
+ <div class="card"><div class="cover"><span class="ct">El olvido que seremos</span><span class="ca">Héctor Abad Faciolince</span></div>
+  <div class="info"><h3>El olvido que seremos</h3><p class="author">Héctor Abad Faciolince</p><p class="prog">Página 142 · 47 %</p><div class="track"><div class="fill"></div></div><span class="btn">Empezar a leer</span></div></div>
+ <div class="scale">
+  <span class="lbl">Escala · Título 32 / 24 / 20 · cuerpo 17 / 16 · etiqueta 13</span>
+  <p class="h32">¿Qué leerás mañana?</p>
+  <p class="h24">Añade tu próximo libro</p>
+  <p class="h20">Tu racha está en camino</p>
+  <p class="b17">¿Qué leerás mañana? Añade tu próximo libro.</p>
+  <p class="b16">Llevas 3 capítulos: ¡qué ritmo! Sigue así, año tras año.</p>
+  <p class="l13">ETIQUETA · RESEÑAS · ÑANDÚ ÁÉÍÓÚ</p>
+ </div>
+ <div class="big"><p class="tag">La misma tarjeta con letra al 130 % (texto grande del sistema)</p>
+ <div class="top"><span class="wordmark">Read<em>i</em></span><span class="racha">● Racha de 5 días</span></div>
+ <p class="eyebrow">Lo que estoy leyendo</p>
+ <div class="card"><div class="cover"><span class="ct">El olvido que seremos</span><span class="ca">Héctor Abad Faciolince</span></div>
+  <div class="info"><h3>El olvido que seremos</h3><p class="author">Héctor Abad Faciolince</p><p class="prog">Página 142 · 47 %</p><div class="track"><div class="fill"></div></div><span class="btn">Empezar a leer</span></div></div></div>
+</div></figure></div>
+</section>
+<section class="var pd">
+<header><span class="vk">Combinación 4</span><h2>Sol juguetón <small>· Young Serif + Fredoka</small></h2><p class="pers">Alegre y con mucha personalidad: una serifa gordita de cartel antiguo con una interfaz burbujeante; la que más combina con el amarillo sol.</p></header>
+<table class="spec"><thead><tr><th>Uso</th><th>Fuente</th><th>Pesos</th></tr></thead><tbody>
+<tr><td>Títulos de libro, wordmark, títulos 32/24</td><td><b>Young Serif</b></td><td>400 único peso (títulos de libro y wordmark)</td></tr>
+<tr><td>Interfaz: cuerpo, botones, etiquetas, título 20</td><td><b>Fredoka</b></td><td>400 cuerpo · 500 etiquetas · 600 botones y chip</td></tr>
+<tr><td>Expo</td><td colspan="2"><code>@expo-google-fonts/young-serif · @expo-google-fonts/fredoka</code></td></tr></tbody></table>
+<p class="note">Fredoka es muy redonda y ancha (las palabras ocupan más); Young Serif solo tiene un peso, así que el título se distingue por tamaño, no por negrita.</p>
+<div class="pair"><figure class="mode light"><figcaption>☀ Modo claro · de día</figcaption><div class="screen">
+ <div class="top"><span class="wordmark">Read<em>i</em></span><span class="racha">● Racha de 5 días</span></div>
+ <p class="eyebrow">Lo que estoy leyendo</p>
+ <div class="card"><div class="cover"><span class="ct">El olvido que seremos</span><span class="ca">Héctor Abad Faciolince</span></div>
+  <div class="info"><h3>El olvido que seremos</h3><p class="author">Héctor Abad Faciolince</p><p class="prog">Página 142 · 47 %</p><div class="track"><div class="fill"></div></div><span class="btn">Empezar a leer</span></div></div>
+ <div class="scale">
+  <span class="lbl">Escala · Título 32 / 24 / 20 · cuerpo 17 / 16 · etiqueta 13</span>
+  <p class="h32">¿Qué leerás mañana?</p>
+  <p class="h24">Añade tu próximo libro</p>
+  <p class="h20">Tu racha está en camino</p>
+  <p class="b17">¿Qué leerás mañana? Añade tu próximo libro.</p>
+  <p class="b16">Llevas 3 capítulos: ¡qué ritmo! Sigue así, año tras año.</p>
+  <p class="l13">ETIQUETA · RESEÑAS · ÑANDÚ ÁÉÍÓÚ</p>
+ </div>
+ <div class="big"><p class="tag">La misma tarjeta con letra al 130 % (texto grande del sistema)</p>
+ <div class="top"><span class="wordmark">Read<em>i</em></span><span class="racha">● Racha de 5 días</span></div>
+ <p class="eyebrow">Lo que estoy leyendo</p>
+ <div class="card"><div class="cover"><span class="ct">El olvido que seremos</span><span class="ca">Héctor Abad Faciolince</span></div>
+  <div class="info"><h3>El olvido que seremos</h3><p class="author">Héctor Abad Faciolince</p><p class="prog">Página 142 · 47 %</p><div class="track"><div class="fill"></div></div><span class="btn">Empezar a leer</span></div></div></div>
+</div></figure><figure class="mode dark"><figcaption>☾ Modo oscuro · de noche</figcaption><div class="screen">
+ <div class="top"><span class="wordmark">Read<em>i</em></span><span class="racha">● Racha de 5 días</span></div>
+ <p class="eyebrow">Lo que estoy leyendo</p>
+ <div class="card"><div class="cover"><span class="ct">El olvido que seremos</span><span class="ca">Héctor Abad Faciolince</span></div>
+  <div class="info"><h3>El olvido que seremos</h3><p class="author">Héctor Abad Faciolince</p><p class="prog">Página 142 · 47 %</p><div class="track"><div class="fill"></div></div><span class="btn">Empezar a leer</span></div></div>
+ <div class="scale">
+  <span class="lbl">Escala · Título 32 / 24 / 20 · cuerpo 17 / 16 · etiqueta 13</span>
+  <p class="h32">¿Qué leerás mañana?</p>
+  <p class="h24">Añade tu próximo libro</p>
+  <p class="h20">Tu racha está en camino</p>
+  <p class="b17">¿Qué leerás mañana? Añade tu próximo libro.</p>
+  <p class="b16">Llevas 3 capítulos: ¡qué ritmo! Sigue así, año tras año.</p>
+  <p class="l13">ETIQUETA · RESEÑAS · ÑANDÚ ÁÉÍÓÚ</p>
+ </div>
+ <div class="big"><p class="tag">La misma tarjeta con letra al 130 % (texto grande del sistema)</p>
+ <div class="top"><span class="wordmark">Read<em>i</em></span><span class="racha">● Racha de 5 días</span></div>
+ <p class="eyebrow">Lo que estoy leyendo</p>
+ <div class="card"><div class="cover"><span class="ct">El olvido que seremos</span><span class="ca">Héctor Abad Faciolince</span></div>
+  <div class="info"><h3>El olvido que seremos</h3><p class="author">Héctor Abad Faciolince</p><p class="prog">Página 142 · 47 %</p><div class="track"><div class="fill"></div></div><span class="btn">Empezar a leer</span></div></div></div>
+</div></figure></div>
+</section>
+
+</body></html>
