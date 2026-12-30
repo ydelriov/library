@@ -1,0 +1,414 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Readi · formas y componentes</title>
+<meta name="claude:search" content="Tres estilos de formas, íconos y componentes para la app de lectura Readi: barra inferior con botón central, botones, chips de estado, tarjeta de libro y buscador, en modo claro y oscuro. Sirve para elegir el estilo de componentes del design system.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Literata:opsz,wght@7..72,600;7..72,700&family=Varela+Round&display=swap">
+<style>
+/* Readi · formas y componentes — paleta 3 «Sol y ciruela», Literata + Varela Round.
+   Contrastes WCAG calculados (texto 4.5:1, interfaz y texto grande 3:1):
+  CLARO texto/superficie                       #1D1729 sobre #FFFCF2 = 16.95:1 (mín 4.5) OK
+  CLARO texto/fondo                            #1D1729 sobre #FFFFFF = 17.40:1 (mín 4.5) OK
+  CLARO secundario/superficie                  #5E5770 sobre #FFFCF2 =  6.66:1 (mín 4.5) OK
+  CLARO secundario/barra                       #5E5770 sobre #FFFFFF =  6.83:1 (mín 4.5) OK
+  CLARO pestaña activa/barra                   #7B3FE4 sobre #FFFFFF =  5.72:1 (mín 4.5) OK
+  CLARO botón primario texto                   #1D1729 sobre #FFCB2E = 11.46:1 (mín 4.5) OK
+  CLARO ícono + sobre Agregar                  #1D1729 sobre #FFCB2E = 11.46:1 (mín 3.0) OK
+  CLARO botón secundario texto/fondo           #7B3FE4 sobre #FFFCF2 =  5.57:1 (mín 4.5) OK
+  CLARO botón secundario texto/tinte           #7B3FE4 sobre #F1E9FE =  4.85:1 (mín 4.5) OK
+  CLARO enlace/superficie                      #7B3FE4 sobre #FFFCF2 =  5.57:1 (mín 4.5) OK
+  CLARO racha                                  #FFFFFF sobre #7B3FE4 =  5.72:1 (mín 4.5) OK
+  CLARO borde del campo/superficie (1.4.11)    #8A829C sobre #FFFCF2 =  3.56:1 (mín 3.0) OK
+  CLARO placeholder/superficie                 #5E5770 sobre #FFFCF2 =  6.66:1 (mín 4.5) OK
+  CLARO progreso relleno/pista                 #7B3FE4 sobre #F1EDFA =  4.96:1 (mín 3.0) OK
+  CLARO toast texto                            #FFFFFF sobre #1D1729 = 17.40:1 (mín 4.5) OK
+  CLARO toast ícono                            #FFCB2E sobre #1D1729 = 11.46:1 (mín 3.0) OK
+  CLARO texto/elevada                          #1D1729 sobre #FFFFFF = 17.40:1 (mín 4.5) OK
+  CLARO secundario/elevada                     #5E5770 sobre #FFFFFF =  6.83:1 (mín 4.5) OK
+  CLARO chip Quiero                            #6B2FD6 sobre #F1E9FE =  5.94:1 (mín 4.5) OK
+  CLARO chip Tengo                             #0B6680 sobre #E2F3F8 =  5.71:1 (mín 4.5) OK
+  CLARO chip Leyendo                           #7A4E00 sobre #FFF0BF =  6.33:1 (mín 4.5) OK
+  CLARO chip Leído                             #1B7347 sobre #E2F5E9 =  5.15:1 (mín 4.5) OK
+  CLARO chip Abandonado                        #9A3550 sobre #FBE7EC =  5.92:1 (mín 4.5) OK
+  OSCURO texto/superficie                      #F6F2FF sobre #201A38 = 15.05:1 (mín 4.5) OK
+  OSCURO texto/fondo                           #F6F2FF sobre #15112A = 16.64:1 (mín 4.5) OK
+  OSCURO secundario/superficie                 #ADA5C9 sobre #201A38 =  7.11:1 (mín 4.5) OK
+  OSCURO secundario/barra                      #ADA5C9 sobre #201A38 =  7.11:1 (mín 4.5) OK
+  OSCURO pestaña activa/barra                  #C4A6FF sobre #201A38 =  8.09:1 (mín 4.5) OK
+  OSCURO botón primario texto                  #15112A sobre #FFD54A = 12.98:1 (mín 4.5) OK
+  OSCURO ícono + sobre Agregar                 #15112A sobre #FFD54A = 12.98:1 (mín 3.0) OK
+  OSCURO botón secundario texto/fondo          #C4A6FF sobre #201A38 =  8.09:1 (mín 4.5) OK
+  OSCURO botón secundario texto/tinte          #C4A6FF sobre #342B50 =  6.37:1 (mín 4.5) OK
+  OSCURO enlace/superficie                     #C4A6FF sobre #201A38 =  8.09:1 (mín 4.5) OK
+  OSCURO racha                                 #15112A sobre #A685FF =  6.48:1 (mín 4.5) OK
+  OSCURO borde del campo/superficie (1.4.11)   #7A7199 sobre #201A38 =  3.67:1 (mín 3.0) OK
+  OSCURO placeholder/superficie                #ADA5C9 sobre #201A38 =  7.11:1 (mín 4.5) OK
+  OSCURO progreso relleno/pista                #C4A6FF sobre #2C2547 =  7.00:1 (mín 3.0) OK
+  OSCURO toast texto                           #1D1729 sobre #F6F2FF = 15.80:1 (mín 4.5) OK
+  OSCURO toast ícono                           #7B3FE4 sobre #F6F2FF =  5.19:1 (mín 3.0) OK
+  OSCURO texto/elevada                         #F6F2FF sobre #342C55 = 11.64:1 (mín 4.5) OK
+  OSCURO secundario/elevada                    #ADA5C9 sobre #342C55 =  5.50:1 (mín 4.5) OK
+  OSCURO chip Quiero                           #C4A6FF sobre #342B50 =  6.37:1 (mín 4.5) OK
+  OSCURO chip Tengo                            #8ED6EC sobre #1B3345 =  8.08:1 (mín 4.5) OK
+  OSCURO chip Leyendo                          #FFD66B sobre #3A3020 =  9.29:1 (mín 4.5) OK
+  OSCURO chip Leído                            #7FD4A6 sobre #1B3A2F =  7.01:1 (mín 4.5) OK
+  OSCURO chip Abandonado                       #F5A3B7 sobre #41243A =  7.02:1 (mín 4.5) OK
+   Notas:
+   - El relleno amarillo del botón primario y del botón Agregar no necesita 3:1 contra el fondo: se identifican por su texto/ícono oscuro (11.5:1 / 13.0:1).
+   - Los fondos de los chips de estado son tintes decorativos; el texto del chip cumple 4.5:1.
+   - El borde de la tarjeta es decorativo; el borde del buscador sí cumple 3:1 (1.4.11).
+   - Elevación: en claro, sombra suave sobre blanco; en oscuro, superficie más clara (#342C55) sin depender de la sombra.
+*/
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:"Varela Round",system-ui,sans-serif;background:#F4F1EA;color:#1D1729;line-height:1.5;padding:32px 20px 60px}
+.serif{font-family:"Literata",Georgia,serif;font-weight:700}
+header.doc,section.var{max-width:980px;margin:0 auto}
+header.doc h1{font-family:"Literata",serif;font-weight:700;font-size:34px;letter-spacing:-.01em}
+header.doc h1 em{font-style:normal;color:#7B3FE4}
+header.doc p{color:#5E5770;font-size:17px;margin-top:8px;max-width:760px}
+section.var{margin-top:44px;padding-top:28px;border-top:1px solid #E4DCC8}
+section.var>header .vk{display:inline-block;font-size:13px;color:#5E5770;letter-spacing:.06em;text-transform:uppercase}
+section.var>header h2{font-family:"Literata",serif;font-weight:700;font-size:28px}
+section.var>header .combo{font-size:14px;color:#6B2FD6;margin:2px 0 6px}
+section.var>header p{color:#4A4459;max-width:760px}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:18px}
+@media (max-width:760px){.pair{grid-template-columns:1fr}}
+figure.mode{background:var(--bg);color:var(--text);border-radius:18px;padding:16px 14px 14px;border:1px solid var(--border);min-width:0}
+figcaption{font-size:14px;color:var(--muted);margin-bottom:6px}
+.ratios{font-size:12px;color:var(--muted);margin-top:10px;line-height:1.45}
+.lab{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin:16px 0 8px}
+.lab:first-child{margin-top:4px}
+svg{width:22px;height:22px;flex:none;display:block}
+
+.light{--bg:#FFFFFF;--surface:#FFFCF2;--raised:#F1EDFA;--text:#1D1729;--muted:#5E5770;--primary:#FFCB2E;--onp:#1D1729;--acc:#7B3FE4;--racha:#7B3FE4;--onr:#FFFFFF;--success:#1E7F4F;--border:#EEE6D2;--field:#8A829C;--tabbg:#FFFFFF;--toastbg:#1D1729;--toasttext:#FFFFFF;--toasticon:#FFCB2E;--lift:#FFFFFF;--accbg:#F1E9FE;--eq:#6B2FD6;--eqb:#F1E9FE;--et:#0B6680;--etb:#E2F3F8;--el:#7A4E00;--elb:#FFF0BF;--ed:#1B7347;--edb:#E2F5E9;--ea:#9A3550;--eab:#FBE7EC}
+.dark{--bg:#15112A;--surface:#201A38;--raised:#2C2547;--text:#F6F2FF;--muted:#ADA5C9;--primary:#FFD54A;--onp:#15112A;--acc:#C4A6FF;--racha:#A685FF;--onr:#15112A;--success:#7FD4A6;--border:#3A3259;--field:#7A7199;--tabbg:#201A38;--toastbg:#F6F2FF;--toasttext:#1D1729;--toasticon:#7B3FE4;--lift:#342C55;--accbg:#342B50;--eq:#C4A6FF;--eqb:#342B50;--et:#8ED6EC;--etb:#1B3345;--el:#FFD66B;--elb:#3A3020;--ed:#7FD4A6;--edb:#1B3A2F;--ea:#F5A3B7;--eab:#41243A}
+
+/* --- formas por estilo --- */
+.s-suave{--r-card:12px;--r-btn:12px;--r-chip:10px;--r-in:12px;--r-cover:6px;--r-fab:50%;--r-toast:12px;--r-bar:20px;--r-track:999px}
+.s-burbuja{--r-card:24px;--r-btn:999px;--r-chip:999px;--r-in:999px;--r-cover:14px;--r-fab:50%;--r-toast:999px;--r-bar:28px;--r-track:999px}
+.s-preciso{--r-card:8px;--r-btn:8px;--r-chip:6px;--r-in:8px;--r-cover:3px;--r-fab:14px;--r-toast:8px;--r-bar:10px;--r-track:3px}
+
+/* botones */
+.btns{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:0 20px;font-size:16px;border-radius:var(--r-btn);text-decoration:none;cursor:pointer}
+.btn.pri{background:var(--primary);color:var(--onp)}
+.btn.sec{color:var(--acc);border:1.75px solid var(--acc);background:transparent}
+.s-burbuja .btn.sec{background:var(--accbg);border-color:transparent}
+.s-preciso .btn.sec{border-width:1.5px}
+.dark .btn.pri{box-shadow:0 0 18px #FFD54A44}
+.link{color:var(--acc);text-decoration:underline;text-underline-offset:3px;font-size:16px;padding:12px 4px}
+
+/* chips */
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chips+.chips{margin-top:10px}
+.est{display:inline-flex;align-items:center;font-size:14px;padding:5px 12px;border-radius:var(--r-chip);white-space:nowrap}
+.eq{color:var(--eq);background:var(--eqb)} .et{color:var(--et);background:var(--etb)}
+.el{color:var(--el);background:var(--elb)} .ed{color:var(--ed);background:var(--edb)}
+.ea{color:var(--ea);background:var(--eab)}
+.racha{display:inline-flex;align-items:center;gap:6px;background:var(--racha);color:var(--onr);font-size:14px;padding:6px 14px 6px 10px;border-radius:var(--r-chip)}
+.racha svg{width:18px;height:18px}
+.s-burbuja .racha{padding:7px 16px 7px 12px}
+.dark .racha{box-shadow:0 0 14px #A685FF44}
+
+/* tarjeta de libro */
+.bookcard{display:flex;gap:14px;background:var(--surface);border:1px solid var(--border);border-radius:var(--r-card);padding:14px}
+.cover{width:92px;height:138px;flex:none;border-radius:var(--r-cover);background:linear-gradient(160deg,#F2B705 0%,#E08A00 45%,#1F6B4E 46%,#0F4A36 100%);display:flex;align-items:flex-end;padding:8px;box-shadow:0 4px 10px #1D172933}
+.cover span{font-family:"Literata",serif;font-weight:700;font-size:12px;line-height:1.15;color:#FFF8E0}
+.binfo{min-width:0;flex:1;display:flex;flex-direction:column;align-items:flex-start;gap:4px}
+.binfo h3{font-size:19px;line-height:1.2}
+.author{color:var(--muted);font-size:14px}
+.binfo .est{font-size:13px;padding:3px 10px;margin:4px 0}
+.prog-l{display:flex;justify-content:space-between;width:100%;font-size:13px;color:var(--muted);margin-top:auto}
+.prog-l b{color:var(--text);font-weight:400}
+.track{width:100%;height:8px;background:var(--raised);border-radius:var(--r-track);overflow:hidden}
+.fill{width:47%;height:100%;background:var(--acc);border-radius:var(--r-track)}
+.s-burbuja .track{height:10px}
+
+/* fila */
+.listrow{display:flex;align-items:center;gap:12px;padding:10px 12px;background:var(--surface);border:1px solid var(--border);border-radius:var(--r-card)}
+.mini{width:40px;height:60px;flex:none;border-radius:calc(var(--r-cover) * .6);background:linear-gradient(180deg,#7B3FE4,#3B1E78)}
+.rinfo{flex:1;min-width:0;display:flex;flex-direction:column}
+.rinfo b{font-size:16px} .rinfo span{font-size:13px;color:var(--muted)}
+
+/* buscador */
+.search{display:flex;align-items:center;gap:10px;min-height:48px;padding:0 14px;background:var(--surface);border:1.5px solid var(--field);border-radius:var(--r-in);color:var(--muted)}
+.s-burbuja .search{padding:0 18px}
+.ph{font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* elevación */
+.elev{display:grid;grid-template-columns:1fr 1fr;gap:12px;padding:12px;background:var(--bg)}
+.lvl{border-radius:var(--r-card);padding:14px;display:flex;flex-direction:column;gap:2px}
+.lvl b{font-weight:400;font-size:15px} .lvl span{font-size:13px;color:var(--muted)}
+.lvl.flat{background:var(--surface);border:1px solid var(--border)}
+.light .lvl.lift{background:var(--lift);box-shadow:0 1px 2px #1D172914,0 8px 24px #1D17291F}
+.dark .lvl.lift{background:var(--lift);box-shadow:0 8px 24px #0000004D}
+.s-burbuja.light .lvl.lift,.s-burbuja .light .lvl.lift{box-shadow:0 2px 4px #7B3FE414,0 12px 28px #7B3FE421}
+
+/* toast */
+.toast{display:flex;align-items:center;gap:10px;padding:12px 16px;background:var(--toastbg);color:var(--toasttext);border-radius:var(--r-toast);font-size:15px;box-shadow:0 8px 24px #1D172933}
+.toast svg{color:var(--toasticon)}
+.toast b{font-weight:400;text-decoration:underline;text-underline-offset:3px}
+.s-burbuja .toast{padding:12px 20px}
+
+/* barra inferior */
+.tabbar{display:grid;grid-template-columns:repeat(5,1fr);align-items:end;background:var(--tabbg);border:1px solid var(--border);border-radius:var(--r-bar);padding:8px 4px 8px;margin-top:22px;position:relative}
+.light .tabbar{box-shadow:0 -2px 16px #1D172912}
+.tab,.fab{display:flex;flex-direction:column;align-items:center;gap:4px;color:var(--muted);text-decoration:none;position:relative;min-height:48px;justify-content:flex-end}
+.tl{font-size:11.5px;white-space:nowrap}
+.tab.on{color:var(--acc)}
+.ti{display:flex;align-items:center;justify-content:center;width:44px;height:30px}
+.fab{color:var(--text)}
+.fabbtn{display:flex;align-items:center;justify-content:center;width:56px;height:56px;margin-top:-30px;background:var(--primary);color:var(--onp);border-radius:var(--r-fab);box-shadow:0 6px 16px #E0A80055,0 0 0 4px var(--tabbg)}
+.fabbtn svg{width:28px;height:28px}
+.dark .fabbtn{box-shadow:0 0 22px #FFD54A55,0 0 0 4px var(--tabbg)}
+/* activo por estilo */
+.s-suave .tab.on::after{content:"";position:absolute;bottom:-6px;width:5px;height:5px;border-radius:50%;background:var(--acc)}
+.s-burbuja .tab.on .ti{background:var(--accbg);border-radius:999px;width:52px}
+.s-burbuja .fabbtn{width:60px;height:60px;margin-top:-34px}
+.s-preciso .tab.on::before{content:"";position:absolute;top:-9px;width:28px;height:3px;background:var(--acc);border-radius:0 0 2px 2px}
+.s-preciso .fabbtn{width:54px;height:54px}
+.s-preciso .ti svg{width:23px;height:23px}
+
+footer{max-width:980px;margin:44px auto 0;color:#5E5770;font-size:14px}
+</style>
+</head>
+<body>
+<header class="doc">
+<h1>Read<em>i</em> · formas y componentes</h1>
+<p>Ya elegiste los colores (Sol y ciruela) y las letras (Literata para los libros, Varela Round para la app). Ahora falta la forma: qué tan redondeadas son las tarjetas y los botones, y cómo se ven los íconos. Abajo están los mismos componentes en tres estilos, cada uno en modo claro y oscuro. Todos cumplen WCAG AA; los contrastes van debajo de cada pantalla.</p>
+</header>
+<section class="var s-suave">
+<header><span class="vk">Estilo 1</span><h2>Suave</h2><p class="combo">tarjetas 12 px · botones 12 px · chips 10 px · campo 12 px · íconos de contorno 1.75 px · pestaña activa con punto</p><p>Redondeo moderado (tarjetas y botones 12 px, chips 10 px) e íconos de contorno de 1.75 px. Tranquilo y legible; se parece a lo que la gente ya conoce de iOS y Android.</p></header>
+<div class="pair">
+<figure class="mode light">
+<figcaption>☀ Modo claro · de día</figcaption>
+<div class="sheet">
+ <p class="lab">Botones</p>
+ <div class="btns"><a class="btn pri">Empezar a leer</a><a class="btn sec">Agregar a lista</a><a class="link">Dónde comprarlo</a></div>
+ <p class="lab">Estados y racha</p>
+ <div class="chips"><span class="est eq">Quiero</span><span class="est et">Tengo</span><span class="est el">Leyendo</span><span class="est ed">Leído</span><span class="est ea">Abandonado</span></div>
+ <div class="chips"><span class="racha"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5c.5 3-3.5 5-3.5 9a3.5 3.5 0 0 0 7 0c0-1.3-.5-2.4-1.3-3.3.1 1.5-.6 2.4-1.4 2.6.6-3-1-6-.8-8.3Z"/></svg>Racha de 5 días</span></div>
+ <p class="lab">Tarjeta de libro</p>
+ <div class="bookcard">
+  <div class="cover"><span>Cien años de soledad</span></div>
+  <div class="binfo">
+   <h3 class="serif">Cien años de soledad</h3>
+   <p class="author">Gabriel García Márquez</p>
+   <span class="est el">Leyendo</span>
+   <p class="prog-l"><span>Página 221 de 471</span><b>47 %</b></p>
+   <div class="track" role="progressbar" aria-valuenow="47" aria-valuemin="0" aria-valuemax="100" aria-label="Progreso 47 %"><div class="fill"></div></div>
+  </div>
+ </div>
+ <p class="lab">Fila de lista</p>
+ <div class="listrow">
+  <div class="mini"></div>
+  <div class="rinfo"><b class="serif">Delirio</b><span>Laura Restrepo · 2004</span></div>
+  <span class="est eq">Quiero</span>
+ </div>
+ <p class="lab">Buscador</p>
+ <label class="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg><span class="ph">Buscar por título, autor o ISBN</span></label>
+ <p class="lab">Elevación</p>
+ <div class="elev"><div class="lvl flat"><b>Superficie</b><span>Tarjetas y filas</span></div><div class="lvl lift"><b>Elevada</b><span>Hojas, menús, toast</span></div></div>
+ <p class="lab">Aviso (toast)</p>
+ <div class="toast" role="status"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg><span>Guardado en <b>Quiero</b></span></div>
+ <p class="lab">Barra inferior</p>
+ <nav class="tabbar"><a class="tab on" aria-current="page"><span class="ti"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 6.5C10.3 5.2 7.9 4.5 4 4.5v13c3.9 0 6.3.7 8 2 1.7-1.3 4.1-2 8-2v-13c-3.9 0-6.3.7-8 2Z"/><path d="M12 6.5v13"/></svg></span><span class="tl">Leyendo</span></a><a class="tab"><span class="ti"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="4" width="4" height="16" rx="1"/><rect x="9.5" y="4" width="4" height="16" rx="1"/><path d="m16.2 5.2 3.6-.9 2.9 15-3.6.9Z"/><path d="M3.5 8h4M9.5 8h4"/></svg></span><span class="tl">Biblioteca</span></a><a class="fab" aria-label="Agregar libro"><span class="fabbtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></span><span class="tl">Agregar</span></a><a class="tab"><span class="ti"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="m15.5 8.5-2 5-5 2 2-5Z"/></svg></span><span class="tl">Descubrir</span></a><a class="tab"><span class="ti"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8.5" r="3.5"/><path d="M5 19.5c.8-3.3 3.6-5 7-5s6.2 1.7 7 5"/></svg></span><span class="tl">Perfil</span></a></nav>
+</div>
+<p class="ratios">Texto 17.0:1 · botón 11.5:1 · enlace 5.6:1 · pestaña activa 5.7:1 · chips de estado ≥ 5.1:1 · racha 5.7:1 · borde del buscador 3.6:1 · toast 17.4:1</p>
+</figure>
+<figure class="mode dark">
+<figcaption>☾ Modo oscuro · de noche</figcaption>
+<div class="sheet">
+ <p class="lab">Botones</p>
+ <div class="btns"><a class="btn pri">Empezar a leer</a><a class="btn sec">Agregar a lista</a><a class="link">Dónde comprarlo</a></div>
+ <p class="lab">Estados y racha</p>
+ <div class="chips"><span class="est eq">Quiero</span><span class="est et">Tengo</span><span class="est el">Leyendo</span><span class="est ed">Leído</span><span class="est ea">Abandonado</span></div>
+ <div class="chips"><span class="racha"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5c.5 3-3.5 5-3.5 9a3.5 3.5 0 0 0 7 0c0-1.3-.5-2.4-1.3-3.3.1 1.5-.6 2.4-1.4 2.6.6-3-1-6-.8-8.3Z"/></svg>Racha de 5 días</span></div>
+ <p class="lab">Tarjeta de libro</p>
+ <div class="bookcard">
+  <div class="cover"><span>Cien años de soledad</span></div>
+  <div class="binfo">
+   <h3 class="serif">Cien años de soledad</h3>
+   <p class="author">Gabriel García Márquez</p>
+   <span class="est el">Leyendo</span>
+   <p class="prog-l"><span>Página 221 de 471</span><b>47 %</b></p>
+   <div class="track" role="progressbar" aria-valuenow="47" aria-valuemin="0" aria-valuemax="100" aria-label="Progreso 47 %"><div class="fill"></div></div>
+  </div>
+ </div>
+ <p class="lab">Fila de lista</p>
+ <div class="listrow">
+  <div class="mini"></div>
+  <div class="rinfo"><b class="serif">Delirio</b><span>Laura Restrepo · 2004</span></div>
+  <span class="est eq">Quiero</span>
+ </div>
+ <p class="lab">Buscador</p>
+ <label class="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg><span class="ph">Buscar por título, autor o ISBN</span></label>
+ <p class="lab">Elevación</p>
+ <div class="elev"><div class="lvl flat"><b>Superficie</b><span>Tarjetas y filas</span></div><div class="lvl lift"><b>Elevada</b><span>Hojas, menús, toast</span></div></div>
+ <p class="lab">Aviso (toast)</p>
+ <div class="toast" role="status"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg><span>Guardado en <b>Quiero</b></span></div>
+ <p class="lab">Barra inferior</p>
+ <nav class="tabbar"><a class="tab on" aria-current="page"><span class="ti"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 6.5C10.3 5.2 7.9 4.5 4 4.5v13c3.9 0 6.3.7 8 2 1.7-1.3 4.1-2 8-2v-13c-3.9 0-6.3.7-8 2Z"/><path d="M12 6.5v13"/></svg></span><span class="tl">Leyendo</span></a><a class="tab"><span class="ti"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="4" width="4" height="16" rx="1"/><rect x="9.5" y="4" width="4" height="16" rx="1"/><path d="m16.2 5.2 3.6-.9 2.9 15-3.6.9Z"/><path d="M3.5 8h4M9.5 8h4"/></svg></span><span class="tl">Biblioteca</span></a><a class="fab" aria-label="Agregar libro"><span class="fabbtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></span><span class="tl">Agregar</span></a><a class="tab"><span class="ti"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="m15.5 8.5-2 5-5 2 2-5Z"/></svg></span><span class="tl">Descubrir</span></a><a class="tab"><span class="ti"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8.5" r="3.5"/><path d="M5 19.5c.8-3.3 3.6-5 7-5s6.2 1.7 7 5"/></svg></span><span class="tl">Perfil</span></a></nav>
+</div>
+<p class="ratios">Texto 15.1:1 · botón 13.0:1 · enlace 8.1:1 · pestaña activa 8.1:1 · chips de estado ≥ 6.4:1 · racha 6.5:1 · borde del buscador 3.7:1 · toast 15.8:1</p>
+</figure>
+</div>
+</section><section class="var s-burbuja">
+<header><span class="vk">Estilo 2</span><h2>Burbuja</h2><p class="combo">tarjetas 24 px · botones píldora · chips píldora · campo píldora · íconos duotono 2.2 px · pestaña activa en píldora tintada</p><p>Muy redondeado (tarjetas 24 px, botones y chips en píldora) con íconos duotono de trazo grueso. El más juguetón y cercano, en la línea de Bookly.</p></header>
+<div class="pair">
+<figure class="mode light">
+<figcaption>☀ Modo claro · de día</figcaption>
+<div class="sheet">
+ <p class="lab">Botones</p>
+ <div class="btns"><a class="btn pri">Empezar a leer</a><a class="btn sec">Agregar a lista</a><a class="link">Dónde comprarlo</a></div>
+ <p class="lab">Estados y racha</p>
+ <div class="chips"><span class="est eq">Quiero</span><span class="est et">Tengo</span><span class="est el">Leyendo</span><span class="est ed">Leído</span><span class="est ea">Abandonado</span></div>
+ <div class="chips"><span class="racha"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path fill="currentColor" opacity=".28" stroke="none" d="M12 3.5c.5 3-3.5 5-3.5 9a3.5 3.5 0 0 0 7 0c0-1.3-.5-2.4-1.3-3.3.1 1.5-.6 2.4-1.4 2.6.6-3-1-6-.8-8.3Z"/><path d="M12 3.5c.5 3-3.5 5-3.5 9a3.5 3.5 0 0 0 7 0c0-1.3-.5-2.4-1.3-3.3.1 1.5-.6 2.4-1.4 2.6.6-3-1-6-.8-8.3Z"/></svg>Racha de 5 días</span></div>
+ <p class="lab">Tarjeta de libro</p>
+ <div class="bookcard">
+  <div class="cover"><span>Cien años de soledad</span></div>
+  <div class="binfo">
+   <h3 class="serif">Cien años de soledad</h3>
+   <p class="author">Gabriel García Márquez</p>
+   <span class="est el">Leyendo</span>
+   <p class="prog-l"><span>Página 221 de 471</span><b>47 %</b></p>
+   <div class="track" role="progressbar" aria-valuenow="47" aria-valuemin="0" aria-valuemax="100" aria-label="Progreso 47 %"><div class="fill"></div></div>
+  </div>
+ </div>
+ <p class="lab">Fila de lista</p>
+ <div class="listrow">
+  <div class="mini"></div>
+  <div class="rinfo"><b class="serif">Delirio</b><span>Laura Restrepo · 2004</span></div>
+  <span class="est eq">Quiero</span>
+ </div>
+ <p class="lab">Buscador</p>
+ <label class="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle fill="currentColor" opacity=".28" stroke="none" cx="11" cy="11" r="6.5"/><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4-4"/></svg><span class="ph">Buscar por título, autor o ISBN</span></label>
+ <p class="lab">Elevación</p>
+ <div class="elev"><div class="lvl flat"><b>Superficie</b><span>Tarjetas y filas</span></div><div class="lvl lift"><b>Elevada</b><span>Hojas, menús, toast</span></div></div>
+ <p class="lab">Aviso (toast)</p>
+ <div class="toast" role="status"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg><span>Guardado en <b>Quiero</b></span></div>
+ <p class="lab">Barra inferior</p>
+ <nav class="tabbar"><a class="tab on" aria-current="page"><span class="ti"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path fill="currentColor" opacity=".28" stroke="none" d="M12 7C10.3 5.6 7.9 5 4.5 5v12.5c3.4 0 5.8.6 7.5 2Z"/><path d="M12 7C10.3 5.6 7.9 5 4.5 5v12.5c3.4 0 5.8.6 7.5 2 1.7-1.4 4.1-2 7.5-2V5c-3.4 0-5.8.6-7.5 2Z"/><path d="M12 7v12.5"/></svg></span><span class="tl">Leyendo</span></a><a class="tab"><span class="ti"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect fill="currentColor" opacity=".28" stroke="none" x="3.5" y="4" width="5" height="16" rx="2.2"/><rect x="3.5" y="4" width="5" height="16" rx="2.2"/><rect x="10.5" y="6" width="4.5" height="14" rx="2.2"/><path d="m17 6.8 2.4-.8 2.6 13.2-2.4.8Z"/></svg></span><span class="tl">Biblioteca</span></a><a class="fab" aria-label="Agregar libro"><span class="fabbtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5.5v13M5.5 12h13"/></svg></span><span class="tl">Agregar</span></a><a class="tab"><span class="ti"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle fill="currentColor" opacity=".28" stroke="none" cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="9"/><path d="m15.8 8.2-2.3 5.3-5.3 2.3 2.3-5.3Z"/></svg></span><span class="tl">Descubrir</span></a><a class="tab"><span class="ti"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle fill="currentColor" opacity=".28" stroke="none" cx="12" cy="8.5" r="4"/><circle cx="12" cy="8.5" r="4"/><path d="M4.8 20c.9-3.4 3.8-5.2 7.2-5.2s6.3 1.8 7.2 5.2"/></svg></span><span class="tl">Perfil</span></a></nav>
+</div>
+<p class="ratios">Texto 17.0:1 · botón 11.5:1 · enlace 5.6:1 · pestaña activa 5.7:1 · chips de estado ≥ 5.1:1 · racha 5.7:1 · borde del buscador 3.6:1 · toast 17.4:1</p>
+</figure>
+<figure class="mode dark">
+<figcaption>☾ Modo oscuro · de noche</figcaption>
+<div class="sheet">
+ <p class="lab">Botones</p>
+ <div class="btns"><a class="btn pri">Empezar a leer</a><a class="btn sec">Agregar a lista</a><a class="link">Dónde comprarlo</a></div>
+ <p class="lab">Estados y racha</p>
+ <div class="chips"><span class="est eq">Quiero</span><span class="est et">Tengo</span><span class="est el">Leyendo</span><span class="est ed">Leído</span><span class="est ea">Abandonado</span></div>
+ <div class="chips"><span class="racha"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path fill="currentColor" opacity=".28" stroke="none" d="M12 3.5c.5 3-3.5 5-3.5 9a3.5 3.5 0 0 0 7 0c0-1.3-.5-2.4-1.3-3.3.1 1.5-.6 2.4-1.4 2.6.6-3-1-6-.8-8.3Z"/><path d="M12 3.5c.5 3-3.5 5-3.5 9a3.5 3.5 0 0 0 7 0c0-1.3-.5-2.4-1.3-3.3.1 1.5-.6 2.4-1.4 2.6.6-3-1-6-.8-8.3Z"/></svg>Racha de 5 días</span></div>
+ <p class="lab">Tarjeta de libro</p>
+ <div class="bookcard">
+  <div class="cover"><span>Cien años de soledad</span></div>
+  <div class="binfo">
+   <h3 class="serif">Cien años de soledad</h3>
+   <p class="author">Gabriel García Márquez</p>
+   <span class="est el">Leyendo</span>
+   <p class="prog-l"><span>Página 221 de 471</span><b>47 %</b></p>
+   <div class="track" role="progressbar" aria-valuenow="47" aria-valuemin="0" aria-valuemax="100" aria-label="Progreso 47 %"><div class="fill"></div></div>
+  </div>
+ </div>
+ <p class="lab">Fila de lista</p>
+ <div class="listrow">
+  <div class="mini"></div>
+  <div class="rinfo"><b class="serif">Delirio</b><span>Laura Restrepo · 2004</span></div>
+  <span class="est eq">Quiero</span>
+ </div>
+ <p class="lab">Buscador</p>
+ <label class="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle fill="currentColor" opacity=".28" stroke="none" cx="11" cy="11" r="6.5"/><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4-4"/></svg><span class="ph">Buscar por título, autor o ISBN</span></label>
+ <p class="lab">Elevación</p>
+ <div class="elev"><div class="lvl flat"><b>Superficie</b><span>Tarjetas y filas</span></div><div class="lvl lift"><b>Elevada</b><span>Hojas, menús, toast</span></div></div>
+ <p class="lab">Aviso (toast)</p>
+ <div class="toast" role="status"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg><span>Guardado en <b>Quiero</b></span></div>
+ <p class="lab">Barra inferior</p>
+ <nav class="tabbar"><a class="tab on" aria-current="page"><span class="ti"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path fill="currentColor" opacity=".28" stroke="none" d="M12 7C10.3 5.6 7.9 5 4.5 5v12.5c3.4 0 5.8.6 7.5 2Z"/><path d="M12 7C10.3 5.6 7.9 5 4.5 5v12.5c3.4 0 5.8.6 7.5 2 1.7-1.4 4.1-2 7.5-2V5c-3.4 0-5.8.6-7.5 2Z"/><path d="M12 7v12.5"/></svg></span><span class="tl">Leyendo</span></a><a class="tab"><span class="ti"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect fill="currentColor" opacity=".28" stroke="none" x="3.5" y="4" width="5" height="16" rx="2.2"/><rect x="3.5" y="4" width="5" height="16" rx="2.2"/><rect x="10.5" y="6" width="4.5" height="14" rx="2.2"/><path d="m17 6.8 2.4-.8 2.6 13.2-2.4.8Z"/></svg></span><span class="tl">Biblioteca</span></a><a class="fab" aria-label="Agregar libro"><span class="fabbtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5.5v13M5.5 12h13"/></svg></span><span class="tl">Agregar</span></a><a class="tab"><span class="ti"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle fill="currentColor" opacity=".28" stroke="none" cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="9"/><path d="m15.8 8.2-2.3 5.3-5.3 2.3 2.3-5.3Z"/></svg></span><span class="tl">Descubrir</span></a><a class="tab"><span class="ti"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle fill="currentColor" opacity=".28" stroke="none" cx="12" cy="8.5" r="4"/><circle cx="12" cy="8.5" r="4"/><path d="M4.8 20c.9-3.4 3.8-5.2 7.2-5.2s6.3 1.8 7.2 5.2"/></svg></span><span class="tl">Perfil</span></a></nav>
+</div>
+<p class="ratios">Texto 15.1:1 · botón 13.0:1 · enlace 8.1:1 · pestaña activa 8.1:1 · chips de estado ≥ 6.4:1 · racha 6.5:1 · borde del buscador 3.7:1 · toast 15.8:1</p>
+</figure>
+</div>
+</section><section class="var s-preciso">
+<header><span class="vk">Estilo 3</span><h2>Preciso</h2><p class="combo">tarjetas 8 px · botones 8 px · chips 6 px · campo 8 px · íconos rellenos · pestaña activa con barra superior</p><p>Redondeo sutil (tarjetas 8 px, botones 8 px, chips 6 px) con íconos rellenos. Más ordenado y editorial; los íconos sólidos se leen muy bien en tamaños pequeños.</p></header>
+<div class="pair">
+<figure class="mode light">
+<figcaption>☀ Modo claro · de día</figcaption>
+<div class="sheet">
+ <p class="lab">Botones</p>
+ <div class="btns"><a class="btn pri">Empezar a leer</a><a class="btn sec">Agregar a lista</a><a class="link">Dónde comprarlo</a></div>
+ <p class="lab">Estados y racha</p>
+ <div class="chips"><span class="est eq">Quiero</span><span class="est et">Tengo</span><span class="est el">Leyendo</span><span class="est ed">Leído</span><span class="est ea">Abandonado</span></div>
+ <div class="chips"><span class="racha"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2.5c.6 3.3-4.2 5.4-4.2 10a4.2 4.2 0 0 0 8.4 0c0-1.6-.6-2.9-1.6-4 .1 1.8-.7 2.9-1.7 3.1.7-3.6-1.2-7-.9-9.1Z"/></svg>Racha de 5 días</span></div>
+ <p class="lab">Tarjeta de libro</p>
+ <div class="bookcard">
+  <div class="cover"><span>Cien años de soledad</span></div>
+  <div class="binfo">
+   <h3 class="serif">Cien años de soledad</h3>
+   <p class="author">Gabriel García Márquez</p>
+   <span class="est el">Leyendo</span>
+   <p class="prog-l"><span>Página 221 de 471</span><b>47 %</b></p>
+   <div class="track" role="progressbar" aria-valuenow="47" aria-valuemin="0" aria-valuemax="100" aria-label="Progreso 47 %"><div class="fill"></div></div>
+  </div>
+ </div>
+ <p class="lab">Fila de lista</p>
+ <div class="listrow">
+  <div class="mini"></div>
+  <div class="rinfo"><b class="serif">Delirio</b><span>Laura Restrepo · 2004</span></div>
+  <span class="est eq">Quiero</span>
+ </div>
+ <p class="lab">Buscador</p>
+ <label class="search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.2" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="m15.4 15.4 5 5" stroke="currentColor" stroke-width="2.8" stroke-linecap="square"/></svg><span class="ph">Buscar por título, autor o ISBN</span></label>
+ <p class="lab">Elevación</p>
+ <div class="elev"><div class="lvl flat"><b>Superficie</b><span>Tarjetas y filas</span></div><div class="lvl lift"><b>Elevada</b><span>Hojas, menús, toast</span></div></div>
+ <p class="lab">Aviso (toast)</p>
+ <div class="toast" role="status"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M9.5 18.6 3.9 13l1.8-1.8 3.8 3.8 8.8-8.8 1.8 1.8Z"/></svg><span>Guardado en <b>Quiero</b></span></div>
+ <p class="lab">Barra inferior</p>
+ <nav class="tabbar"><a class="tab on" aria-current="page"><span class="ti"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M11.2 6.1C9.4 4.8 7 4.2 3.5 4.1a.5.5 0 0 0-.5.5v13.1c0 .3.2.5.5.5 3.3.1 5.6.7 7.7 2V6.1Zm1.6 0v14.1c2.1-1.3 4.4-1.9 7.7-2a.5.5 0 0 0 .5-.5V4.6a.5.5 0 0 0-.5-.5c-3.5.1-5.9.7-7.7 2Z"/></svg></span><span class="tl">Leyendo</span></a><a class="tab"><span class="ti"><svg viewBox="0 0 24 24" aria-hidden="true"><g fill="currentColor"><rect x="3" y="3.5" width="5" height="17" rx=".8"/><rect x="9.2" y="5.5" width="4.6" height="15" rx=".8"/><path d="m15.4 5.6 3.8-1 3 15-3.8 1Z"/></g><path d="M3 7.5h5M9.2 9h4.6" stroke="var(--tabbg)" stroke-width="1.2"/></svg></span><span class="tl">Biblioteca</span></a><a class="fab" aria-label="Agregar libro"><span class="fabbtn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4.5v15M4.5 12h15" stroke="currentColor" stroke-width="2.6" stroke-linecap="square"/></svg></span><span class="tl">Agregar</span></a><a class="tab"><span class="ti"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M12 2.5a9.5 9.5 0 1 0 0 19 9.5 9.5 0 0 0 0-19Zm4.3 5.2-2.6 6-6 2.6 2.6-6Z"/></svg></span><span class="tl">Descubrir</span></a><a class="tab"><span class="ti"><svg viewBox="0 0 24 24" aria-hidden="true"><g fill="currentColor"><circle cx="12" cy="8" r="4.3"/><path d="M3.8 20.5c.8-4 4-6.2 8.2-6.2s7.4 2.2 8.2 6.2Z"/></g></svg></span><span class="tl">Perfil</span></a></nav>
+</div>
+<p class="ratios">Texto 17.0:1 · botón 11.5:1 · enlace 5.6:1 · pestaña activa 5.7:1 · chips de estado ≥ 5.1:1 · racha 5.7:1 · borde del buscador 3.6:1 · toast 17.4:1</p>
+</figure>
+<figure class="mode dark">
+<figcaption>☾ Modo oscuro · de noche</figcaption>
+<div class="sheet">
+ <p class="lab">Botones</p>
+ <div class="btns"><a class="btn pri">Empezar a leer</a><a class="btn sec">Agregar a lista</a><a class="link">Dónde comprarlo</a></div>
+ <p class="lab">Estados y racha</p>
+ <div class="chips"><span class="est eq">Quiero</span><span class="est et">Tengo</span><span class="est el">Leyendo</span><span class="est ed">Leído</span><span class="est ea">Abandonado</span></div>
+ <div class="chips"><span class="racha"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2.5c.6 3.3-4.2 5.4-4.2 10a4.2 4.2 0 0 0 8.4 0c0-1.6-.6-2.9-1.6-4 .1 1.8-.7 2.9-1.7 3.1.7-3.6-1.2-7-.9-9.1Z"/></svg>Racha de 5 días</span></div>
+ <p class="lab">Tarjeta de libro</p>
+ <div class="bookcard">
+  <div class="cover"><span>Cien años de soledad</span></div>
+  <div class="binfo">
+   <h3 class="serif">Cien años de soledad</h3>
+   <p class="author">Gabriel García Márquez</p>
+   <span class="est el">Leyendo</span>
+   <p class="prog-l"><span>Página 221 de 471</span><b>47 %</b></p>
+   <div class="track" role="progressbar" aria-valuenow="47" aria-valuemin="0" aria-valuemax="100" aria-label="Progreso 47 %"><div class="fill"></div></div>
+  </div>
+ </div>
+ <p class="lab">Fila de lista</p>
+ <div class="listrow">
+  <div class="mini"></div>
+  <div class="rinfo"><b class="serif">Delirio</b><span>Laura Restrepo · 2004</span></div>
+  <span class="est eq">Quiero</span>
+ </div>
+ <p class="lab">Buscador</p>
+ <label class="search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.2" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="m15.4 15.4 5 5" stroke="currentColor" stroke-width="2.8" stroke-linecap="square"/></svg><span class="ph">Buscar por título, autor o ISBN</span></label>
+ <p class="lab">Elevación</p>
+ <div class="elev"><div class="lvl flat"><b>Superficie</b><span>Tarjetas y filas</span></div><div class="lvl lift"><b>Elevada</b><span>Hojas, menús, toast</span></div></div>
+ <p class="lab">Aviso (toast)</p>
+ <div class="toast" role="status"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M9.5 18.6 3.9 13l1.8-1.8 3.8 3.8 8.8-8.8 1.8 1.8Z"/></svg><span>Guardado en <b>Quiero</b></span></div>
+ <p class="lab">Barra inferior</p>
+ <nav class="tabbar"><a class="tab on" aria-current="page"><span class="ti"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M11.2 6.1C9.4 4.8 7 4.2 3.5 4.1a.5.5 0 0 0-.5.5v13.1c0 .3.2.5.5.5 3.3.1 5.6.7 7.7 2V6.1Zm1.6 0v14.1c2.1-1.3 4.4-1.9 7.7-2a.5.5 0 0 0 .5-.5V4.6a.5.5 0 0 0-.5-.5c-3.5.1-5.9.7-7.7 2Z"/></svg></span><span class="tl">Leyendo</span></a><a class="tab"><span class="ti"><svg viewBox="0 0 24 24" aria-hidden="true"><g fill="currentColor"><rect x="3" y="3.5" width="5" height="17" rx=".8"/><rect x="9.2" y="5.5" width="4.6" height="15" rx=".8"/><path d="m15.4 5.6 3.8-1 3 15-3.8 1Z"/></g><path d="M3 7.5h5M9.2 9h4.6" stroke="var(--tabbg)" stroke-width="1.2"/></svg></span><span class="tl">Biblioteca</span></a><a class="fab" aria-label="Agregar libro"><span class="fabbtn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4.5v15M4.5 12h15" stroke="currentColor" stroke-width="2.6" stroke-linecap="square"/></svg></span><span class="tl">Agregar</span></a><a class="tab"><span class="ti"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M12 2.5a9.5 9.5 0 1 0 0 19 9.5 9.5 0 0 0 0-19Zm4.3 5.2-2.6 6-6 2.6 2.6-6Z"/></svg></span><span class="tl">Descubrir</span></a><a class="tab"><span class="ti"><svg viewBox="0 0 24 24" aria-hidden="true"><g fill="currentColor"><circle cx="12" cy="8" r="4.3"/><path d="M3.8 20.5c.8-4 4-6.2 8.2-6.2s7.4 2.2 8.2 6.2Z"/></g></svg></span><span class="tl">Perfil</span></a></nav>
+</div>
+<p class="ratios">Texto 15.1:1 · botón 13.0:1 · enlace 8.1:1 · pestaña activa 8.1:1 · chips de estado ≥ 6.4:1 · racha 6.5:1 · borde del buscador 3.7:1 · toast 15.8:1</p>
+</figure>
+</div>
+</section>
+<footer>Los cinco estados de un libro (Quiero, Tengo, Leyendo, Leído, Abandonado) usan tintes propios derivados de la paleta: morado, azul petróleo, ámbar, verde y rosa vino; el texto de cada chip pasa 4.5:1 en ambos modos. Todos los contrastes calculados están en el comentario del bloque &lt;style&gt; de este archivo.</footer>
+</body>
+</html>
