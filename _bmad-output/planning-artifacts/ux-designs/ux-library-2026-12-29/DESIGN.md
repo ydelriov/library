@@ -1,7 +1,7 @@
 ---
 name: Readi
 description: App de biblioteca personal y registro de lectura para lectores de Colombia (iPhone, Android y web). Personalidad «Nocturno · Luz de lámpara» con paleta «Sol y ciruela», Literata + Nunito y formas «Burbuja».
-status: draft
+status: final
 created: 2026-12-29
 updated: 2026-12-30
 sources:
@@ -52,6 +52,8 @@ colors:
   shadow-add: '#FFCB2E8C'
   shadow-cover: '#1D172933'
   shadow-tab-bar: '#1D172912'
+  # Velo detrás de hojas y menús: deriva de ink en claro y de negro en oscuro (par -dark abajo).
+  scrim: '#1D172973'
   # Modo oscuro (noche · Nocturno)
   background-dark: '#15112A'
   surface-dark: '#201A38'
@@ -90,6 +92,8 @@ colors:
   estado-abandonado-dark: '#F5A3B7'
   estado-abandonado-bg-dark: '#41243A'
   shadow-lifted-dark: '#0000004D'
+  shadow-cover-dark: '#0000004D'
+  scrim-dark: '#0000008C'
   # Resplandores: solo decorativos y solo en modo oscuro.
   glow-primary-dark: '#FFD54A44'
   glow-add-dark: '#FFD54A55'
@@ -160,6 +164,11 @@ typography:
     fontSize: 14px
     fontWeight: '600'
     lineHeight: '1.2'
+  meta-strong:
+    fontFamily: Nunito
+    fontSize: 15px
+    fontWeight: '700'
+    lineHeight: '1.4'
   label:
     fontFamily: Nunito
     fontSize: 13px
@@ -191,6 +200,9 @@ spacing:
   screen-margin: 20px
   target-min: 48px
   column-max: 480px
+  column-content-max: 560px
+  ficha-aside-width: 320px
+  ficha-main-max: 600px
   tab-bar-max: 480px
   side-rail-width: 240px
   breakpoint-tablet: 768px
@@ -203,6 +215,7 @@ components:
     radius: '{rounded.full}'
     minHeight: '{spacing.target-min}'
     paddingX: '{spacing.5}'
+    glowDark: '0 0 16px {colors.glow-primary-dark}'
   button-secondary:
     background: '{colors.accent-tint}'
     foreground: '{colors.accent}'
@@ -247,6 +260,7 @@ components:
     padding: '{spacing.2} {spacing.4} {spacing.2} {spacing.3}'
     iconSize: 18px
     hitArea: '{spacing.target-min}'
+    glowDark: '0 0 12px {colors.glow-racha-dark}'
   chip-filtro:
     background: '{colors.surface}'
     foreground: '{colors.ink-secondary}'
@@ -256,6 +270,9 @@ components:
     minHeight: 36px
     hitArea: '{spacing.target-min}'
     rowGap: '{spacing.3}'
+    selectedBackground: '{colors.accent-tint}'
+    selectedForeground: '{colors.accent}'
+    selectedBorder: '1.5px {colors.accent}'
   chip-lista:
     background: '{colors.accent-tint}'
     foreground: '{colors.accent}'
@@ -297,6 +314,7 @@ components:
     size-card: '92px x 138px'
     size-hero: '156px x 232px'
     shadow: '0 4px 10px {colors.shadow-cover}'
+    shadowDark: '0 4px 10px {colors.shadow-cover-dark}'
   cover-mini:
     radius: '{rounded.cover-sm}'
     size: '40px x 60px'
@@ -332,8 +350,10 @@ components:
     maxWidth: '{spacing.tab-bar-max}'
     inactive: '{colors.ink-secondary}'
     activePill: '{colors.selected-fill}'
-    activeForeground: '{colors.on-selected-fill}'
-    activePillPadding: '{spacing.1}'
+    activePillSize: '56px x 32px'
+    activeIcon: '{colors.on-selected-fill}'
+    activeLabel: '{colors.accent}'
+    activeLabelWeight: '700'
     iconSize: 22px
     labelTypography: '{typography.label}'
     labelMaxScale: '1.3'
@@ -369,12 +389,13 @@ components:
     radiusMultiline: '{rounded.card}'
     padding: '{spacing.3} {spacing.5}'
     typography: '{typography.meta}'
-    emphasis: '{typography.body-strong}'
+    emphasis: '{typography.meta-strong}'
   sheet:
     background: '{colors.surface-lifted}'
     radius: '{rounded.card}'
     closeButton: '{components.icon-button}'
     elevation: '{components.elevation-lifted}'
+    scrim: '{colors.scrim}'
   overflow-menu:
     trigger: '{components.icon-button}'
     background: '{colors.surface-lifted}'
@@ -393,6 +414,8 @@ components:
     labelTypography: '{typography.body}'
     valueTypography: '{typography.meta}'
     valueColor: '{colors.ink-secondary}'
+    setTypography: '{typography.body}'
+    setColor: '{colors.ink}'
   notice-banner:
     background: '{colors.surface-raised}'
     foreground: '{colors.ink}'
@@ -460,7 +483,7 @@ components:
 
 # Readi — Design Spine
 
-> Contrato visual. El comportamiento vive en [`EXPERIENCE.md`](EXPERIENCE.md). **Si una maqueta contradice esta espina, gana la espina.** Las maquetas de [`mockups/`](mockups/) ilustran; son anteriores al cambio a Nunito, a la píldora activa rellena y a la fila Prestado, y se regenerarán. Las exploraciones descartadas (`color-themes-1/2`, `direction-editorial/sereno/vibrante`, `directions-index`) quedan en `.working/` como trabajo interno y no son referencia.
+> Contrato visual. El comportamiento vive en [`EXPERIENCE.md`](EXPERIENCE.md). **Si una maqueta contradice esta espina, gana la espina.** Las maquetas de [`mockups/`](mockups/) ilustran composición y tono (las pantallas clave `key-*.html` están regeneradas con los tokens de este archivo; `direction-nocturno`, `color-themes-3`, `typography-1` y `components-1` son antecedentes de exploración, con las salvedades que se indican donde se citan). Las exploraciones descartadas (`color-themes-1/2`, `direction-editorial/sereno/vibrante`, `directions-index`) quedan en `.working/` como trabajo interno y no son referencia.
 
 ## Brand & Style
 
@@ -474,7 +497,7 @@ Los títulos de libros y el wordmark van en serifa (Literata), porque el libro e
 
 ## Colors
 
-La app sigue el ajuste del sistema: modo claro de día, modo oscuro (Nocturno) de noche. Cada token tiene su par `-dark`, salvo las sombras de modo claro (`shadow-*`, sin par), la sombra de hojas de noche (`shadow-lifted-dark`) y los resplandores (`glow-*-dark`, `halo-cover-dark`), que existen en un solo modo a propósito. Todo par de texto/fondo de esta tabla cumple WCAG AA (4.5:1 texto; 3:1 interfaz y texto grande). Los valores están recalculados con la fórmula de luminancia de WCAG 2.x.
+La app sigue el ajuste del sistema: modo claro de día, modo oscuro (Nocturno) de noche. Cada token tiene su par `-dark`, salvo las sombras y los resplandores, que existen en un solo modo a propósito: las sombras de modo claro `shadow-lifted-near`, `shadow-lifted-far`, `shadow-add` y `shadow-tab-bar` no tienen par; de noche solo hay `shadow-lifted-dark` (hojas y menús) y `shadow-cover-dark` (portadas, mismo valor que `shadow-lifted-dark`), además de los resplandores (`glow-*-dark`, `halo-cover-dark`). `shadow-cover` / `shadow-cover-dark` y `scrim` / `scrim-dark` sí forman pares. Todo par de texto/fondo de esta tabla cumple WCAG AA (4.5:1 texto; 3:1 interfaz y texto grande). Los valores están recalculados con la fórmula de luminancia de WCAG 2.x.
 
 | Rol | Claro | Oscuro | Uso | Contraste clave (claro / oscuro) |
 |---|---|---|---|---|
@@ -496,16 +519,17 @@ La app sigue el ajuste del sistema: modo claro de día, modo oscuro (Nocturno) d
 | `focus-ring-on-inverse` | `#FFCB2E` | `#7B3FE4` | Anillo de foco sobre superficies invertidas (Toast) | sobre `toast-bg` 11.46 / 5.19 |
 | `tab-bar-bg` | `#FFFFFF` | `#201A38` | Fondo de la barra inferior y del riel lateral | `ink-secondary` 6.83 / 7.11 · píldora activa 5.72 / 8.09 |
 | `toast-bg` / `toast-text` / `toast-icon` | `#1D1729` / `#FFFFFF` / `#FFCB2E` | `#F6F2FF` / `#1D1729` / `#7B3FE4` | Toast invertido | 17.40 / 15.80 · ícono 11.46 / 5.19 |
+| `scrim` | `#1D172973` (`ink` al 45 %) | `#0000008C` (negro al 55 %) | Velo detrás de hojas y menús anclados — **decorativo** | n/a (no lleva texto) |
 
 **Regla del amarillo (relleno).** `{colors.primary}` nunca es texto ni trazo sobre fondo claro (1.52:1 contra blanco). Solo es relleno, siempre con `{colors.on-primary}` encima. El botón amarillo se identifica por su texto oscuro (11.46:1), no por su borde. Única excepción: el anillo del Temporizador (ver Components), que es redundante con las cifras. Sobre el Toast claro (fondo oscuro) el amarillo sí es trazo válido: es `{colors.focus-ring-on-inverse}`.
 
 **Regla del acento (texto).** `{colors.accent}` es el color de texto y trazo interactivo: enlaces, relleno de progreso, estrellas. No se usa como relleno de botones grandes (eso es amarillo). Los únicos rellenos morados sólidos son el Chip de Racha y `{colors.selected-fill}` (lo elegido: pestaña activa, segmento elegido).
 
-**Regla de la selección.** Lo elegido se distingue por un relleno con ≥ 3:1 contra su fondo y texto/ícono con ≥ 4.5:1 sobre ese relleno, nunca solo por el tono del texto. `{colors.selected-fill}` es morado con texto blanco de día y lavanda con texto oscuro de noche (el morado de día sobre la barra de noche daría 2.90:1).
+**Regla de la selección.** Lo elegido se distingue por un límite con ≥ 3:1 contra su fondo —un relleno `{colors.selected-fill}` o, si el relleno es un tinte suave, un borde— y texto/ícono con ≥ 4.5:1 sobre ese relleno, nunca solo por el tono del texto. `{colors.selected-fill}` es morado con ícono o texto blanco de día y lavanda con texto oscuro de noche (el morado de día sobre la barra de noche daría 2.90:1). Usos: píldora de la pestaña activa y segmento elegido (relleno); Chip de filtro elegido (tinte `{colors.accent-tint}` + borde 1.5 px `{colors.accent}`: 5.57 / 8.09 contra `surface`); opción actual del Selector de Estado (borde 2 px de su color de texto). Lo elegido lleva además un check o la píldora, no solo color.
 
 **Sin opacidad en el texto.** Nunca se baja la opacidad de un texto ni de un ícono informativo para jerarquizar: la jerarquía se hace con `ink` / `ink-secondary` y con el peso. Los conteos de un chip van en el mismo color que su texto.
 
-**Racha.** El Chip de Racha es morado con texto blanco de día y lavanda con texto oscuro de noche. De noche lleva el resplandor `{colors.glow-racha-dark}`. Con Racha en 0 el chip pasa a `{colors.surface-raised}` con texto `{colors.ink-secondary}` (sin resplandor).
+**Racha.** El Chip de Racha es morado con texto blanco de día y lavanda con texto oscuro de noche. De noche lleva el resplandor `{colors.glow-racha-dark}` con desenfoque de 12 px (`{components.chip-racha.glowDark}`). Con Racha en 0 el chip pasa a `{colors.surface-raised}` con texto `{colors.ink-secondary}` (sin resplandor).
 
 **Colores de Estado.** Los cinco Estados tienen tinte propio; el texto del chip cumple ≥ 4.5:1 en ambos modos, el fondo es decorativo.
 
@@ -526,30 +550,30 @@ El color del Estado nunca va solo: el chip siempre lleva el nombre del Estado co
 Dos familias de Google Fonts (OFL) cargadas con `@expo-google-fonts/literata` y `@expo-google-fonts/nunito`, con soporte de á é í ó ú ñ ü ¿ ¡. La pareja nació como «Pantalla lectora» ([`mockups/typography-1.html`](mockups/typography-1.html), combinación 3: ilustra Literata y la escala de tamaños; la letra de interfaz que muestra, Varela Round, ya no aplica).
 
 - **Literata** (600 títulos, 700 wordmark; eje óptico `opsz`) — solo para **títulos de libro**, títulos de pantalla grandes (`{typography.headline-lg}` 32, `{typography.headline}` 24) y el wordmark. Nació para leer libros en pantalla.
-- **Nunito** (400, 600, 700; 800 y 900 solo para «Texto en negrita» del sistema) — toda la interfaz: `{typography.title}` 20/700, `{typography.body}` 17/400, `{typography.body-strong}` 17/700, `{typography.body-sm}` 16/400, `{typography.meta}` 15/400, `{typography.button}` 16/700, `{typography.chip}` 14/600, `{typography.label}` 13/600, `{typography.timer}` 56/600. Redondeada como la elegida antes, pero con pesos reales.
+- **Nunito** (400, 600, 700; 800 y 900 solo para «Texto en negrita» del sistema) — toda la interfaz: `{typography.title}` 20/700, `{typography.body}` 17/400, `{typography.body-strong}` 17/700, `{typography.body-sm}` 16/400, `{typography.meta}` 15/400, `{typography.meta-strong}` 15/700, `{typography.button}` 16/700, `{typography.chip}` 14/600, `{typography.label}` 13/600, `{typography.timer}` 56/600. Redondeada como la elegida antes, pero con pesos reales.
 
 Reglas:
 
 - **Pesos reales, nunca falsos.** Cada peso usa su archivo de fuente (`Nunito_700Bold`, etc.); el componente `Text` de `src/ui` traduce `fontWeight` al archivo correcto. Nunca se pide un peso que no esté cargado.
 - **Respeta «Texto en negrita».** Con el ajuste del sistema activo (`AccessibilityInfo.isBoldTextEnabled` en iOS, `fontWeightAdjustment` en Android) cada peso sube un escalón (400→700, 600→800, 700→900; Literata 600→700). En web el navegador no lo expone y no aplica.
-- **Jerarquía con tamaño, color y peso.** El énfasis dentro de una frase («Guardado en **Quiero**») usa `{typography.body-strong}` o 700 en el tamaño de la frase.
+- **Jerarquía con tamaño, color y peso.** El énfasis dentro de una frase usa 700 en el tamaño de la frase: `{typography.body-strong}` en texto de 17 y `{typography.meta-strong}` en texto de 15 (p. ej. «Guardado en **Quiero**» en el Toast).
 - **`{typography.label}` 13 px solo para** las etiquetas de la barra inferior, los días de la gráfica y la portada de texto. Autor, progreso («Página X de Y · N %»), etiquetas de campo y de estadística van en `{typography.meta}` 15 como mínimo.
 - Todos los tamaños son base al 100 % y escalan con el tamaño de letra del sistema; los topes y cambios de composición por componente están en `EXPERIENCE.md` § Accessibility Floor → Letra grande. Los títulos de libro hacen salto de línea (`overflow-wrap: anywhere`) y nunca se truncan en la Ficha; en filas, 3 líneas y luego elipsis por debajo de 150 % de escala, sin límite desde 150 %. El nombre accesible siempre lleva el título completo.
-- Ningún título de libro va por debajo de `{typography.book-title-sm}` 17, tampoco como subtítulo de contexto (hoja «Cambiar Estado», «Sesión terminada»).
+- Ningún título de libro va por debajo de `{typography.book-title-sm}` 17, tampoco como subtítulo de contexto (hoja «Cambiar Estado», «Sesión terminada») ni como título de la hoja del Menú «…».
 - `{typography.timer}` usa cifras tabulares (`fontVariant: ['tabular-nums']`) para que el temporizador no «baile». [ASSUMPTION] Validar que Nunito exponga cifras tabulares en todas las plataformas; si no, ancho fijo por dígito.
 - [ASSUMPTION] `{typography.book-title-sm}` (Literata 600, 17 px) para el título en filas de libro: la maqueta de componentes lo mostraba en la letra de interfaz, pero la decisión «serifa para títulos de libros» gana.
 
 ## Layout & Spacing
 
-Escala de base 4: `{spacing.1}` 4 · `{spacing.2}` 8 · `{spacing.3}` 12 · `{spacing.4}` 16 · `{spacing.5}` 20 · `{spacing.6}` 24 · `{spacing.7}` 32 · `{spacing.8}` 48. Tokens con nombre: `{spacing.card-padding}` y `{spacing.card-gap}` 14 (tarjetas de libro), `{spacing.screen-margin}` 20 (margen lateral en teléfono), `{spacing.target-min}` 48 (área táctil mínima de todo control), `{spacing.column-max}` 480 (columna de formularios y pantallas de texto en pantallas anchas, como ya hace `src/ui/Screen.tsx`), `{spacing.tab-bar-max}` 480, `{spacing.side-rail-width}` 240.
+Escala de base 4: `{spacing.1}` 4 · `{spacing.2}` 8 · `{spacing.3}` 12 · `{spacing.4}` 16 · `{spacing.5}` 20 · `{spacing.6}` 24 · `{spacing.7}` 32 · `{spacing.8}` 48. Tokens con nombre: `{spacing.card-padding}` y `{spacing.card-gap}` 14 (tarjetas de libro), `{spacing.screen-margin}` 20 (margen lateral en teléfono), `{spacing.target-min}` 48 (área táctil mínima de todo control), `{spacing.column-max}` 480 (columna de formularios y pantallas de texto en pantallas anchas, como ya hace `src/ui/Screen.tsx`), `{spacing.column-content-max}` 560 (columna centrada del resto de pantallas entre 768 y 1023), `{spacing.ficha-aside-width}` 320 y `{spacing.ficha-main-max}` 600 (columnas de la Ficha desde 1024), `{spacing.tab-bar-max}` 480, `{spacing.side-rail-width}` 240.
 
-**Cortes de ancho** (los usa `EXPERIENCE.md` § Responsive & Platform):
+**Cortes de ancho** (los usa `EXPERIENCE.md` § Responsive & Platform; referencia: [`mockups/key-ancho.html`](mockups/key-ancho.html)):
 
 | Ancho | Navegación | Composición |
 |---|---|---|
 | < `{spacing.breakpoint-tablet}` 768 | Barra inferior a lo ancho (menos márgenes) | Una columna, margen `{spacing.screen-margin}` |
-| 768 – 1023 | Barra inferior centrada, ancho máx. `{spacing.tab-bar-max}` (nunca estirada) | Una columna centrada |
-| ≥ `{spacing.breakpoint-wide}` 1024 | Riel lateral izquierdo de `{spacing.side-rail-width}` | Ficha a dos columnas, Biblioteca en cuadrícula de Tarjetas de libro |
+| 768 – 1023 | Barra inferior centrada, ancho máx. `{spacing.tab-bar-max}` (nunca estirada) | Una columna centrada de `{spacing.column-content-max}` 560; formularios y textos ≤ `{spacing.column-max}` |
+| ≥ `{spacing.breakpoint-wide}` 1024 | Riel lateral izquierdo de `{spacing.side-rail-width}` | Ficha a dos columnas (`{spacing.ficha-aside-width}` 320 a la izquierda + hasta `{spacing.ficha-main-max}` 600 a la derecha), Biblioteca en cuadrícula de Tarjetas de libro |
 
 - Teléfono: lo grande respira (portada del Libro actual, temporizador); las listas son densas pero con filas ≥ 48.
 - Las pantallas de lectura de texto (política, formularios, onboarding) nunca superan `{spacing.column-max}`.
@@ -564,10 +588,11 @@ Dos niveles y nada más. Todas las sombras y resplandores salen de tokens; no ha
 | Superficie | `{colors.surface}` + borde `{colors.border}` 1 px, sin sombra | `{colors.surface-dark}` + borde `{colors.border-dark}` | Tarjetas, filas, campos |
 | Elevada (`{components.elevation-lifted}`) | `{colors.surface-lifted}` + sombra con tinte morado `{colors.shadow-lifted-near}` / `{colors.shadow-lifted-far}` | `{colors.surface-lifted-dark}` + sombra `{colors.shadow-lifted-dark}`; la jerarquía la da el tono, no la sombra | Hojas, menús |
 
+- **Velo:** detrás de una hoja (y del menú anclado en pantallas anchas) el resto de la pantalla queda bajo `{colors.scrim}` (`{components.sheet.scrim}`): `ink` al 45 % de día, negro al 55 % de noche. Es decorativo; la modalidad la da el comportamiento (`EXPERIENCE.md` § Component Patterns → Hoja).
 - **Toast:** no usa `surface-lifted`; es una superficie invertida (`{colors.toast-bg}`) que solo toma la sombra del nivel Elevada.
 - **Botón Agregar:** único elemento que flota sobre la barra inferior: anillo de 4 px del color de la barra y sombra `{colors.shadow-add}` (derivada de `{colors.primary}`) en claro; resplandor `{colors.glow-add-dark}` en oscuro.
-- **Resplandores** (botón primario `{colors.glow-primary-dark}`, Chip de Racha `{colors.glow-racha-dark}`, i del wordmark `{colors.glow-wordmark-dark}`, halo de la portada del Libro actual `{colors.halo-cover-dark}` vía `{components.elevation-cover-halo}`): solo en modo oscuro y solo decorativos. Son la «luz de lámpara»; nunca transmiten información.
-- **Portadas:** sombra propia `{components.cover.shadow}` (`{colors.shadow-cover}`) para que se sientan objeto.
+- **Resplandores** (desenfoque entre paréntesis: botón primario `{colors.glow-primary-dark}` 16 px, Chip de Racha `{colors.glow-racha-dark}` 12 px, i del wordmark `{colors.glow-wordmark-dark}` 12 px, botón Agregar `{colors.glow-add-dark}` 22 px, halo de la portada del Libro actual `{colors.halo-cover-dark}` 44 px vía `{components.elevation-cover-halo}`): solo en modo oscuro y solo decorativos. Son la «luz de lámpara»; nunca transmiten información.
+- **Portadas:** sombra propia para que se sientan objeto: `{components.cover.shadow}` (`{colors.shadow-cover}`) de día y `{components.cover.shadowDark}` (`{colors.shadow-cover-dark}`, igual a `{colors.shadow-lifted-dark}`) de noche.
 - Barra inferior en claro: sombra hacia arriba `{components.tab-bar.shadow}`.
 
 ## Shapes
@@ -583,7 +608,7 @@ Estilo **«Burbuja»**: muy redondeado, juguetón y cercano.
 
 ## Components
 
-Especificación visual. El comportamiento de cada uno está en `EXPERIENCE.md` § Component Patterns, con los mismos nombres. Referencias: [`mockups/components-1.html`](mockups/components-1.html) (estilo 2 «Burbuja»: formas, íconos, chips, botones) y [`mockups/key-screens-index.html`](mockups/key-screens-index.html) (los componentes en pantalla). Ninguna maqueta es normativa en semántica ni en accesibilidad.
+Especificación visual. El comportamiento de cada uno está en `EXPERIENCE.md` § Component Patterns, con los mismos nombres. Referencias: [`mockups/components-1.html`](mockups/components-1.html) (estilo 2 «Burbuja»: formas, íconos, chips, botones; anterior a Nunito y a la píldora activa) y [`mockups/key-screens-index.html`](mockups/key-screens-index.html) (los componentes en pantalla). Ninguna maqueta es normativa en semántica ni en accesibilidad.
 
 **Área táctil.** Todo control tiene un área táctil de al menos `{spacing.target-min}` × `{spacing.target-min}`. Si el dibujo es menor (chips de 36, Chip de Racha, Chip de Estado de la Ficha, estrellas de 28), el componente declara `hitArea` y el área se amplía sin cambiar el dibujo (`hitSlop` en React Native, pseudo-elemento `::before` invisible en web). Las áreas de dos controles vecinos no se solapan: entre filas de chips hay `{components.chip-filtro.rowGap}` 12, y las estrellas se tocan sin hueco.
 
@@ -627,13 +652,13 @@ Especificación visual. El comportamiento de cada uno está en `EXPERIENCE.md` �
 | Anillo de foco | `focus-ring` |
 | Niveles de elevación | `elevation-lifted` · `elevation-cover-halo` |
 
-- **Botón primario** (`button-primary`) — Relleno `{colors.primary}`, texto `{colors.on-primary}` en `{typography.button}`, píldora, alto ≥ `{spacing.target-min}`. Uno por pantalla como máximo (p. ej. «Empezar a leer»). De noche, resplandor `{colors.glow-primary-dark}`. Deshabilitado: [ASSUMPTION] relleno `{colors.surface-raised}` con texto `{colors.ink-secondary}`. En carga: mantiene el ancho y cambia el texto (p. ej. «Guardando…»). Con letra grande el texto hace salto de línea y el botón crece en alto; nunca se trunca.
+- **Botón primario** (`button-primary`) — Relleno `{colors.primary}`, texto `{colors.on-primary}` en `{typography.button}`, píldora, alto ≥ `{spacing.target-min}`. Uno por pantalla como máximo (p. ej. «Empezar a leer»). De noche, resplandor `{colors.glow-primary-dark}` de 16 px (`{components.button-primary.glowDark}`). Deshabilitado: [ASSUMPTION] relleno `{colors.surface-raised}` con texto `{colors.ink-secondary}`. En carga: mantiene el ancho y cambia el texto (p. ej. «Guardando…»). Con letra grande el texto hace salto de línea y el botón crece en alto; nunca se trunca.
 - **Botón secundario** (`button-secondary`) — Fondo `{colors.accent-tint}`, texto `{colors.accent}`, sin borde, píldora. Nunca más ancho que el primario de la misma pantalla: si están en la misma fila, el primario ocupa el doble (flex 2 : 1); si están en filas distintas, el secundario es de ancho al contenido (p. ej. «Agregar a lista» en la Ficha).
 - **Botón de ícono** (`icon-button`) — Círculo `{colors.accent-tint}` de 48 con ícono duotono `{colors.accent}` 24. Para «Cerrar» de hojas, «…», «Borrar búsqueda», «+» de la Fila de libro con acción y «Minimizar» de la Sesión. Siempre con etiqueta accesible.
 - **Enlace** (`link`) — Texto `{colors.accent}` subrayado (desplazamiento 3 px), área táctil ≥ 48 de alto (relleno vertical 8 o `hitArea`), p. ej. «Dónde comprarlo», «Leer la política de privacidad», el autor en la Ficha.
 - **Chip de Estado** (`chip-estado`) — Píldora con texto y fondo del Estado (tabla en Colors), `{typography.chip}`, en filas y tarjetas (solo lectura). Siempre con el nombre del Estado. Variante **de la Ficha** (`chip-estado-ficha`): el mismo dibujo con chevron de 14 px a la derecha, señal de que se puede tocar, y área táctil de 48.
 - **Chip de Racha** (`chip-racha`) — Píldora `{colors.racha}` con `{colors.on-racha}`, ícono de llama duotono 18 px + texto «Racha de N días»; área táctil de 48. En reposo (0 días) ver Colors.
-- **Chip de filtro** (`chip-filtro`) — Píldora `{colors.surface}`, borde `{colors.field-border}` 1.5 px, texto `{colors.ink-secondary}` con conteo en el mismo color; 36 de alto visual, área táctil de 48. [ASSUMPTION] Seleccionado: toma los colores del Chip de Estado correspondiente (o `accent-tint` / `accent` para filtros que no son Estado, como Prestado o una Lista) y antepone un ícono de check.
+- **Chip de filtro** (`chip-filtro`) — Píldora `{colors.surface}`, borde `{colors.field-border}` 1.5 px, texto `{colors.ink-secondary}` con conteo en el mismo color; 36 de alto visual, área táctil de 48. Seleccionado: fondo `{colors.accent-tint}`, texto `{colors.accent}`, borde 1.5 px `{colors.accent}` (≥ 3:1 contra la superficie; ver Regla de la selección) y un ícono de check delante; igual para Estados, Prestado o «Todos». Referencia: [`mockups/key-biblioteca.html`](mockups/key-biblioteca.html).
 - **Chip de Lista** (`chip-lista`) — En la Ficha, cada Lista que contiene el Libro: píldora `{colors.accent-tint}` / `{colors.accent}`, 36 de alto, área de 48.
 - **Control segmentado** (`segmented-control`) — Contenedor píldora `{colors.surface}` con borde `{colors.field-border}`; segmentos de alto 48 con texto `{colors.ink-secondary}`; el elegido con relleno `{colors.selected-fill}` y texto `{colors.on-selected-fill}`. Usos: «Semana · Mes · Año» en Estadísticas, «Página · %» en el Resumen de la sesión.
 - **Tarjeta de libro** (`book-card`) — `{colors.surface}`, borde `{colors.border}`, `{rounded.card}`, relleno y separación `{spacing.card-padding}`. Portada `{components.cover.size-card}` a la izquierda; a la derecha título en `{typography.book-title}`, autor en `{typography.meta}` `{colors.ink-secondary}`, Chip de Estado, y abajo «Página X de Y · N %» en `{typography.meta}` + Barra de progreso. Variante **Libro actual** (Leyendo): portada `{components.cover.size-hero}` centrada con halo de noche, título en `{typography.headline}` 24 (`titleTypographyCurrent`), autor debajo, metadatos (página, %, Meta) y Botón primario «Empezar a leer». Referencia: [`mockups/key-leyendo.html`](mockups/key-leyendo.html).
@@ -643,16 +668,16 @@ Especificación visual. El comportamiento de cada uno está en `EXPERIENCE.md` �
 - **Barra de progreso** (`progress-bar`) — Pista `{colors.surface-raised}` con borde 1 px `{colors.field-border}` (para que se vea dónde termina el 100 %), relleno `{colors.accent}`, 10 px, píldora (relleno vs pista 4.96 / 7.00).
 - **Buscador** (`search-field`) — `{colors.surface}`, borde funcional `{colors.field-border}` 1.5 px, píldora, alto 48, ícono lupa duotono, placeholder corto en `ink-secondary` («Título, autor o ISBN») que puede hacer salto de línea; nombre accesible explícito («Buscar en tu Biblioteca», «Buscar libros»). Botón de ícono «Borrar búsqueda» de 48 cuando hay texto.
 - **Campo de texto** (`text-field`) — Igual que el buscador pero con `{rounded.card}` (multilínea: notas, reseña) o píldora (una línea). Etiqueta visible encima en `{typography.meta}`; error en `{colors.error}` debajo, con ícono, nunca solo color. Dentro de una hoja de noche el borde da 3.80:1.
-- **Barra inferior** (`tab-bar`) — Contenedor `{colors.tab-bar-bg}` con borde y `{rounded.tab-bar}`; en anchos de 768 a 1023 se centra con ancho máximo `{spacing.tab-bar-max}`. Cinco columnas: Leyendo · Biblioteca · Agregar · Descubrir · Perfil; íconos duotono de 22 y etiqueta `{typography.label}`. Inactivo: ícono y etiqueta `{colors.ink-secondary}`. **Activo: píldora rellena `{colors.selected-fill}` que envuelve ícono y etiqueta en `{colors.on-selected-fill}`** (5.72 / 8.94 sobre la píldora; la píldora da 5.72 / 8.09 contra la barra), con relleno `{spacing.1}` y el ancho de la columna menos 4 px. [ASSUMPTION] Si con la fuente real la etiqueta no cabe dentro de la píldora (medir a 320, 360 y 390 px de ancho), la píldora envuelve solo el ícono (56 × 32) y la etiqueta activa va debajo en `{colors.accent}` 800. Etiquetas con tope de escala `{components.tab-bar.labelMaxScale}` y ajuste al ancho (ver `EXPERIENCE.md` § Letra grande).
-- **Riel lateral** (`side-rail`) — Desde 1024 px reemplaza a la barra inferior: columna fija a la izquierda de `{spacing.side-rail-width}`, fondo `{colors.tab-bar-bg}`, borde derecho `{colors.border}`. Arriba el wordmark y debajo **Agregar** como Botón primario a lo ancho con «+»; luego Leyendo, Biblioteca, Descubrir y Perfil como filas de 48 con ícono 24 + etiqueta `{typography.body}` en línea (sin tope de escala). Activo: la misma píldora rellena `{colors.selected-fill}` / `{colors.on-selected-fill}` a lo ancho de la fila. [ASSUMPTION] Ancho de 240.
+- **Barra inferior** (`tab-bar`) — Contenedor `{colors.tab-bar-bg}` con borde y `{rounded.tab-bar}`; en anchos de 768 a 1023 se centra con ancho máximo `{spacing.tab-bar-max}`. Cinco columnas: Leyendo · Biblioteca · Agregar · Descubrir · Perfil; íconos duotono de 22 y etiqueta `{typography.label}` debajo. Inactivo: ícono y etiqueta `{colors.ink-secondary}`. **Activo, en todos los tamaños de teléfono: una píldora rellena `{colors.selected-fill}` de 56 × 32 (`{components.tab-bar.activePillSize}`) envuelve solo el ícono, en `{colors.on-selected-fill}`; la etiqueta va debajo en `{colors.accent}` 700.** Contrastes: ícono sobre la píldora 5.72 / 8.94; píldora contra la barra 5.72 / 8.09; etiqueta `accent` sobre `tab-bar-bg` 5.72 / 8.09. Etiquetas con tope de escala `{components.tab-bar.labelMaxScale}` y ajuste al ancho (ver `EXPERIENCE.md` § Accessibility Floor → Letra grande). Referencia: [`mockups/key-leyendo.html`](mockups/key-leyendo.html).
+- **Riel lateral** (`side-rail`) — Desde 1024 px reemplaza a la barra inferior: columna fija a la izquierda de `{spacing.side-rail-width}`, fondo `{colors.tab-bar-bg}`, borde derecho `{colors.border}`. Arriba el wordmark y debajo **Agregar** como Botón primario a lo ancho con «+»; luego Leyendo, Biblioteca, Descubrir y Perfil como filas de 48 con ícono 24 + etiqueta `{typography.body}` en línea (sin tope de escala). Activo: píldora rellena `{colors.selected-fill}` / `{colors.on-selected-fill}` a lo ancho de la fila (ícono y etiqueta dentro, porque aquí sí caben). [ASSUMPTION] Ancho de 240. Referencia: [`mockups/key-ancho.html`](mockups/key-ancho.html).
 - **Botón Agregar** (`add-button`) — Círculo `{colors.primary}` de 60 px, «+» `{colors.on-primary}` de 28 con trazo 2.2, elevado 34 px sobre la barra (ver Elevation), etiqueta «Agregar» debajo en `{colors.ink-secondary}`. En el riel lateral es un Botón primario.
-- **Toast** (`toast`) — Píldora invertida `{colors.toast-bg}` / `{colors.toast-text}`, ícono `{colors.toast-icon}`, `{typography.meta}`; énfasis en 700 («Guardado en **Quiero**»); acción opcional como texto subrayado con área de 48 («Deshacer»). Si ocupa más de una línea pasa a `{rounded.card}`. El foco dentro del Toast usa `{colors.focus-ring-on-inverse}`.
-- **Hoja** (`sheet`) — `{colors.surface-lifted}`, esquinas superiores `{rounded.card}`, asa superior, nivel Elevada, Botón de ícono «Cerrar» arriba a la derecha. Contiene el Selector de Estado, «Agregar a lista», el formulario de Prestado, Reportar y confirmaciones. Los campos dentro de una hoja usan el mismo `{colors.field-border}` (3.65 / 3.80 sobre la hoja).
-- **Menú «…»** (`overflow-menu`) — Botón de ícono «…» en la cabecera de la Ficha. Abre una Hoja en teléfono y un menú anclado `{colors.surface-lifted}` en pantallas anchas, con opciones de 48 en `{typography.body}`; «Quitar de mi Biblioteca» va en `{colors.error}` con ícono.
+- **Toast** (`toast`) — Píldora invertida `{colors.toast-bg}` / `{colors.toast-text}`, ícono `{colors.toast-icon}`, `{typography.meta}` 15; énfasis en `{typography.meta-strong}` 15/700 («Guardado en **Quiero**»); acción opcional como texto subrayado 700 con área de 48 («Deshacer»). Si ocupa más de una línea pasa a `{rounded.card}`. El foco dentro del Toast usa `{colors.focus-ring-on-inverse}`. Referencia: [`mockups/key-estados.html`](mockups/key-estados.html).
+- **Hoja** (`sheet`) — `{colors.surface-lifted}`, esquinas superiores `{rounded.card}`, asa superior, nivel Elevada sobre el velo `{colors.scrim}`, Botón de ícono «Cerrar» arriba a la derecha. Contiene el Selector de Estado, «Agregar a lista», el formulario de Prestado, Reportar y confirmaciones. Los campos dentro de una hoja usan el mismo `{colors.field-border}` (3.65 / 3.80 sobre la hoja).
+- **Menú «…»** (`overflow-menu`) — Botón de ícono «…» en la cabecera de la Ficha. Abre una Hoja en teléfono y un menú anclado `{colors.surface-lifted}` en pantallas anchas, con opciones de 48 en `{typography.body}`; «Quitar de mi Biblioteca» va en `{colors.error}` con ícono. En la Hoja, el título es el título del Libro en `{typography.book-title-sm}`. Referencia: [`mockups/key-ficha.html`](mockups/key-ficha.html).
 - **Selector de Estado** (`status-selector`) — Dentro de una Hoja, los cinco Chips de Estado del Selector (`chip-estado-selector`: `{typography.button}` 16, alto 48, colores del Estado) en una fila que hace salto de línea (una columna desde 150 % de letra); el actual lleva check y borde de 2 px de su propio color de texto. Sin texto de ayuda: el Toast explica el «Deshacer». Referencia: [`mockups/key-ficha.html`](mockups/key-ficha.html), hoja «Cambiar Estado».
-- **Fila Prestado** (`prestado-row`) — En la Ficha, debajo del Chip de Estado, solo en Tengo, Leyendo o Leído. Fila `{colors.surface}` de 48 con ícono duotono, «Prestado» en `{typography.body}` y a la derecha el valor en `{typography.meta}` `{colors.ink-secondary}` («No» o «A Ana desde el 3 de enero») + chevron. Marcada, la fila muestra «Prestado a Ana desde el 3 de enero» en `{colors.ink}`. No existe aún en las maquetas.
-- **Aviso en línea** (`notice-banner`) — Bloque `{colors.surface-raised}`, `{rounded.card}`, ícono duotono + texto `{typography.body-sm}` `{colors.ink}` (o `success` / `warning` / `error`, que cumplen ≥ 4.98 aquí); acción como Enlace. Usado para «sin modo sin conexión en este navegador», sin conexión y errores recuperables.
-- **Estado vacío** (`empty-state`) — Ilustración mínima (silueta de libro con trazo discontinuo en `{colors.accent}` dentro de un halo suave; de noche, halo de lámpara `{colors.halo-cover-dark}`), titular en `{typography.headline}` Literata, texto en `{typography.body}` `ink-secondary`, un Botón primario y, opcional, un Botón secundario.
+- **Fila Prestado** (`prestado-row`) — En la Ficha, debajo del Chip de Estado, solo en Tengo, Leyendo o Leído. Fila `{colors.surface}` de 48 con ícono duotono, «Prestado» en `{typography.body}` y a la derecha el valor en `{typography.meta}` `{colors.ink-secondary}` («No») + chevron. Marcada, la fila muestra «Prestado a Ana desde el 3 de enero» en `{typography.body}` `{colors.ink}` (`setTypography` / `setColor`). Referencia: [`mockups/key-ficha.html`](mockups/key-ficha.html).
+- **Aviso en línea** (`notice-banner`) — Bloque `{colors.surface-raised}`, `{rounded.card}`, ícono duotono + texto `{typography.body-sm}` `{colors.ink}` (o `success` / `warning` / `error`, que cumplen ≥ 4.98 aquí); acción como Enlace. Usado para «sin modo sin conexión en este navegador», sin conexión y errores recuperables. Referencia: [`mockups/key-estados.html`](mockups/key-estados.html).
+- **Estado vacío** (`empty-state`) — Ilustración mínima (silueta de libro con trazo discontinuo en `{colors.accent}` dentro de un halo suave; de noche, halo de lámpara `{colors.halo-cover-dark}`), titular en `{typography.headline}` Literata, texto en `{typography.body}` `ink-secondary`, un Botón primario y, opcional, un Botón secundario. Referencia: [`mockups/key-estados.html`](mockups/key-estados.html) (Biblioteca vacía).
 - **Esqueleto** (`skeleton`) — Bloques `{colors.surface-raised}` con la forma final (portada, dos líneas), `{rounded.card}` / `{rounded.cover}`; pulso de opacidad lento (sin pulso con movimiento reducido).
 - **Temporizador** (`timer-ring`) — Anillo de `{components.timer-ring.diameter}` con trazo de 16: pista `{colors.surface-raised}`, avance `{colors.primary}` (relleno, nunca texto), cifras `{typography.timer}` `{colors.ink}` y debajo «de 30 min de tu Meta» en `{typography.meta}`. Debajo, «Terminar» (primario, flex 2) y «Pausar» (secundario, flex 1) en una fila; apilados desde 150 % de letra. Arriba a la izquierda, Botón de ícono «Minimizar». El anillo es redundante con las cifras (no transmite información propia), por eso el amarillo sobre la pista clara no necesita 3:1; las cifras sí cumplen. Referencia: [`mockups/key-sesion.html`](mockups/key-sesion.html).
 - **Calificación** (`rating-stars`) — Cinco estrellas de 28 px dibujadas, cada una con área táctil de 48 y sin hueco entre áreas; llenas en `{colors.accent}`, vacías con trazo `{colors.ink-secondary}`; nunca amarillas (no alcanzarían 3:1 en claro).
@@ -669,7 +694,7 @@ Especificación visual. El comportamiento de cada uno está en `EXPERIENCE.md` �
 |---|---|
 | Amarillo solo como relleno, con texto `{colors.on-primary}` | Amarillo como texto, ícono o borde sobre fondo claro (única excepción: el anillo del Temporizador, redundante con las cifras) |
 | Morado (`{colors.accent}`) para lo interactivo: enlaces, progreso, estrellas | Morado como relleno de botones grandes (eso es amarillo) |
-| Lo elegido con relleno `{colors.selected-fill}` (≥ 3:1) + texto `{colors.on-selected-fill}` | Pestaña activa o segmento elegido distinguidos solo por el tono |
+| Lo elegido con un límite ≥ 3:1 (relleno `{colors.selected-fill}` o borde `{colors.accent}`) y su check o píldora | Pestaña activa, segmento o chip elegido distinguidos solo por el tono |
 | Literata solo para títulos de libro, títulos grandes y wordmark | Literata en botones, etiquetas, cifras de ranking o párrafos de interfaz |
 | Jerarquía de interfaz con tamaño, color y pesos reales de Nunito | Pesos falsos (no cargados) o bajar la opacidad del texto |
 | Un Botón primario por pantalla; el secundario nunca más ancho | Varios botones amarillos compitiendo |
