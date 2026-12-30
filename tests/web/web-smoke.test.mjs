@@ -244,6 +244,8 @@ before(async () => {
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   assert.equal(build.status, 0, `expo export failed:\n${build.stdout}\n${build.stderr}`);
+  const lang = spawnSync('node', ['scripts/set-html-lang.mjs', OUT], { encoding: 'utf8' });
+  assert.equal(lang.status, 0, `set-html-lang failed:\n${lang.stderr}`);
 
   server = createWebServer({ dir: OUT });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
