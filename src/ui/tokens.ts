@@ -20,7 +20,8 @@ export const colorTokens = {
   'on-selected-fill': '#FFFFFF',
   racha: '#7B3FE4',
   'on-racha': '#FFFFFF',
-  'wordmark-i': '#7B3FE4',
+  'wordmark-pill': '#FFCB2E',
+  'on-wordmark-pill': '#1D1729',
   success: '#1A7346',
   warning: '#8A5A00',
   error: '#C4262E',
@@ -62,7 +63,8 @@ export const colorTokens = {
   'on-selected-fill-dark': '#15112A',
   'racha-dark': '#A685FF',
   'on-racha-dark': '#15112A',
-  'wordmark-i-dark': '#FFD54A',
+  'wordmark-pill-dark': '#FFD54A',
+  'on-wordmark-pill-dark': '#15112A',
   'success-dark': '#7FD4A6',
   'warning-dark': '#FFD66B',
   'error-dark': '#FF9494',
@@ -131,7 +133,8 @@ export const PAIRED_COLORS = [
   'on-selected-fill',
   'racha',
   'on-racha',
-  'wordmark-i',
+  'wordmark-pill',
+  'on-wordmark-pill',
   'success',
   'warning',
   'error',
@@ -194,7 +197,7 @@ export interface Elevation {
   primaryGlow: string | null;
   rachaGlow: string | null;
   coverHalo: string | null;
-  /** Color of the wordmark's «i» glow (a text shadow, 12 px). */
+  /** Lamp glow around the wordmark's «i» pill (night only). */
   wordmarkGlow: string | null;
 }
 
@@ -217,7 +220,7 @@ export const elevation: Record<'light' | 'dark', Elevation> = {
     primaryGlow: `0 0 16px ${colorTokens['glow-primary-dark']}`,
     rachaGlow: `0 0 12px ${colorTokens['glow-racha-dark']}`,
     coverHalo: `0 0 44px ${colorTokens['halo-cover-dark']}`,
-    wordmarkGlow: colorTokens['glow-wordmark-dark'],
+    wordmarkGlow: `0 0 18px ${colorTokens['glow-wordmark-dark']}`,
   },
 };
 
@@ -296,4 +299,6 @@ export const components = {
   tabBar: { activePill: { width: 56, height: 32 }, iconSize: 22, labelMaxScale: 1.3 },
   sideRail: { iconSize: 24 },
   addButton: { size: 60, iconSize: 28, lift: 34, ring: 4 },
+  /** «i» pill of the wordmark, in em of the wordmark size. */
+  wordmark: { pillRadius: 0.18, pillPaddingX: 0.06, glowBlur: 18 },
 } as const;

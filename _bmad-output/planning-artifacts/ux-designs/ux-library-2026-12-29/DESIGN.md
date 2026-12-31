@@ -3,7 +3,7 @@ name: Readi
 description: App de biblioteca personal y registro de lectura para lectores de Colombia (iPhone, Android y web). Personalidad «Nocturno · Luz de lámpara» con paleta «Sol y ciruela», Literata + Nunito y formas «Burbuja».
 status: final
 created: 2026-12-29
-updated: 2026-12-30
+updated: 2026-12-31
 sources:
   - _bmad-output/planning-artifacts/prds/prd-library-2026-10-22/prd.md
   - _bmad-output/planning-artifacts/architecture/architecture-library-2026-12-15/ARCHITECTURE-SPINE.md
@@ -24,7 +24,8 @@ colors:
   on-selected-fill: '#FFFFFF'
   racha: '#7B3FE4'
   on-racha: '#FFFFFF'
-  wordmark-i: '#7B3FE4'
+  wordmark-pill: '#FFCB2E'
+  on-wordmark-pill: '#1D1729'
   success: '#1A7346'
   warning: '#8A5A00'
   error: '#C4262E'
@@ -69,7 +70,8 @@ colors:
   on-selected-fill-dark: '#15112A'
   racha-dark: '#A685FF'
   on-racha-dark: '#15112A'
-  wordmark-i-dark: '#FFD54A'
+  wordmark-pill-dark: '#FFD54A'
+  on-wordmark-pill-dark: '#15112A'
   success-dark: '#7FD4A6'
   warning-dark: '#FFD66B'
   error-dark: '#FF9494'
@@ -467,8 +469,11 @@ components:
   wordmark:
     typography: '{typography.wordmark}'
     foreground: '{colors.ink}'
-    accentLetter: '{colors.wordmark-i}'
-    glowDark: '0 0 12px {colors.glow-wordmark-dark}'
+    accentLetterPill: '{colors.wordmark-pill}'
+    accentLetter: '{colors.on-wordmark-pill}'
+    pillRadius: 0.18em
+    pillPaddingX: 0.06em
+    glowDark: '0 0 18px {colors.glow-wordmark-dark}'
   focus-ring:
     color: '{colors.focus-ring}'
     colorOnInverse: '{colors.focus-ring-on-inverse}'
@@ -493,7 +498,7 @@ La personalidad es la dirección **«Nocturno · Luz de lámpara»** ([`mockups/
 
 Los títulos de libros y el wordmark van en serifa (Literata), porque el libro es el protagonista; todo lo demás, en una letra redondeada y amable con varios pesos (Nunito). Las formas son **«Burbuja»** ([`mockups/components-1.html`](mockups/components-1.html), estilo 2): tarjetas muy redondeadas, botones y chips en píldora, íconos duotono. Cercana como Bookly; nunca con el aspecto anticuado de Goodreads.
 
-**Wordmark.** «Readi» en `{typography.wordmark}` (Literata 700), color `{colors.ink}`, con la **i** final en `{colors.wordmark-i}`: morada en modo claro (5.72:1 sobre blanco) y amarilla en modo oscuro (12.98:1), con el resplandor `{colors.glow-wordmark-dark}` solo de noche. El nombre «Readi» está pendiente de verificación de disponibilidad (ver Open Questions en `EXPERIENCE.md`); no hay logo ni ícono de app más allá del wordmark.
+**Wordmark.** «Readi» en `{typography.wordmark}` (Literata 700), color `{colors.ink}`, con la **i** final sobre una píldora redondeada tipo resaltador: fondo `{colors.wordmark-pill}` (amarillo), radio 0.18em, relleno horizontal 0.06em y toda la altura de la letra, con la **i** en `{colors.on-wordmark-pill}` (11.46:1 en claro, 12.98:1 en oscuro). De noche la píldora lleva el resplandor de lámpara `{colors.glow-wordmark-dark}` (18 px); de día no. Referencia: [`mockups/wordmark-e.html`](mockups/wordmark-e.html) (arriba a la izquierda «E», día; abajo a la izquierda «E2», noche). El nombre «Readi» está pendiente de verificación de disponibilidad (ver Open Questions en `EXPERIENCE.md`); no hay logo ni ícono de app más allá del wordmark.
 
 ## Colors
 
@@ -512,6 +517,7 @@ La app sigue el ajuste del sistema: modo claro de día, modo oscuro (Nocturno) d
 | `accent-tint` | `#F1E9FE` | `#342B50` | Fondo del botón secundario, del botón de ícono y del Chip de Lista | `accent` 4.85 / 6.37 |
 | `selected-fill` / `on-selected-fill` | `#7B3FE4` / `#FFFFFF` | `#C4A6FF` / `#15112A` | Píldora de pestaña activa (barra y riel), segmento elegido | texto/ícono 5.72 / 8.94 · píldora contra `tab-bar-bg` 5.72 / 8.09 |
 | `racha` / `on-racha` | `#7B3FE4` / `#FFFFFF` | `#A685FF` / `#15112A` | Chip de Racha | 5.72 / 6.48 |
+| `wordmark-pill` / `on-wordmark-pill` | `#FFCB2E` / `#1D1729` | `#FFD54A` / `#15112A` | Píldora de la **i** del wordmark (relleno) y su letra | 11.46 / 12.98 |
 | `success` · `warning` · `error` | `#1A7346` · `#8A5A00` · `#C4262E` | `#7FD4A6` · `#FFD66B` · `#FF9494` | Texto de confirmación, aviso, error (sobre `surface`, `surface-raised` o `surface-lifted`) | ≥ 4.98 / ≥ 6.06 (peor caso: `error` sobre `surface-raised`; `error-dark` sobre `surface-lifted-dark`) |
 | `border` | `#EEE6D2` | `#3A3259` | Borde de tarjetas y filas — **decorativo** | n/a (la tarjeta se distingue por el cambio de superficie) |
 | `field-border` | `#8A829C` | `#8F86B3` | Borde de buscador, campos, chips de filtro, control segmentado y pista de progreso — **funcional** | `surface` 3.56 / 4.92 · `background` 3.65 / 5.44 · `surface-raised` 3.17 / 4.26 · `surface-lifted` (campo en hoja) 3.65 / 3.80 |
@@ -591,7 +597,7 @@ Dos niveles y nada más. Todas las sombras y resplandores salen de tokens; no ha
 - **Velo:** detrás de una hoja (y del menú anclado en pantallas anchas) el resto de la pantalla queda bajo `{colors.scrim}` (`{components.sheet.scrim}`): `ink` al 45 % de día, negro al 55 % de noche. Es decorativo; la modalidad la da el comportamiento (`EXPERIENCE.md` § Component Patterns → Hoja).
 - **Toast:** no usa `surface-lifted`; es una superficie invertida (`{colors.toast-bg}`) que solo toma la sombra del nivel Elevada.
 - **Botón Agregar:** único elemento que flota sobre la barra inferior: anillo de 4 px del color de la barra y sombra `{colors.shadow-add}` (derivada de `{colors.primary}`) en claro; resplandor `{colors.glow-add-dark}` en oscuro.
-- **Resplandores** (desenfoque entre paréntesis: botón primario `{colors.glow-primary-dark}` 16 px, Chip de Racha `{colors.glow-racha-dark}` 12 px, i del wordmark `{colors.glow-wordmark-dark}` 12 px, botón Agregar `{colors.glow-add-dark}` 22 px, halo de la portada del Libro actual `{colors.halo-cover-dark}` 44 px vía `{components.elevation-cover-halo}`): solo en modo oscuro y solo decorativos. Son la «luz de lámpara»; nunca transmiten información.
+- **Resplandores** (desenfoque entre paréntesis: botón primario `{colors.glow-primary-dark}` 16 px, Chip de Racha `{colors.glow-racha-dark}` 12 px, píldora de la i del wordmark `{colors.glow-wordmark-dark}` 18 px, botón Agregar `{colors.glow-add-dark}` 22 px, halo de la portada del Libro actual `{colors.halo-cover-dark}` 44 px vía `{components.elevation-cover-halo}`): solo en modo oscuro y solo decorativos. Son la «luz de lámpara»; nunca transmiten información.
 - **Portadas:** sombra propia para que se sientan objeto: `{components.cover.shadow}` (`{colors.shadow-cover}`) de día y `{components.cover.shadowDark}` (`{colors.shadow-cover-dark}`, igual a `{colors.shadow-lifted-dark}`) de noche.
 - Barra inferior en claro: sombra hacia arriba `{components.tab-bar.shadow}`.
 
