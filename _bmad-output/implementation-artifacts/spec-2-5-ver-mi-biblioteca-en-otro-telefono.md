@@ -1,15 +1,31 @@
 ---
 title: 'Historia 2.5: Ver mi Biblioteca en otro teléfono'
-type: 'feature'
+type: feature
 created: '2026-12-31'
-status: 'in-review'
-baseline_revision: '51488299b7e83599875222d14669d4006d98398c'
+status: done
+baseline_revision: 51488299b7e83599875222d14669d4006d98398c
 review_loop_iteration: 0
 followup_review_recommended: false
 context:
-  - '{project-root}/_bmad-output/implementation-artifacts/epic-2-context.md'
-  - '{project-root}/_bmad-output/implementation-artifacts/spec-2-4-subir-mis-cambios-al-servidor.md'
-deferred: []
+- '{project-root}/_bmad-output/implementation-artifacts/epic-2-context.md'
+- '{project-root}/_bmad-output/implementation-artifacts/spec-2-4-subir-mis-cambios-al-servidor.md'
+deferred:
+- summary: Bajada de cambios del Catálogo para Libros que ya están en el teléfono (cursor de books).
+  evidence: Solo se piden Libros faltantes; ediciones del Catálogo no llegan.
+  location: src/data/sync/pull.ts
+  severity: low
+- summary: Bajada periódica o Realtime mientras la app sigue en primer plano.
+  evidence: Hoy baja al escribir, al abrir la base, al volver al primer plano o al recuperar red.
+  location: src/data/sync/runtime.ts
+  severity: low
+- summary: 'Primera bajada parcial: si la app se cierra a mitad, el siguiente inicio no muestra «Trayendo…».'
+  evidence: «Hecho» se marca cuando existe el cursor.
+  location: src/data/sync/status.ts
+  severity: low
+- summary: Probar la bajada contra PostgREST real y en dispositivo.
+  evidence: Solo Jest con servidor simulado y Chromium con rutas simuladas.
+  location: src/data/sync
+  severity: medium
 ---
 
 <intent-contract>
@@ -69,6 +85,23 @@ deferred: []
 
 ## Review Triage Log
 
+### 2026-12-31 — Review pass
+- verdicts: 30 findings — high 2, medium 9, low 8, false 1, descriptive 10 (+4 deferred)
+- findings:
+  - `[high]` `[patch]` Filas ilegibles saltadas para siempre (BH) — el cursor guarda schema_version y se reinicia al cambiar.
+  - `[high]` `[patch]` user_books sin su Libro quedaba invisible (BH, EC) — se piden en cada bajada los Libros faltantes (IN por lotes).
+  - `[medium]` `[patch]` Bajada se detenía con una página corta (EC) — hasta página vacía; página sin avance → sync_unknown.
+  - `[medium]` `[patch]` Choque UNIQUE(user_id, book_id) al insertar o al cambiar book_id (EC) — se omite o se conserva el local.
+  - `[medium]` `[patch]` «Trayendo…» sin fin si fallaba la subida o el motor paraba (BH, EC) — onRunEnd marca failed; retrySync solo si corre.
+  - `[medium]` `[patch]` Biblioteca parcial sin aviso; estado fallido sin Agregar; sesión vencida (BH, EC) — aviso siempre visible y Agregar conservado.
+  - `[medium]` `[patch]` Bandera de primera bajada para un Lector que ya salió; sin reinicio al borrar la base (BH, VG) — solo destino vigente y forgetInitialPull.
+  - `[medium]` `[patch]` onCursorRead y contrato PostgREST sin probar (VG) — pruebas de runtime y supabasePullSource; mocks honran select y user_id.
+  - `[medium]` `[patch]` Lecturas dentro de la cola de escritura y una consulta por Libro (BH) — lecturas simples e IN.
+  - `[low]` `[patch]` Mapeo muerto db_write_failed; texto que siempre culpaba a la red; fake-remote con source nulo; pendingColumns sin prueba (BH, VG) — corregidos.
+  - `[low]` `[defer]` Catálogo ya local no se actualiza; bajada periódica; primera bajada parcial; PostgREST real (BH, IA).
+  - `[low]` `[reject]` Reinicio de la secuencia server_seq del servidor (EC) — no ocurre en operación normal.
+  - descriptivos de alineación (IA, 10): sin acción adicional.
+
 ## Design Notes
 
 Fusión de una fila bajada: para cada columna (`status`, `deleted_at`, `book_id`, `created_at`) si no hay entrada de outbox pendiente para esa fila que la incluya, se toma el valor del servidor y su reloj; si la hay, se conserva el local (la subida la resolverá por LWW). `server_seq` local = el del servidor. Una fila nueva se inserta con todo lo del servidor.
@@ -82,3 +115,10 @@ Fusión de una fila bajada: para cada columna (`status`, `deleted_at`, `book_id`
 - `npm run test:functions` -- expected: verdes
 - `npm run test:web` -- expected: verdes
 - `EXPO_OFFLINE=1 npx expo export --platform android` y `--platform ios`, y `npm run web:build` -- expected: compilan
+
+## Auto Run Result
+
+- **Cambio:** bajada por `server_seq` con cursor por tabla y versión, Libros referenciados con autores, fusión por columna que respeta el outbox, ciclo subir→bajar, estado de primera bajada en Biblioteca.
+- **Revisión:** 2 high, 9 medium y 8 low corregidos; 4 diferidos.
+- **Verificación:** lint, typecheck, `npm test` (762), `test:functions` (144), `test:web` (64), export Android, iOS y web: verdes.
+- **Riesgo residual:** PostgREST real y dispositivo sin probar.
