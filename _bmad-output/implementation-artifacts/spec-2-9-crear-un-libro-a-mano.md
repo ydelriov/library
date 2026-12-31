@@ -1,17 +1,34 @@
 ---
 title: 'Historia 2.9: Crear un Libro a mano'
-type: 'feature'
+type: feature
 created: '2026-12-31'
-status: 'in-review'
-baseline_revision: '9bd7655db56e979173311620314be07f1ffa8957'
+status: done
+baseline_revision: 9bd7655db56e979173311620314be07f1ffa8957
 review_loop_iteration: 0
 followup_review_recommended: false
 context:
-  - '{project-root}/_bmad-output/implementation-artifacts/epic-2-context.md'
-  - '{project-root}/_bmad-output/implementation-artifacts/spec-2-4-subir-mis-cambios-al-servidor.md'
-  - '{project-root}/_bmad-output/planning-artifacts/ux-designs/ux-library-2026-12-29/EXPERIENCE.md'
-warnings: [oversized]
-deferred: []
+- '{project-root}/_bmad-output/implementation-artifacts/epic-2-context.md'
+- '{project-root}/_bmad-output/implementation-artifacts/spec-2-4-subir-mis-cambios-al-servidor.md'
+- '{project-root}/_bmad-output/planning-artifacts/ux-designs/ux-library-2026-12-29/EXPERIENCE.md'
+warnings:
+- oversized
+deferred:
+- summary: «Reintentar foto» en modo solo con conexión y aviso de «foto no usada» en el camino del motor.
+  evidence: Hoy solo un Toast dice que la foto no se subió/usó.
+  location: src/features/add-book
+  severity: low
+- summary: Cámara, galería, Storage real y URLs firmadas en dispositivos y contra Supabase real.
+  evidence: Pruebas con mocks y Chromium simulado.
+  location: src/data/media
+  severity: medium
+- summary: Editar un Libro creado a mano o agregar portada después.
+  evidence: Fuera de alcance de 2.9.
+  location: src/features/book-detail
+  severity: low
+- summary: Correr las pruebas en CI (GitHub Actions).
+  evidence: deploy-web.yml no corre pruebas.
+  location: .github/workflows/deploy-web.yml
+  severity: medium
 ---
 
 <intent-contract>
@@ -79,6 +96,22 @@ deferred: []
 
 ## Review Triage Log
 
+### 2026-12-31 — Review pass
+- verdicts: 42 findings — high 3, medium 16, low 12, false 0, descriptive 11 (+4 deferred)
+- findings:
+  - `[high]` `[patch]` Pendiente ajeno bloqueaba el ISBN y mandaba el Libro a outbox_dead (BH, EC, IA) — decisión del coordinador: `book_in_review`, cadena en espera que no bloquea el resto y se reintenta al abrir la app; aviso en la Ficha.
+  - `[high]` `[patch]` Caché de URLs firmadas sobrevivía al cierre de sesión (BH, EC, VG) — se limpia al cambiar de Lector; respuestas tardías descartadas.
+  - `[high]` `[patch]` Rechazo permanente dejaba un Libro «pendiente» imposible de recrear (BH, EC, VG) — estado local rechazado, aviso y reenvío al crearlo de nuevo.
+  - `[medium]` `[patch]` Reintento online creaba Libros duplicados sin ISBN (BH) — id fijo por formulario.
+  - `[medium]` `[patch]` cover_url antes de la subida; foto propia tapando la portada real; local_cover_uri sin limpiar; tamaño desconocido sin comprimir (BH, EC) — cover_url solo tras subida verificada, limpieza y redimensión real.
+  - `[medium]` `[patch]` 4xx permanentes reintentados para siempre; conflicto sin fila devolvía null (EC) — mapeo y `conflict_unresolved`.
+  - `[medium]` `[patch]` Guardar durante la preparación de la foto; un solo autor (BH, EC) — deshabilitado; varios autores.
+  - `[medium]` `[patch]` Sin límite de abuso (BH) — 30 Pendientes por Lector en 24 h.
+  - `[medium]` `[patch]` Pruebas faltantes: bajada de moderación, useCoverUri, foto en la lista, Toast coverFailed, pgTAP id_taken / borrado / update de portada (VG, BH) — agregadas.
+  - `[low]` `[patch]` json_valid en submitDependents; caché negativa y re-firma; doc del stack local (EC, BH) — corregidos.
+  - `[low]` `[defer]` Reintentar foto online; dispositivos y Storage reales; editar Libro; CI.
+  - descriptivos de alineación (IA, 11): sin acción adicional.
+
 ## Design Notes
 
 El orden lo garantiza el outbox: `submit` y `user_books` se encolan en la misma transacción con `seq` crecientes; el motor no avanza a una entrada `user_books` cuyo `book_id` tenga un `submit` aún sin confirmar. La foto se guarda como archivo local (nativo) y su subida es otra entrada detrás del `submit`; al confirmarse, se actualiza `cover_url` local.
@@ -92,3 +125,10 @@ El orden lo garantiza el outbox: `submit` y `user_books` se encolan en la misma 
 - `npm run test:functions` -- expected: verdes con `deno check` de `book-submit`
 - `npm run test:web` -- expected: verdes
 - `EXPO_OFFLINE=1 npx expo export --platform android` y `--platform ios`, y `npm run web:build` -- expected: compilan
+
+## Auto Run Result
+
+- **Cambio:** formulario «Crear Libro» (varios autores, ISBN opcional validado, foto comprimida), Libro local con id v5/v7 y outbox `books/submit` → `user_books` → `covers/upload`; Edge Function `book-submit` con función SQL comunitaria (Pendiente, ISBN existente, en revisión, límite diario), bucket `covers` con la regla de lectura de `books`; avisos de Pendiente, en revisión y rechazado en la Ficha.
+- **Revisión:** 3 high, 16 medium y 12 low corregidos; 4 diferidos.
+- **Verificación:** lint, typecheck, `npm test` (975), `test:functions` (186), pgTAP, `test:web` (78), export Android, iOS y web: verdes.
+- **Riesgo residual:** cámara y Storage reales sin probar.
