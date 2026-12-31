@@ -1,6 +1,6 @@
 import type { CatalogBook } from '@/domain/catalog';
 import { bookIdFromIsbn13, newBookId, userBookId } from '@/domain/ids';
-import { canBeLoaned, loanFromColumns, type Loan } from '@/domain/loan';
+import { canBeLoaned, loanFromColumns, sameLoan, type Loan } from '@/domain/loan';
 import type { ReadingStatus } from '@/domain/reading-status';
 import { appError, err, ok, type AppErrorCode, type Result } from '@/domain/result';
 import type { LibraryEntry, UserBook } from '@/domain/user-book';
@@ -21,7 +21,6 @@ import {
   checkedLoan,
   loanChangeFor,
   loanColumns,
-  sameLoan,
   USER_BOOK_CHILD_TABLES,
   userBookIdOrNull,
   type CreateOutcome,
@@ -232,7 +231,7 @@ export function createOnlineUserBookRepository(
     rawBookId: string,
     status: ReadingStatus,
     existingOnly = false,
-    restoreLoan?: Loan | null,
+    restoreLoan?: Loan,
   ): Promise<Result<SaveOutcome>> {
     const bookId = normalizeId(rawBookId);
     const id = userBookId(user, bookId);
@@ -242,7 +241,13 @@ export function createOnlineUserBookRepository(
     // setStatus: only an existing row changes (never created nor restored from here).
     if (existingOnly && (!current || current.deleted_at !== null)) return err(appError('library_row_missing'));
     // The same Prestado columns as on the phone (user-book-repository.ts `loanChangeFor`).
-    const loan = current ? loanChangeFor(current.loan, status, restoreLoan) : { columns: {}, cleared: null };
+    const loan = current
+      ? loanChangeFor(
+          { status: current.status, deleted: current.deleted_at !== null, loan: current.loan, hasLoan: current.hasLoan },
+          status,
+          restoreLoan,
+        )
+      : { columns: {}, cleared: null };
     const cleared = loan.cleared ? { clearedLoan: loan.cleared } : {};
     if (current && current.deleted_at === null && current.status === status && Object.keys(loan.columns).length === 0) {
       return ok({ userBookId: id, change: 'unchanged' });
@@ -269,13 +274,15 @@ export function createOnlineUserBookRepository(
   async function writeLoan(rawBookId: string, loan: Loan | null): Promise<Result<LoanOutcome>> {
     const id = userBookIdOrNull(user, normalizeId(rawBookId));
     if (!id) return err(appError('library_row_missing'));
-    const checked = loan ? checkedLoan(loan) : null;
-    if (loan && !checked) return err(appError('loan_invalid'));
+    // Checked against the stored date: an unchanged one is fine even if it is «tomorrow» here.
+    if (loan && !checkedLoan(loan, loan.since)) return err(appError('loan_invalid'));
     const row = await readRow(id);
     if (!row.ok) return row;
     const current = row.value;
     if (!current || current.deleted_at !== null) return err(appError('library_row_missing'));
     const previous = current.loan;
+    const checked = loan ? checkedLoan(loan, previous?.since) : null;
+    if (loan && !checked) return err(appError('loan_invalid'));
     if (checked === null) {
       if (!current.hasLoan) return ok({ userBookId: id, change: 'unchanged', previous });
     } else {
@@ -290,9 +297,10 @@ export function createOnlineUserBookRepository(
   return {
     // The Libro is already in the server's Catálogo (catalog-lookup stored it): nothing to copy.
     saveBook: (book, status) => writeStatus(book.id, status),
-    setStatus: (bookId, status, loan) => {
-      if (loan && !checkedLoan(loan)) return Promise.resolve(err(appError('loan_invalid')));
-      return writeStatus(bookId, status, true, loan ? checkedLoan(loan) : null);
+    setStatus: (bookId, status, options = {}) => {
+      const restore = options.restoreLoan ? checkedLoan(options.restoreLoan, options.restoreLoan.since) : null;
+      if (options.restoreLoan && !restore) return Promise.resolve(err(appError('loan_invalid')));
+      return writeStatus(bookId, status, true, restore ?? undefined);
     },
     setLoan: (bookId, loan) => writeLoan(bookId, loan),
     clearLoan: (bookId) => writeLoan(bookId, null),
@@ -348,7 +356,9 @@ export function createOnlineUserBookRepository(
         if (!children.ok) return children;
         for (const child of children.value) writes.push({ table, id: child, op: 'delete', columns: { deleted_at: now } });
       }
-      writes.push({ table: 'user_books', id, op: 'delete', columns: { deleted_at: now } });
+      // Its Prestado goes with it, in the same entry (Historia 3.1).
+      const clear = row.value.hasLoan ? loanColumns(null) : {};
+      writes.push({ table: 'user_books', id, op: 'delete', columns: { deleted_at: now, ...clear } });
       const sent = await sendAll(writes, now);
       return sent.ok ? ok({ userBookId: id, change: 'removed' }) : sent;
     },

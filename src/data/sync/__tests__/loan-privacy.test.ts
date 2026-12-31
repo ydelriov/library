@@ -4,6 +4,8 @@
 // the name everywhere they could leak it.
 import { appError, type Result } from '@/domain/result';
 
+import { setAnalyticsTransport } from '../../analytics/events';
+
 import { openNodeDatabase, type NodeTestDatabase } from '../../db/__tests__/node-database';
 import { migrate } from '../../db/migrate';
 import { enqueueWrite } from '../../db/write-queue';
@@ -124,6 +126,12 @@ it('never puts the Prestado name in analytics, logs or errors (phone: write queu
       ['outbox_dead_added', { table: 'user_books', error_code: 'invalid_value' }],
     ]),
   );
+  // outbox_dead keeps the refused entry's columns (the name) on the device; the event never does.
+  const dead = await db.getAllAsync<{ columns: string }>('SELECT columns FROM outbox_dead', []);
+  expect(dead.some((row) => row.columns.includes('Secreta'))).toBe(true);
+  for (const [event, properties] of tracked as [string, Record<string, unknown>][]) {
+    if (event === 'outbox_dead_added') expect(Object.keys(properties).sort()).toEqual(['error_code', 'table']);
+  }
 
   // A database that cannot be written: db_write_failed with the driver's error as its cause.
   await db.closeAsync();
@@ -133,19 +141,39 @@ it('never puts the Prestado name in analytics, logs or errors (phone: write queu
   for (const output of [tracked, logged, errors]) expect(dump(output)).not.toContain('Secreta');
 });
 
-it('never puts the Prestado name in errors online (sync_push refused, stale, offline)', async () => {
-  const remote = createFakeRemote(USER);
-  mockSupabase.remote = remote;
-  remote.books.set(BOOK.id, { id: BOOK.id, title: BOOK.title, published_year: null, cover_url: null, language: 'es', authors: [] });
-  const repository = createOnlineUserBookRepository(USER);
-  await repository.saveBook(BOOK, 'own');
-  const errors: unknown[] = [];
-  remote.reject = 'invalid_value';
-  errors.push(await repository.setLoan(BOOK.id, { to: NAME, since: '2026-12-30' }));
-  remote.reject = null;
-  remote.offline = true;
-  errors.push(await repository.setLoan(BOOK.id, { to: NAME, since: '2026-12-30' }));
-  remote.offline = false;
-  for (const result of errors) expect(result).toMatchObject({ ok: false });
-  expect(dump([errors, logged])).not.toContain('Secreta');
+it('never puts the Prestado name in analytics or errors online (sync_push refused, offline, Estado change)', async () => {
+  // Analytics on, as in a build with a PostHog key: every event is kept here.
+  const events: unknown[] = [];
+  const key = process.env.EXPO_PUBLIC_POSTHOG_KEY;
+  process.env.EXPO_PUBLIC_POSTHOG_KEY = 'phc_test';
+  setAnalyticsTransport((event, properties) => events.push([event, properties]));
+  try {
+    const remote = createFakeRemote(USER);
+    mockSupabase.remote = remote;
+    remote.books.set(BOOK.id, { id: BOOK.id, title: BOOK.title, published_year: null, cover_url: null, language: 'es', authors: [] });
+    const repository = createOnlineUserBookRepository(USER);
+    await repository.saveBook(BOOK, 'own');
+    const errors: unknown[] = [];
+    remote.reject = 'invalid_value';
+    errors.push(await repository.setLoan(BOOK.id, { to: NAME, since: '2026-12-30' }));
+    remote.reject = null;
+    remote.offline = true;
+    errors.push(await repository.setLoan(BOOK.id, { to: NAME, since: '2026-12-30' }));
+    remote.offline = false;
+    expect(await repository.setLoan(BOOK.id, { to: NAME, since: '2026-12-30' })).toMatchObject({ ok: true });
+    // The Estado change that clears it, refused, and its «Deshacer» (the name goes with it), offline.
+    remote.reject = 'invalid_value';
+    errors.push(await repository.setStatus(BOOK.id, 'want'));
+    remote.reject = null;
+    expect(await repository.setStatus(BOOK.id, 'want')).toMatchObject({ ok: true, value: { clearedLoan: { to: NAME } } });
+    remote.offline = true;
+    errors.push(await repository.setStatus(BOOK.id, 'own', { restoreLoan: { to: NAME, since: '2026-12-30' } }));
+    remote.offline = false;
+    for (const result of errors) expect(result).toMatchObject({ ok: false });
+    expect(dump([errors, logged, events])).not.toContain('Secreta');
+  } finally {
+    setAnalyticsTransport(null);
+    if (key === undefined) delete process.env.EXPO_PUBLIC_POSTHOG_KEY;
+    else process.env.EXPO_PUBLIC_POSTHOG_KEY = key;
+  }
 });

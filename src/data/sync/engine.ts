@@ -200,6 +200,7 @@ export function createSyncEngine(options: SyncEngineOptions): SyncEngine {
     const settled = await enqueueWrite(target.db, (tx) => settleOutbox(tx, settlements));
     if (!settled.ok) return { stop: isCurrent(target) ? fail('db_unavailable') : 'idle' };
     for (const dead of settled.value) {
+      // Only the table and the code: the dead entry's columns (a Prestado's name…) stay on the device.
       track('outbox_dead_added', { table: dead.table, error_code: dead.code });
     }
     return null;

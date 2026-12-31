@@ -116,6 +116,28 @@ describe('migrations', () => {
       loaned_to: 'Ana',
       loaned_since: '2026-12-31',
     });
+    // The same rules as the server's constraints (triggers: SQLite has no ALTER … ADD CHECK).
+    for (const [to, since] of [
+      ['Ana', null],
+      [null, '2026-12-31'],
+      ['', '2026-12-31'],
+      [' Ana', '2026-12-31'],
+      ['Ana  María', '2026-12-31'],
+      ['A'.repeat(101), '2026-12-31'],
+    ]) {
+      await expect(
+        db.runAsync('UPDATE user_books SET loaned_to = ?, loaned_since = ? WHERE id = ?', [to, since, 'r']),
+      ).rejects.toThrow();
+    }
+    await expect(
+      db.runAsync(
+        `INSERT INTO user_books (id, user_id, book_id, status, created_at, client_updated_at, loaned_to)
+         VALUES ('s', 'u', 'c', 'read', 'x', 'y', 'Ana')`,
+        [],
+      ),
+    ).rejects.toThrow();
+    await db.runAsync('UPDATE user_books SET loaned_to = ?, loaned_since = ? WHERE id = ?', ['😀'.repeat(100), '2026-12-31', 'r']);
+    await db.runAsync('UPDATE user_books SET loaned_to = NULL, loaned_since = NULL WHERE id = ?', ['r']);
   });
 
   it('bring a database of version 1 to the latest, keeping its profile', async () => {

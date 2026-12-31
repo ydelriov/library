@@ -8,7 +8,13 @@ import { appError, err, type Result } from '@/domain/result';
 import type { UserBook } from '@/domain/user-book';
 
 import { getDatabaseState, getLibraryRepository } from '../db/session-database';
-import type { CreateOutcome, LoanOutcome, RemoveOutcome, SaveOutcome } from '../repositories/user-book-repository';
+import type {
+  CreateOutcome,
+  LoanOutcome,
+  RemoveOutcome,
+  SaveOutcome,
+  SetStatusOptions,
+} from '../repositories/user-book-repository';
 import { useLocalQuery, type LocalQueryState } from './use-local-query';
 
 export type {
@@ -17,6 +23,7 @@ export type {
   RemoveOutcome,
   SaveChange,
   SaveOutcome,
+  SetStatusOptions,
 } from '../repositories/user-book-repository';
 
 export type UserBookState = LocalQueryState<UserBook | null>;
@@ -103,17 +110,17 @@ export function useSaveBook(): (book: CatalogBook, status: ReadingStatus) => Pro
  * outbox with a local database (works without connection), or `sync_push` at once in online mode.
  * Same errors as `useSaveBook`. Undoing is just another call with the previous Estado. Leaving
  * Tengo, Leyendo and Leído removes the Prestado in the same write (`clearedLoan`, Historia 3.1);
- * `loan` writes it back with the Estado (the «Deshacer» of that).
+ * `options.restoreLoan` writes it back with the Estado (the «Deshacer» of that).
  */
 export function useSetStatus(): (
   bookId: string,
   status: ReadingStatus,
-  loan?: Loan | null,
+  options?: SetStatusOptions,
 ) => Promise<Result<SaveOutcome>> {
-  return useCallback(async (bookId, status, loan) => {
+  return useCallback(async (bookId, status, options) => {
     const repository = await writableRepository();
     if (!repository) return err(appError('db_unavailable'));
-    return repository.setStatus(bookId, status, loan);
+    return options ? repository.setStatus(bookId, status, options) : repository.setStatus(bookId, status);
   }, []);
 }
 

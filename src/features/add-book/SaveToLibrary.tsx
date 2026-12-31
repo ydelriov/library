@@ -88,7 +88,10 @@ export function SaveToLibrary({ book, onSaved }: SaveToLibraryProps) {
     const message =
       result.value.change === 'unchanged'
         ? t('agregar.alreadyIn', { status: label })
-        : t('agregar.savedIn', { status: label });
+        : result.value.clearedLoan
+          ? // Back in the Biblioteca without its old Prestado (Historia 3.1): said, not hidden.
+            t('loan.savedInCleared', { status: label })
+          : t('agregar.savedIn', { status: label });
     showToast(message, label);
     onSaved();
   }, [blocked, book, labels, onSaved, ready, save, status, t]);

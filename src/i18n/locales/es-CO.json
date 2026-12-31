@@ -481,7 +481,7 @@
     "retryHint": "Vuelve a guardar el préstamo",
     "problem": {
       "name_required": "Escribe a quién se lo prestaste.",
-      "name_too_long": "Escribe máximo 100 caracteres.",
+      "name_too_long": "Escribe máximo {{max}} caracteres.",
       "date_invalid": "Elige una fecha válida.",
       "date_future": "La fecha no puede ser después de hoy."
     },

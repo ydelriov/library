@@ -60,7 +60,7 @@ deferred: []
 **Execution:**
 - [x] migración Postgres `<ts>_loans.sql` (columnas con checks, `sync_apply_user_book`/`sync_entry_status` con `loaned_to`/`loaned_since`) + PGlite/pgTAP -- servidor
 - [x] migración SQLite `0005-loans.ts` + prueba -- base local
-- [x] repositorio local y online + hooks (`useLoan`, `useSetLoan`, `useClearLoan`); `setStatus` a Quiero/Abandonado limpia la marca en la misma escritura -- datos
+- [x] repositorio local y online + hooks (`useSetLoan`, `useClearLoan`; `useLoan` no hizo falta: la marca viene en `UserBook.loan`, que la Ficha ya lee); `setStatus` a Quiero/Abandonado limpia la marca en la misma escritura -- datos
 - [x] bajada con las columnas y fusión -- sync
 - [x] `src/features/loan/` -- `LoanRow` y `LoanSheet` (nombre, fecha, Guardar, «Ya me lo devolvieron»), montados en la Ficha -- UI
 - [x] Toast con Deshacer al quitar la marca o al cambiar a Quiero/Abandonado -- UI

@@ -1,4 +1,5 @@
 import {
+  addDays,
   canBeLoaned,
   cleanLoanName,
   isCalendarDate,
@@ -6,6 +7,7 @@ import {
   loanFromColumns,
   loanDateParts,
   localDate,
+  sameLoan,
   validateLoan,
 } from '../loan';
 
@@ -83,5 +85,25 @@ describe('loanDateParts', () => {
   it('gives the year only when it is not the current one', () => {
     expect(loanDateParts('2027-01-03', '2027-02-01')).toEqual({ day: 3, month: 1, year: null });
     expect(loanDateParts('2026-12-31', '2027-01-01')).toEqual({ day: 31, month: 12, year: 2026 });
+  });
+});
+
+describe('validateLoan options (Historia 3.1 review)', () => {
+  const today = '2026-12-31';
+  it('accepts today + slackDays and an unchanged stored date, never later ones', () => {
+    expect(validateLoan({ to: 'Ana', since: '2027-01-01' }, today, { slackDays: 1 })).toMatchObject({ ok: true });
+    expect(validateLoan({ to: 'Ana', since: '2027-01-02' }, today, { slackDays: 1 })).toMatchObject({ date: 'date_future' });
+    expect(validateLoan({ to: 'Ana', since: '2027-01-02' }, today, { stored: '2027-01-02' })).toMatchObject({ ok: true });
+  });
+
+  it('adds days across months and years', () => {
+    expect(addDays('2026-12-31', 1)).toBe('2027-01-01');
+    expect(addDays('2024-02-28', 1)).toBe('2024-02-29');
+  });
+
+  it('reads a stored name as it is (the stores keep it clean)', () => {
+    expect(loanFromColumns('Ana María', '2026-12-30')).toEqual({ to: 'Ana María', since: '2026-12-30' });
+    expect(sameLoan({ to: 'Ana', since: today }, { to: 'Ana', since: today })).toBe(true);
+    expect(sameLoan(null, { to: 'Ana', since: today })).toBe(false);
   });
 });

@@ -26,7 +26,14 @@ jest.mock('@/data/hooks/use-user-book', () => ({
   useReadUserBook: () => mockReadUserBook,
 }));
 jest.mock('@/data/hooks/use-database-mode', () => ({ useDatabaseState: () => mockDatabase }));
-jest.mock('@expo/ui/community/datetime-picker', () => ({ DateTimePicker: () => null }));
+// The system's picker (iPhone in Jest): a stand-in that keeps its props, so a test can «pick».
+const mockPicker: { props: { onValueChange?: (event: unknown, date?: unknown) => void } | null } = { props: null };
+jest.mock('@expo/ui/community/datetime-picker', () => ({
+  DateTimePicker: (props: { onValueChange?: (event: unknown, date?: unknown) => void }) => {
+    mockPicker.props = props;
+    return null;
+  },
+}));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -168,6 +175,69 @@ describe('LoanBlock', () => {
     expect(mockSetLoan).toHaveBeenCalledTimes(2);
     expect(mockSetLoan).toHaveBeenLastCalledWith(BOOK, { to: 'Ana María', since: ANA.since });
     expect(pressable('Guardar')).toBeUndefined();
+  });
+
+  it('the system picker (iPhone): a picked Date is saved as its local YYYY-MM-DD; no Date changes nothing', async () => {
+    mockSetLoan.mockResolvedValue(ok({ userBookId: 'ub', change: 'loaned', previous: null }));
+    await render('read', null);
+    await act(async () => loanRow()!.props.onPress());
+    // Late in the evening, local time: still the 2nd here.
+    await act(async () => mockPicker.props!.onValueChange!({}, new Date(YEAR, 0, 2, 23, 30)));
+    await act(async () => mockPicker.props!.onValueChange!({}, undefined));
+    await act(async () => nameField().props.onChangeText('Ana'));
+    await act(async () => pressable('Guardar')!.props.onPress());
+    expect(mockSetLoan).toHaveBeenCalledWith(BOOK, { to: 'Ana', since: `${YEAR}-01-02` });
+  });
+
+  it('the name is cut by code points, never in the middle of an emoji, and too long says the limit', async () => {
+    await render('read', null);
+    await act(async () => loanRow()!.props.onPress());
+    await act(async () => nameField().props.onChangeText('😀'.repeat(500)));
+    expect([...nameField().props.value]).toHaveLength(400);
+    expect(nameField().props.value.endsWith('😀')).toBe(true);
+    await act(async () => pressable('Guardar')!.props.onPress());
+    expect(has('Escribe máximo 100 caracteres.')).toBe(true);
+  });
+
+  it('closes the Hoja when the Estado leaves Tengo, Leyendo and Leído', async () => {
+    await render('read', ANA);
+    await act(async () => loanRow()!.props.onPress());
+    expect(pressable('Guardar')).toBeDefined();
+    await act(async () => renderer!.update(tree('want', null)));
+    expect(pressable('Guardar')).toBeUndefined();
+    await act(async () => renderer!.update(tree('read', null)));
+    expect(pressable('Guardar')).toBeUndefined();
+  });
+
+  it('ignores a result that arrives after the Hoja closed, and opens again without the old failure', async () => {
+    let finish: (value: unknown) => void = () => {};
+    mockSetLoan.mockReturnValueOnce(new Promise((resolve) => (finish = resolve)));
+    await render('read', ANA);
+    await act(async () => loanRow()!.props.onPress());
+    await act(async () => pressable('Guardar')!.props.onPress());
+    // «Cerrar» while it writes; the failure that comes later is not shown.
+    await act(async () => pressable('Cerrar')!.props.onPress());
+    await act(async () => finish(err(appError('db_write_failed'))));
+    await act(async () => loanRow()!.props.onPress());
+    expect(has('No pudimos guardar el cambio en este dispositivo.')).toBe(false);
+    expect(pressable('Guardar')).toBeDefined();
+  });
+
+  it('a failed «Deshacer» says so under the row, with «Reintentar»', async () => {
+    mockClearLoan.mockResolvedValue(ok({ userBookId: 'ub', change: 'returned', previous: ANA }));
+    mockReadUserBook.mockResolvedValue(ok({ bookId: BOOK, status: 'read', loan: null }));
+    mockSetLoan
+      .mockResolvedValueOnce(err(appError('sync_network')))
+      .mockResolvedValue(ok({ userBookId: 'ub', change: 'loaned', previous: null }));
+    await render('read', ANA);
+    await act(async () => loanRow()!.props.onPress());
+    await act(async () => pressable('Ya me lo devolvieron')!.props.onPress());
+    await act(async () => pressable('Deshacer')!.props.onPress());
+    expect(has('No hay conexión.')).toBe(true);
+    await act(async () => pressable('Reintentar')!.props.onPress());
+    expect(mockSetLoan).toHaveBeenCalledTimes(2);
+    expect(mockSetLoan).toHaveBeenLastCalledWith(BOOK, ANA);
+    expect(has('No hay conexión.')).toBe(false);
   });
 
   it('online only without connection: the row is disabled and opens nothing', async () => {

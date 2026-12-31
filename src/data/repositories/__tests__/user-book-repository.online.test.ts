@@ -142,7 +142,11 @@ describe('createOnlineUserBookRepository', () => {
     clock += 1000;
     expect(await repo.saveBook(BOOK, 'want')).toEqual({ ok: true, value: { userBookId: ROW, change: 'restored' } });
     expect(remote.pushes[2]).toEqual([
-      expect.objectContaining({ row_id: ROW, op: 'restore', columns: { status: 'want', deleted_at: null } }),
+      expect.objectContaining({
+        row_id: ROW,
+        op: 'restore',
+        columns: { status: 'want', deleted_at: null, loaned_to: null, loaned_since: null },
+      }),
     ]);
     expect(remote.rows.size).toBe(1);
     expect(await repo.getByBookId(BOOK.id)).toMatchObject({ ok: true, value: { id: ROW, status: 'want' } });
@@ -322,9 +326,31 @@ describe('Prestado online (Historia 3.1)', () => {
     });
     expect(lastColumns()).toEqual({ status: 'abandoned', loaned_to: null, loaned_since: null });
     clock += 1000;
-    expect(await repository().setStatus(BOOK_ID, 'own', ANA)).toEqual({ ok: true, value: { userBookId: ROW, change: 'status' } });
+    expect(await repository().setStatus(BOOK_ID, 'own', { restoreLoan: ANA })).toEqual({ ok: true, value: { userBookId: ROW, change: 'status' } });
     expect(lastColumns()).toEqual({ status: 'own', loaned_to: 'Ana', loaned_since: '2026-12-30' });
     expect(await repository().getByBookId(BOOK_ID)).toMatchObject({ ok: true, value: { status: 'own', loan: ANA } });
+  });
+
+  it('removing clears the Prestado in the same entry; coming back in Tengo or Quiero brings none', async () => {
+    await repository().saveBook(BOOK, 'read');
+    clock += 1000;
+    await repository().setLoan(BOOK_ID, ANA);
+    clock += 1000;
+    await repository().removeFromLibrary(BOOK_ID);
+    expect(lastColumns()).toEqual({ deleted_at: '2026-12-31T10:00:02.000Z', loaned_to: null, loaned_since: null });
+    expect(remote.rows.get(ROW)).toMatchObject({ loaned_to: null, loaned_since: null });
+    clock += 1000;
+    expect(await repository().saveBook(BOOK, 'own')).toEqual({ ok: true, value: { userBookId: ROW, change: 'restored' } });
+    expect(await repository().getByBookId(BOOK_ID)).toMatchObject({ ok: true, value: { status: 'own', loan: null } });
+
+    // Removed by an old app (the Prestado kept on the server): back in Quiero, said as cleared.
+    Object.assign(remote.rows.get(ROW)!, { deleted_at: '2026-12-31T11:00:00.000Z', loaned_to: 'Ana', loaned_since: ANA.since });
+    clock += 1000;
+    expect(await repository().saveBook(BOOK, 'want')).toEqual({
+      ok: true,
+      value: { userBookId: ROW, change: 'restored', clearedLoan: ANA },
+    });
+    expect(lastColumns()).toEqual({ status: 'want', deleted_at: null, loaned_to: null, loaned_since: null });
   });
 
   it('fails with sync_network without connection, and the Prestado stays', async () => {

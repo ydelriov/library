@@ -5,12 +5,12 @@ import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { useDatabaseState } from '@/data/hooks/use-database-mode';
 import { useLibrary } from '@/data/hooks/use-library';
 import { useInitialPull, useSignInAgain, useSyncStatus } from '@/data/hooks/use-sync-status';
-import { loanDateParts, localDate } from '@/domain/loan';
 import type { LibraryEntry } from '@/domain/user-book';
 import { BookRow, BookRowList } from '@/ui/BookRow';
 import { Button } from '@/ui/Button';
 import { EmptyState } from '@/ui/EmptyState';
 import { FilterChips, type FilterChipOption } from '@/ui/FilterChips';
+import { loanRowText, useToday } from '@/ui/loan-text';
 import { NoticeBanner } from '@/ui/NoticeBanner';
 import { StatusSheet } from '@/ui/StatusSheet';
 import { Text } from '@/ui/Text';
@@ -47,6 +47,7 @@ function statusTarget(entry: LibraryEntry): StatusTarget {
   return {
     bookId: entry.userBook.bookId,
     status: entry.userBook.status,
+    loan: entry.userBook.loan,
     title: entry.title,
     language: entry.language,
   };
@@ -110,9 +111,9 @@ export function LibraryScreen({ onAdd, onOpen, bookHref }: LibraryScreenProps) {
     scope: TOAST_SCOPE,
     targets,
     // The row leaves the chosen chip: the chips take the Reader back once it is gone.
-    onChanged: (bookId, next) => {
+    onChanged: (bookId, next, loaned) => {
       // «Prestados»: a Libro moved to Quiero or Abandonado loses its Prestado, so it leaves.
-      if (!inFilter(filter, next, filter === 'loaned')) setLeaving(bookId);
+      if (!inFilter(filter, next, loaned)) setLeaving(bookId);
     },
   });
   const { labels, offline, offlineId } = change;
@@ -124,15 +125,10 @@ export function LibraryScreen({ onAdd, onOpen, bookHref }: LibraryScreenProps) {
     [labels, t],
   );
 
+  const today = useToday();
   /** «Prestado a Ana desde el 3 de enero» of a row (Historia 3.1), or null. */
-  const loanLine = (entry: LibraryEntry, today: string): string | null => {
-    const loan = entry.userBook.loan;
-    if (!loan || !isLoaned(entry)) return null;
-    const { day, month, year } = loanDateParts(loan.since, today);
-    const name = t(`loan.months.${month}`);
-    const date = year === null ? t('loan.date', { day, month: name }) : t('loan.dateWithYear', { day, month: name, year });
-    return t('loan.rowValue', { name: loan.to, date });
-  };
+  const loanLine = (entry: LibraryEntry): string | null =>
+    isLoaned(entry) ? loanRowText(t, entry.userBook.loan, today).text : null;
 
   const deadNotice =
     dead > 0 || sessionExpired ? (
@@ -254,7 +250,6 @@ export function LibraryScreen({ onAdd, onOpen, bookHref }: LibraryScreenProps) {
       : value === 'loaned'
         ? t('biblioteca.filterResultLoaned', { count: counts.loaned })
         : t('biblioteca.filterResult', { label: filterLabel(value), count: counts[value] });
-  const today = localDate(new Date());
 
   return (
     <>
@@ -291,7 +286,7 @@ export function LibraryScreen({ onAdd, onOpen, bookHref }: LibraryScreenProps) {
             const statusLabel = labels[entry.userBook.status];
             const author = entry.authors.join(', ');
             // In «Prestados», each row says who has it and since when (Historia 3.1).
-            const note = filter === 'loaned' ? loanLine(entry, today) : null;
+            const note = filter === 'loaned' ? loanLine(entry) : null;
             const rowLabel = author
               ? t('biblioteca.rowLabel', { title: entry.title, author, status: statusLabel })
               : t('biblioteca.rowLabelNoAuthor', { title: entry.title, status: statusLabel });

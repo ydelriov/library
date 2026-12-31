@@ -3051,7 +3051,8 @@ describe('Ficha del libro (Historia 2.8, Supabase simulated)', () => {
       await waitFor(() => serverRowOf(auth)?.deleted_at === null);
       const undone = pushedEntries(syncPushRequests).filter((entry) => entry.op === 'restore').at(-1);
       assert.equal(undone.row_id, rowId);
-      assert.deepEqual(undone.columns, { status: 'want', deleted_at: null });
+      // A restore never brings an old Prestado back (Historia 3.1): both columns null.
+      assert.deepEqual(undone.columns, { status: 'want', deleted_at: null, loaned_to: null, loaned_since: null });
 
       // Removed again, for the direct link below.
       await link.click();
@@ -3079,7 +3080,7 @@ describe('Ficha del libro (Historia 2.8, Supabase simulated)', () => {
       await waitFor(() => serverRowOf(auth)?.deleted_at === null);
       const restore = pushedEntries(syncPushRequests).filter((entry) => entry.op === 'restore').at(-1);
       assert.equal(restore.row_id, rowId);
-      assert.deepEqual(restore.columns, { status: 'want', deleted_at: null });
+      assert.deepEqual(restore.columns, { status: 'want', deleted_at: null, loaned_to: null, loaned_since: null });
       assert.equal(auth.serverRows.size, 1);
 
       // Agregar with a Libro already in the Biblioteca: says so, with a link to its Ficha.
@@ -3178,7 +3179,7 @@ describe('Ficha del libro (Historia 2.8, Supabase simulated)', () => {
       const restore = pushedEntries(syncPushRequests).at(-1);
       assert.equal(restore.op, 'restore');
       assert.equal(restore.row_id, rowId);
-      assert.deepEqual(restore.columns, { status: 'want', deleted_at: null });
+      assert.deepEqual(restore.columns, { status: 'want', deleted_at: null, loaned_to: null, loaned_since: null });
       assert.equal(auth.serverRows.size, 1);
       assert.deepEqual(await opfsEntries(page), []);
 
@@ -3823,6 +3824,16 @@ describe('Marcar un Libro como Prestado (Historia 3.1, Supabase simulated)', () 
   it('marks, edits, filters, returns with «Deshacer», and moving to Quiero removes it with «Deshacer» (OPFS)', async () => {
     const { context, page, auth, errors, syncPushRequests } = await newPage(390);
     serverRow(auth, CATALOG_BOOK, 'read', '2026-12-30T10:00:00.000Z');
+    // Privacy: the name may travel only in sync_push, never in any other request nor the console.
+    const leaks = [];
+    page.on('request', (request) => {
+      if (new URL(request.url()).pathname === '/rest/v1/rpc/sync_push') return;
+      const text = `${request.url()} ${request.postData() ?? ''}`;
+      if (/Ana(%20|\+| )Mar/.test(text)) leaks.push(request.url());
+    });
+    page.on('console', (message) => {
+      if (message.text().includes('Ana María')) leaks.push(`console: ${message.text()}`);
+    });
     try {
       await seedSession(page);
       await page.goto(`${baseUrl}/biblioteca`);
@@ -3955,7 +3966,9 @@ describe('Marcar un Libro como Prestado (Historia 3.1, Supabase simulated)', () 
       await page.reload();
       await loanRow(page, 'Prestado a Luis desde el 1 de enero').waitFor();
 
-      // The name never leaves for anything but sync_push.
+      // The name never left for anything but sync_push (nor the console).
+      assert.deepEqual(leaks, []);
+      assert.ok(pushedEntries(syncPushRequests).some((entry) => entry.columns.loaned_to === 'Ana María'));
       assert.deepEqual(errors, []);
     } finally {
       await context.close();

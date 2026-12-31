@@ -46,17 +46,26 @@ export function localDate(date: Date): string {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 }
 
+/** The calendar day `days` after `date` (`YYYY-MM-DD`). */
+export function addDays(date: string, days: number): string {
+  const [year, month, day] = date.split('-').map(Number);
+  return new Date(Date.UTC(year, month - 1, day + days)).toISOString().slice(0, 10);
+}
+
 /** Why a Prestado cannot be saved (each is said under its field). */
 export type LoanProblem = 'name_required' | 'name_too_long' | 'date_invalid' | 'date_future';
 
 /**
  * Checks what the Reader wrote in the Hoja «Prestado»: the cleaned name (1 to LOAN_NAME_MAX
- * characters) and a real date not after `today` (`YYYY-MM-DD`, the phone's local date). Returns the
- * Prestado to save, or the problem of each field.
+ * characters) and a real date not after `today` (`YYYY-MM-DD`, the phone's local date) plus
+ * `slackDays` (the repositories allow 1, like the server: a phone east of UTC). A date equal to the
+ * stored one (`stored`, unchanged) is always accepted, even if it is «tomorrow» here (written by a
+ * phone in another time zone). Returns the Prestado to save, or the problem of each field.
  */
 export function validateLoan(
   input: { to: string; since: string },
   today: string,
+  options: { stored?: string | null; slackDays?: number } = {},
 ): { ok: true; loan: Loan } | { ok: false; name: LoanProblem | null; date: LoanProblem | null } {
   const to = cleanLoanName(input.to);
   let name: LoanProblem | null = null;
@@ -64,7 +73,7 @@ export function validateLoan(
   else if ([...to].length > LOAN_NAME_MAX) name = 'name_too_long';
   let date: LoanProblem | null = null;
   if (!isCalendarDate(input.since)) date = 'date_invalid';
-  else if (input.since > today) date = 'date_future';
+  else if (input.since !== options.stored && input.since > addDays(today, options.slackDays ?? 0)) date = 'date_future';
   if (name || date) return { ok: false, name, date };
   return { ok: true, loan: { to, since: input.since } };
 }
@@ -77,9 +86,9 @@ export function loanFromColumns(loanedTo: unknown, loanedSince: unknown): Loan |
   if (typeof loanedTo !== 'string' || typeof loanedSince !== 'string') return null;
   // Postgres may answer a date with a time part in some clients: only the date counts.
   const since = loanedSince.slice(0, 10);
-  const to = cleanLoanName(loanedTo);
-  if (to === '' || !isCalendarDate(since)) return null;
-  return { to, since };
+  // As stored (already clean: the server and the local triggers refuse anything else).
+  if (loanedTo.trim() === '' || !isCalendarDate(since)) return null;
+  return { to: loanedTo, since };
 }
 
 /**
@@ -91,4 +100,9 @@ export function loanDateParts(since: string, today: string): { day: number; mont
   const [year, month, day] = since.split('-').map(Number);
   const currentYear = Number(today.slice(0, 4));
   return { day, month, year: year === currentYear ? null : year };
+}
+
+/** Whether two Prestados are the same (or both none). */
+export function sameLoan(a: Loan | null, b: Loan | null): boolean {
+  return a === null || b === null ? a === b : a.to === b.to && a.since === b.since;
 }

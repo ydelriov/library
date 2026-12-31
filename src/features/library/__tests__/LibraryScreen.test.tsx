@@ -403,7 +403,50 @@ describe('LibraryScreen: Chips de filtro and «Cambiar Estado» (Historia 2.7)',
       'Vuelve al Estado anterior y lo marca otra vez como Prestado',
     );
     await act(async () => pressable('Deshacer')!.props.onPress());
-    expect(mockSetStatus).toHaveBeenLastCalledWith('b-1', 'read', ana);
+    expect(mockSetStatus).toHaveBeenLastCalledWith('b-1', 'read', { restoreLoan: ana });
+  });
+
+  it('a failed «Deshacer» of a removed Prestado: «Reintentar» writes the Estado and the Prestado again', async () => {
+    const ana = { to: 'Ana', since: '2026-12-30' };
+    mockSetStatus
+      .mockResolvedValueOnce(ok({ userBookId: 'ub-1', change: 'status', clearedLoan: ana }))
+      .mockResolvedValueOnce(err(appError('db_write_failed')))
+      .mockResolvedValue(ok({ userBookId: 'ub-1', change: 'status' }));
+    mockState.library = {
+      status: 'ready',
+      value: [{ ...entry('1', 'Delirio', 'read'), userBook: { ...entry('1', 'Delirio', 'read').userBook, loan: ana } }],
+    };
+    await render();
+    await openSheet('Delirio');
+    await act(async () => statusButton('Quiero').props.onPress());
+    mockState.library = { status: 'ready', value: [entry('1', 'Delirio', 'want')] };
+    await rerender();
+    await act(async () => pressable('Deshacer')!.props.onPress());
+    expect(has('No pudimos guardar el cambio en este dispositivo.')).toBe(true);
+    await act(async () => pressable('Reintentar')!.props.onPress());
+    expect(mockSetStatus).toHaveBeenCalledTimes(3);
+    expect(mockSetStatus).toHaveBeenLastCalledWith('b-1', 'read', { restoreLoan: ana });
+  });
+
+  it('«Deshacer» does not give back a Prestado when another one arrived meanwhile', async () => {
+    const ana = { to: 'Ana', since: '2026-12-30' };
+    mockSetStatus.mockResolvedValue(ok({ userBookId: 'ub-1', change: 'status', clearedLoan: ana }));
+    mockState.library = {
+      status: 'ready',
+      value: [{ ...entry('1', 'Delirio', 'read'), userBook: { ...entry('1', 'Delirio', 'read').userBook, loan: ana } }],
+    };
+    await render();
+    await openSheet('Delirio');
+    await act(async () => statusButton('Quiero').props.onPress());
+    const undo = pressable('Deshacer')!.props.onPress;
+    // The screen goes; the download brought another Prestado (Luis).
+    await act(async () => renderer!.update(<SafeAreaProvider initialMetrics={METRICS}><ToastHost closeLabel="Cerrar" /></SafeAreaProvider>));
+    mockReadUserBook.mockResolvedValueOnce(
+      ok({ ...ENTRY.userBook, bookId: 'b-1', status: 'want', loan: { to: 'Luis', since: '2026-12-31' } }),
+    );
+    await act(async () => undo());
+    expect(mockSetStatus).toHaveBeenCalledTimes(1);
+    expect(has('Ese Libro cambió; no se deshizo.')).toBe(true);
   });
 
   it('an «unchanged» result shows no Toast', async () => {

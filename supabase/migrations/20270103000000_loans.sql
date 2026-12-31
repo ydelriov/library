@@ -1,9 +1,12 @@
 -- Historia 3.1: Prestado (FR-10). Aditiva.
 --   user_books.loaned_to     a quién se prestó el Libro (1 a 100 caracteres, sin espacios en los
---                            extremos); nota privada: nunca va a analítica ni a reportes de error.
+--                            extremos ni seguidos); nota privada: nunca va a analítica ni a reportes
+--                            de error.
 --   user_books.loaned_since  desde cuándo (fecha, no futura); las dos con valor o las dos null.
 --   sync_apply_user_book     acepta las dos columnas (LWW por columna con field_clock, como status
---                            y deleted_at): siempre juntas en una entrada; las comprueba.
+--                            y deleted_at): siempre juntas en una entrada; las comprueba. Invariante:
+--                            una fila en Quiero o Abandonado nunca guarda un Prestado (lo quita al
+--                            aplicar), así una app vieja que cambia el Estado no deja uno oculto.
 --   sync_entry_status        las cuenta al decidir applied / stale.
 --   sync_push                server_schema_version 2 (src/data/sync/schema-version.ts): las apps
 --                            nuevas bajan todo otra vez con las columnas; min_supported_version
@@ -15,7 +18,8 @@ alter table public.user_books
   add column loaned_since date,
   add constraint user_books_loan_pair check ((loaned_to is null) = (loaned_since is null)),
   add constraint user_books_loaned_to_length check (
-    loaned_to is null or (char_length(loaned_to) between 1 and 100 and loaned_to = btrim(loaned_to))
+    loaned_to is null
+    or (char_length(loaned_to) between 1 and 100 and loaned_to = regexp_replace(btrim(loaned_to), '\s+', ' ', 'g'))
   );
 
 comment on column public.user_books.loaned_to is
@@ -105,7 +109,7 @@ begin
     elsif jsonb_typeof(v_columns -> 'loaned_to') is distinct from 'string'
        or jsonb_typeof(v_columns -> 'loaned_since') is distinct from 'string'
        or char_length(v_columns ->> 'loaned_to') not between 1 and 100
-       or (v_columns ->> 'loaned_to') <> btrim(v_columns ->> 'loaned_to')
+       or (v_columns ->> 'loaned_to') <> regexp_replace(btrim(v_columns ->> 'loaned_to'), '\s+', ' ', 'g')
        or (v_columns ->> 'loaned_since') !~ '^\d{4}-\d{2}-\d{2}$' then
       raise exception 'invalid_value' using errcode = 'SY000';
     else
@@ -160,8 +164,9 @@ begin
       -- user_id is always the Reader's: its clock is not kept.
       v_clocks - 'user_id',
       (v_columns ->> 'deleted_at')::timestamptz,
-      v_columns ->> 'loaned_to',
-      (v_columns ->> 'loaned_since')::date
+      -- Never a Prestado in Quiero or Abandonado.
+      case when v_columns ->> 'status' in ('want', 'abandoned') then null else v_columns ->> 'loaned_to' end,
+      case when v_columns ->> 'status' in ('want', 'abandoned') then null else (v_columns ->> 'loaned_since')::date end
     )
     on conflict (id) do nothing;
     if found then
@@ -204,6 +209,18 @@ begin
       v_changed := true;
     end if;
   end loop;
+
+  -- Invariant: a row in Quiero or Abandonado keeps no Prestado (an app of protocol 1 changes the
+  -- Estado without clearing it). Its clock is the Estado's, so a later Prestado can still win.
+  if v_status in ('want', 'abandoned') and (v_loaned_to is not null or v_loaned_since is not null) then
+    v_loaned_to := null;
+    v_loaned_since := null;
+    v_field_clock := v_field_clock || jsonb_build_object(
+      'loaned_to', greatest(coalesce(v_field_clock ->> 'loaned_to', ''), v_field_clock ->> 'status'),
+      'loaned_since', greatest(coalesce(v_field_clock ->> 'loaned_since', ''), v_field_clock ->> 'status')
+    );
+    v_changed := true;
+  end if;
 
   -- Nothing newer: no update at all (server_seq stays, the download sends nothing again).
   if v_changed then

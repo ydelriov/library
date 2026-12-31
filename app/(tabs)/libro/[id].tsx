@@ -118,7 +118,7 @@ function Ficha({ bookId }: { bookId: string }) {
   const targets = useMemo<StatusTarget[] | null>(() => {
     if (userBook.status !== 'ready') return null;
     if (!row) return [];
-    return [{ bookId: row.bookId, status: row.status, title, language }];
+    return [{ bookId: row.bookId, status: row.status, loan: row.loan, title, language }];
   }, [language, row, title, userBook.status]);
   const change = useChangeStatus({ scope: TOAST_SCOPE, targets });
   const { offline, offlineId, labels } = change;
@@ -134,7 +134,10 @@ function Ficha({ bookId }: { bookId: string }) {
         showToast(t(`errors.${result.error.code}`), undefined, { scope: REMOVED_TOAST_SCOPE });
         return;
       }
-      showToast(t('biblioteca.savedIn', { status: labels[status] }), labels[status], { scope: REMOVED_TOAST_SCOPE });
+      const text = result.value.clearedLoan
+        ? t('loan.savedInCleared', { status: labels[status] })
+        : t('biblioteca.savedIn', { status: labels[status] });
+      showToast(text, labels[status], { scope: REMOVED_TOAST_SCOPE });
     });
   };
 
@@ -283,7 +286,7 @@ function Ficha({ bookId }: { bookId: string }) {
   // Prestado (Historia 3.1): its own feature, only in Tengo, Leyendo or Leído (it hides itself).
   const loan = row ? (
     <LoanBlock
-      key="loan"
+      key={`loan-${row.bookId}`}
       bookId={row.bookId}
       status={row.status}
       loan={row.loan}

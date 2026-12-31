@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { useOnline } from '@/data/hooks/use-connectivity';
 import { useDatabaseState } from '@/data/hooks/use-database-mode';
 import { useReadUserBook, useSetStatus } from '@/data/hooks/use-user-book';
-import type { Loan } from '@/domain/loan';
+import { canBeLoaned, sameLoan, type Loan } from '@/domain/loan';
 import { READING_STATUSES, type ReadingStatus } from '@/domain/reading-status';
 import type { AppErrorCode } from '@/domain/result';
 import type { StatusSheetProps } from '@/ui/StatusSheet';
@@ -14,6 +14,8 @@ import { hideToast, showToast, undoShortcutLabel, useToastScope } from '@/ui/Toa
 export interface StatusTarget {
   bookId: string;
   status: ReadingStatus;
+  /** Its Prestado now (Historia 3.1), or null; absent when the screen does not know it. */
+  loan?: Loan | null;
   title: string;
   /** BCP 47 language of the title, or null. */
   language: string | null;
@@ -34,7 +36,8 @@ export interface UseChangeStatusOptions {
    */
   targets: readonly StatusTarget[] | null;
   /** Told after a write changed the Estado, while the screen is mounted. */
-  onChanged?: (bookId: string, next: ReadingStatus) => void;
+  /** `loaned`: whether the Libro still has a Prestado after the write (Historia 3.1). */
+  onChanged?: (bookId: string, next: ReadingStatus, loaned: boolean) => void;
 }
 
 export interface ChangeStatus {
@@ -127,7 +130,7 @@ export function useChangeStatus({ scope, targets, onChanged }: UseChangeStatusOp
     const seq = ++state.seq;
     if (state.mounted) setFailure(null);
     // With a Prestado to give back («Deshacer» of a change that removed it), in the same write.
-    const result = restoreLoan ? await setStatus(bookId, next, restoreLoan) : await setStatus(bookId, next);
+    const result = restoreLoan ? await setStatus(bookId, next, { restoreLoan }) : await setStatus(bookId, next);
     if (seq !== state.seq || state.userId !== owner) return;
     if (!result.ok) {
       const code = result.error.code;
@@ -144,7 +147,11 @@ export function useChangeStatus({ scope, targets, onChanged }: UseChangeStatusOp
       return;
     }
     if (result.value.change === 'unchanged') return;
-    if (state.mounted) state.onChanged?.(bookId, next);
+    // The Prestado as the write left it: removed, written back, or as it was (kept only in Tengo,
+    // Leyendo and Leído).
+    const loanedBefore = (state.targets.find((item) => item.bookId === bookId)?.loan ?? null) !== null;
+    const loaned = result.value.clearedLoan ? false : restoreLoan ? true : loanedBefore && canBeLoaned(next);
+    if (state.mounted) state.onChanged?.(bookId, next, loaned);
     const label = labels[next];
     const shortcut = undoShortcutLabel();
     // The Prestado left with the Estado: said in the Toast, and «Deshacer» gives both back.
@@ -181,14 +188,20 @@ export function useChangeStatus({ scope, targets, onChanged }: UseChangeStatusOp
     const state = live.current;
     if (state.userId !== owner) return;
     let current: ReadingStatus | null;
+    let currentLoan: Loan | null | undefined;
     if (state.mounted) {
-      current = state.targets.find((item) => item.bookId === bookId)?.status ?? null;
+      const target = state.targets.find((item) => item.bookId === bookId);
+      current = target?.status ?? null;
+      currentLoan = target?.loan;
     } else {
       const read = await readUserBook(bookId);
       if (state.userId !== owner) return;
       current = read.ok ? (read.value?.status ?? null) : null;
+      currentLoan = read.ok ? read.value?.loan : undefined;
     }
-    if (current !== announced) {
+    // Another Prestado arrived meanwhile (another phone): giving back the old one would replace it.
+    const otherLoan = loan !== null && currentLoan != null && !sameLoan(currentLoan, loan);
+    if (current !== announced || otherLoan) {
       state.toastId = showToast(t('biblioteca.undoSkipped'), undefined, { scope });
       return;
     }

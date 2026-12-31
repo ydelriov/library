@@ -9,6 +9,8 @@ import { migrate } from '../../db/migrate';
 import { enqueueWrite as nativeEnqueueWrite } from '../../db/write-queue';
 import { enqueueWrite as webEnqueueWrite } from '../../db/write-queue.web';
 import { openNodeDatabase, type NodeTestDatabase } from '../../db/__tests__/node-database';
+import { addDays, localDate } from '@/domain/loan';
+
 import { createLocalUserBookRepository } from '../user-book-repository';
 
 const USER = '8d3c2f1e-5b6a-4c7d-9e8f-0a1b2c3d4e5f';
@@ -145,7 +147,8 @@ describe.each([
     expect(await db.getAllAsync('SELECT id FROM user_books', [])).toHaveLength(1);
     const entries = await outbox(db);
     expect(entries[1].op).toBe('restore');
-    expect(JSON.parse(entries[1].columns)).toEqual({ status: 'want', deleted_at: null });
+    // A restore never brings an old Prestado back (Historia 3.1).
+    expect(JSON.parse(entries[1].columns)).toEqual({ status: 'want', deleted_at: null, loaned_to: null, loaned_since: null });
   });
 
   it('changes the Estado with setStatus, without connection or Catálogo', async () => {
@@ -286,7 +289,7 @@ describe.each([
       ['delete', userBookId(USER, BOOK.id)],
       ['restore', userBookId(USER, BOOK.id)],
     ]);
-    expect(JSON.parse(entries[2].columns)).toEqual({ status: 'want', deleted_at: null });
+    expect(JSON.parse(entries[2].columns)).toEqual({ status: 'want', deleted_at: null, loaned_to: null, loaned_since: null });
   });
 
   it('a failed removal changes nothing (db_write_failed)', async () => {
@@ -446,7 +449,7 @@ describe.each([
     expect(await repository.getByBookId(BOOK.id)).toMatchObject({ ok: true, value: { status: 'want', loan: null } });
 
     // «Deshacer»: Estado and Prestado back in one entry.
-    expect(await repository.setStatus(BOOK.id, 'own', ANA)).toEqual({ ok: true, value: { userBookId: id, change: 'status' } });
+    expect(await repository.setStatus(BOOK.id, 'own', { restoreLoan: ANA })).toEqual({ ok: true, value: { userBookId: id, change: 'status' } });
     entries = await outbox(db);
     expect(entries).toHaveLength(2);
     expect(JSON.parse(entries[1].columns)).toEqual({ status: 'own', loaned_to: 'Ana', loaned_since: ANA.since });
@@ -458,12 +461,66 @@ describe.each([
     expect(await repository.setStatus(BOOK.id, 'abandoned')).toMatchObject({ ok: true, value: { clearedLoan: ANA } });
   });
 
-  it('removing a Libro keeps its Prestado columns untouched (only deleted_at)', async () => {
+  it('removing a Libro clears its Prestado in the same delete entry', async () => {
     const { db, repository } = await withBook('read');
     await repository.setLoan(BOOK.id, ANA);
     await repository.removeFromLibrary(BOOK.id);
-    expect(await db.getFirstAsync('SELECT loaned_to FROM user_books', [])).toEqual({ loaned_to: 'Ana' });
+    expect(await db.getFirstAsync('SELECT loaned_to, loaned_since FROM user_books', [])).toEqual({
+      loaned_to: null,
+      loaned_since: null,
+    });
+    const removal = (await outbox(db)).at(-1)!;
+    expect(removal.op).toBe('delete');
+    expect(Object.keys(JSON.parse(removal.columns)).sort()).toEqual(['deleted_at', 'loaned_since', 'loaned_to']);
     expect(await repository.setLoan(BOOK.id, ANA)).toMatchObject({ ok: false, error: { code: 'library_row_missing' } });
+  });
+
+  it.each(['own', 'want'] as const)(
+    'a removed Libro that kept a Prestado (an old app) comes back in %s without it, said as clearedLoan',
+    async (status) => {
+      const { db, repository } = await withBook('read');
+      // Removed by an app of protocol 1: deleted_at only, the Prestado kept.
+      await db.runAsync(
+        "UPDATE user_books SET loaned_to = 'Ana', loaned_since = '2026-12-30', deleted_at = '2026-12-31T00:00:00.000Z'",
+        [],
+      );
+      expect(await repository.saveBook(BOOK, status)).toEqual({
+        ok: true,
+        value: { userBookId: id, change: 'restored', clearedLoan: ANA },
+      });
+      expect(JSON.parse((await outbox(db)).at(-1)!.columns)).toEqual({
+        status,
+        deleted_at: null,
+        loaned_to: null,
+        loaned_since: null,
+      });
+      expect(await repository.getByBookId(BOOK.id)).toMatchObject({ ok: true, value: { status, loan: null } });
+    },
+  );
+
+  it('a Prestado kept in Quiero by an old app is cleared silently by the next change of Estado', async () => {
+    const { db, repository } = await withBook('want');
+    await db.runAsync("UPDATE user_books SET loaned_to = 'Ana', loaned_since = '2026-12-30'", []);
+    // Hidden while in Quiero; moving to Tengo does not bring it back.
+    expect(await repository.setStatus(BOOK.id, 'own')).toEqual({ ok: true, value: { userBookId: id, change: 'status' } });
+    expect(JSON.parse((await outbox(db)).at(-1)!.columns)).toEqual({ status: 'own', loaned_to: null, loaned_since: null });
+    expect(await repository.getByBookId(BOOK.id)).toMatchObject({ ok: true, value: { status: 'own', loan: null } });
+  });
+
+  it('accepts today + 1 (east of UTC) and an unchanged stored date; refuses today + 2', async () => {
+    const { db, repository } = await withBook('read');
+    const plus = (days: number) => addDays(localDate(new Date()), days);
+    expect(await repository.setLoan(BOOK.id, { to: 'Ana', since: plus(1) })).toMatchObject({ ok: true, value: { change: 'loaned' } });
+    expect(await repository.setLoan(BOOK.id, { to: 'Ana', since: plus(2) })).toMatchObject({
+      ok: false,
+      error: { code: 'loan_invalid' },
+    });
+    // Another phone stored a date two days ahead: changing only the name keeps it.
+    await db.runAsync('UPDATE user_books SET loaned_since = ?', [plus(2)]);
+    expect(await repository.setLoan(BOOK.id, { to: 'Ana María', since: plus(2) })).toMatchObject({
+      ok: true,
+      value: { change: 'loaned' },
+    });
   });
 });
 

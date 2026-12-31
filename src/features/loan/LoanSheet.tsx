@@ -7,11 +7,11 @@ import type { AppErrorCode } from '@/domain/result';
 import { Button } from '@/ui/Button';
 import { NoticeBanner } from '@/ui/NoticeBanner';
 import { Sheet } from '@/ui/Sheet';
+import { loanDateText } from '@/ui/loan-text';
 import { TextField } from '@/ui/TextField';
 import { spacing } from '@/ui/tokens';
 
 import { LoanDateField } from './LoanDateField';
-import { loanDateText } from './loan-text';
 
 export interface LoanSheetProps {
   /** The Prestado now (the form comes filled and offers «Ya me lo devolvieron»), or null. */
@@ -46,7 +46,7 @@ export function LoanSheet({ loan, today, busy, failure, offlineReason, onSave, o
   const base = useId().replace(/[^A-Za-z0-9_-]/g, '');
   const offlineId = `loan-offline-${base}`;
 
-  const check = () => validateLoan({ to: name, since }, today);
+  const check = () => validateLoan({ to: name, since }, today, { stored: loan?.since });
 
   const save = () => {
     if (busy || offlineReason) return;
@@ -60,7 +60,7 @@ export function LoanSheet({ loan, today, busy, failure, offlineReason, onSave, o
     onSave(checked.loan);
   };
 
-  const problem = (code: LoanProblem | null) => (code ? t(`loan.problem.${code}`) : null);
+  const problem = (code: LoanProblem | null) => (code ? t(`loan.problem.${code}`, { max: LOAN_NAME_MAX }) : null);
   const disabled = offlineReason !== null;
 
   return (
@@ -90,7 +90,9 @@ export function LoanSheet({ loan, today, busy, failure, offlineReason, onSave, o
         value={name}
         onChangeText={(text) => {
           // Long pastes are cut a little past the limit, so the field can say why.
-          setName(text.length > LOAN_NAME_MAX * 4 ? text.slice(0, LOAN_NAME_MAX * 4) : text);
+          // By code points: an emoji is never cut in half.
+          const points = [...text];
+          setName(points.length > LOAN_NAME_MAX * 4 ? points.slice(0, LOAN_NAME_MAX * 4).join('') : text);
         }}
         onBlur={() => {
           const checked = check();
@@ -109,10 +111,10 @@ export function LoanSheet({ loan, today, busy, failure, offlineReason, onSave, o
         hint={t('loan.sinceHint')}
         value={since}
         valueText={loanDateText(t, since, today)}
-        max={today}
+        max={loan && loan.since > today ? loan.since : today}
         onChange={(value) => {
           setSince(value);
-          const checked = validateLoan({ to: name, since: value }, today);
+          const checked = validateLoan({ to: name, since: value }, today, { stored: loan?.since });
           setErrors((before) => ({ ...before, date: checked.ok ? null : checked.date }));
         }}
         error={problem(errors.date)}

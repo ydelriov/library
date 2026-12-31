@@ -1,6 +1,6 @@
 import { DateTimePicker } from '@expo/ui/community/datetime-picker';
-import { useState } from 'react';
-import { Platform, Pressable, StyleSheet, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { AccessibilityInfo, Platform, Pressable, StyleSheet, View } from 'react-native';
 
 import { localDate } from '@/domain/loan';
 import { Icon } from '@/ui/icons/Icon';
@@ -40,15 +40,29 @@ function toDate(value: string): Date {
 export function LoanDateField({ label, hint, value, valueText, max, onChange, error }: LoanDateFieldProps) {
   const colors = useColors();
   const [open, setOpen] = useState(false);
-  const pick = (date: Date) => onChange(localDate(date));
+  // The picker may answer without a date (a dismissed dialog on some versions): nothing changes.
+  const pick = (date: unknown) => {
+    if (date instanceof Date && !Number.isNaN(date.getTime())) onChange(localDate(date));
+  };
+  // iPhone: VoiceOver has no live region; the error is said when it appears (Android uses the
+  // live region below).
+  useEffect(() => {
+    if (error && Platform.OS === 'ios') AccessibilityInfo.announceForAccessibility(error);
+  }, [error]);
   return (
     <View style={styles.container}>
       <Text variant="meta" weight="600">
         {label}
       </Text>
       {Platform.OS === 'ios' ? (
-        // The system's own control: VoiceOver reads its date and opens its calendar.
-        <View style={styles.ios}>
+        // One element for VoiceOver, named by «Desde» and the date; activating it opens the system's
+        // compact picker (at its center).
+        <View
+          accessible
+          accessibilityLabel={`${label}: ${valueText}`}
+          accessibilityHint={hint}
+          style={styles.ios}
+        >
           <DateTimePicker
             value={toDate(value)}
             mode="date"
@@ -86,6 +100,7 @@ export function LoanDateField({ label, hint, value, valueText, max, onChange, er
           mode="date"
           presentation="dialog"
           maximumDate={toDate(max)}
+          locale="es_CO"
           accentColor={colors.accent}
           onValueChange={(_event, date) => {
             setOpen(false);

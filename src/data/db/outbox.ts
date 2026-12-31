@@ -18,7 +18,12 @@ export type OutboxSettlement =
   | { seq: number; status: 'applied' | 'stale' }
   | { seq: number; status: 'rejected'; code: string };
 
-/** An entry moved to `outbox_dead`: only its table and the server's code (no ids, no values). */
+/**
+ * An entry moved to `outbox_dead`: only its table and the server's code (no ids, no values).
+ * `outbox_dead` itself keeps the entry's frozen columns — personal data such as a Prestado's name
+ * (`loaned_to`, Historia 3.1) — on this device only: they must never be reported (analytics, logs,
+ * error reports); report this shape instead.
+ */
 export interface DeadEntry {
   table: OutboxTable;
   code: string;

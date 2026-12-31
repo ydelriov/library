@@ -591,7 +591,8 @@ describe('Prestado (Historia 3.1)', () => {
       pushEntry({ seq: 10, table: 'user_books', rowId: ROW, op: 'upsert', columns: { loaned_to: 'Ana' }, createdAt: T2 }),
       { ...loan(11, 'Ana', '2026-05-30', T2), field_clock: { loaned_to: T2, loaned_since: T3 } },
       { ...loan(12, 'Ana', '2026-05-30', T2), columns: { loaned_to: 5, loaned_since: '2026-05-30' } } as unknown as PushEntry,
-      loan(13, 'A'.repeat(100), '2026-05-30', T2),
+      loan(13, 'Ana  María', '2026-05-30', T2),
+      loan(14, 'A'.repeat(100), '2026-05-30', T2),
     ]);
     expect(result).toEqual({
       results: [
@@ -606,7 +607,8 @@ describe('Prestado (Historia 3.1)', () => {
         { seq: 10, status: 'rejected', code: 'invalid_entry' },
         { seq: 11, status: 'rejected', code: 'invalid_entry' },
         { seq: 12, status: 'rejected', code: 'invalid_value' },
-        { seq: 13, status: 'applied' },
+        { seq: 13, status: 'rejected', code: 'invalid_value' },
+        { seq: 14, status: 'applied' },
       ],
     });
     expect((await stored())!.loaned_to).toBe('A'.repeat(100));
@@ -619,6 +621,53 @@ describe('Prestado (Historia 3.1)', () => {
     await expect(
       db.query(`update public.user_books set loaned_to = ' Ana ', loaned_since = '2026-05-30' where id = $1`, [ROW]),
     ).rejects.toMatchObject({ code: '23514' });
+    await expect(
+      db.query(`update public.user_books set loaned_to = 'Ana  María', loaned_since = '2026-05-30' where id = $1`, [ROW]),
+    ).rejects.toMatchObject({ code: '23514' });
+  });
+
+  it('accepts today and today + 1 (UTC, a phone east of UTC), refuses today + 2', async () => {
+    const { rows } = await db.query<{ today: string; next: string; after: string }>(
+      `select (now() at time zone 'UTC')::date::text as today,
+              ((now() at time zone 'UTC')::date + 1)::text as next,
+              ((now() at time zone 'UTC')::date + 2)::text as after`,
+    );
+    const [{ today, next, after }] = rows;
+    expect(await push([loan(2, 'Ana', today, T2)])).toEqual({ results: [{ seq: 2, status: 'applied' }] });
+    expect(await push([loan(3, 'Ana', next, T3)])).toEqual({ results: [{ seq: 3, status: 'applied' }] });
+    expect(await push([loan(4, 'Ana', after, '2026-06-01T10:20:00.000Z')])).toEqual({
+      results: [{ seq: 4, status: 'rejected', code: 'invalid_value' }],
+    });
+    expect((await stored())!.loaned_since).toBe(next);
+  });
+
+  it('never keeps a Prestado in Quiero or Abandonado: an old app’s Estado change clears it', async () => {
+    await push([loan(2, 'Ana', '2026-05-30', T2)]);
+    // Protocol 1: only the Estado, no Prestado columns.
+    expect(await push([statusChange(3, 'abandoned', T3)], READER, 1)).toEqual({
+      results: [{ seq: 3, status: 'applied' }],
+    });
+    const row = await stored();
+    expect(row).toMatchObject({ status: 'abandoned', loaned_to: null, loaned_since: null });
+    expect(row!.field_clock).toMatchObject({ loaned_to: T3, loaned_since: T3 });
+    // A Prestado that arrives while it is in Quiero/Abandonado does not land (stale).
+    expect(await push([loan(4, 'Luis', '2026-05-30', '2026-06-01T10:20:00.000Z')])).toEqual({
+      results: [{ seq: 4, status: 'stale' }],
+    });
+    expect(await stored()).toMatchObject({ loaned_to: null });
+    // A new row in Quiero with a Prestado is created without it.
+    const other = userBookId(READER, BOOK_2);
+    await push([
+      pushEntry({
+        seq: 5,
+        table: 'user_books',
+        rowId: other,
+        op: 'upsert',
+        columns: { user_id: READER, book_id: BOOK_2, created_at: T1, status: 'want', loaned_to: 'Ana', loaned_since: '2026-05-30' },
+        createdAt: T1,
+      }),
+    ]);
+    expect(await stored(other)).toMatchObject({ status: 'want', loaned_to: null, loaned_since: null });
   });
 
   it('accepts an app of the previous protocol version (it uploads without Prestado)', async () => {

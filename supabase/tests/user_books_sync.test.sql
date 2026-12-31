@@ -8,7 +8,7 @@
 --   Libro 9780306406157 = 4d2de942-0197-58c2-86cb-32585e3e96f4
 --   Libro 9788437604947 = ca47ee66-e3d3-585a-b0b8-62f642b9fa46
 begin;
-select plan(52);
+select plan(56);
 
 select has_table('public', 'user_books', 'user_books existe');
 select has_table('public', 'app_config', 'app_config existe');
@@ -127,6 +127,16 @@ insert into entries values
   ('loan_future', '{"seq":24,"table":"user_books","row_id":"0ebbb41f-2c30-5579-9f88-7ab33314e9b9","op":"upsert",
      "columns":{"loaned_to":"Ana","loaned_since":"2999-01-01"},
      "field_clock":{"loaned_to":"2026-06-01T11:01:00.000Z","loaned_since":"2026-06-01T11:01:00.000Z"}}'),
+  ('loan_spaces', '{"seq":26,"table":"user_books","row_id":"0ebbb41f-2c30-5579-9f88-7ab33314e9b9","op":"upsert",
+     "columns":{"loaned_to":"Ana  María","loaned_since":"2026-05-30"},
+     "field_clock":{"loaned_to":"2026-06-01T11:01:00.000Z","loaned_since":"2026-06-01T11:01:00.000Z"}}'),
+  ('loan_luis', '{"seq":28,"table":"user_books","row_id":"0ebbb41f-2c30-5579-9f88-7ab33314e9b9","op":"upsert",
+     "columns":{"loaned_to":"Luis","loaned_since":"2026-05-30"},
+     "field_clock":{"loaned_to":"2026-06-01T11:10:00.000Z","loaned_since":"2026-06-01T11:10:00.000Z"}}'),
+  ('own_old_app', '{"seq":27,"table":"user_books","row_id":"0ebbb41f-2c30-5579-9f88-7ab33314e9b9","op":"upsert",
+     "columns":{"status":"own"},"field_clock":{"status":"2026-06-01T11:08:00.000Z"}}'),
+  ('abandoned_old_app', '{"seq":29,"table":"user_books","row_id":"0ebbb41f-2c30-5579-9f88-7ab33314e9b9","op":"upsert",
+     "columns":{"status":"abandoned"},"field_clock":{"status":"2026-06-01T11:25:00.000Z"}}'),
   ('want_clears_loan', '{"seq":25,"table":"user_books","row_id":"0ebbb41f-2c30-5579-9f88-7ab33314e9b9","op":"upsert",
      "columns":{"status":"want","loaned_to":null,"loaned_since":null},
      "field_clock":{"status":"2026-06-01T11:05:00.000Z","loaned_to":"2026-06-01T11:05:00.000Z","loaned_since":"2026-06-01T11:05:00.000Z"}}');
@@ -281,6 +291,27 @@ select results_eq(
   $$ select status, loaned_to, loaned_since from public.user_books where id = '0ebbb41f-2c30-5579-9f88-7ab33314e9b9' $$,
   $$ values ('want'::text, null::text, null::date) $$,
   'pasar a Quiero quita el Prestado'
+);
+select is(
+  public.sync_push(2, (select jsonb_build_array(entry) from entries where name = 'loan_spaces')),
+  '{"results":[{"seq":26,"status":"rejected","code":"invalid_value"}]}'::jsonb,
+  'un nombre con espacios seguidos se rechaza'
+);
+-- Invariante: una app vieja (protocolo 1) que pasa a Abandonado no deja el Prestado.
+select is(
+  public.sync_push(1, (select jsonb_agg(entry) from entries where name in ('own_old_app', 'loan_luis', 'abandoned_old_app'))),
+  '{"results":[{"seq":27,"status":"stale"},{"seq":28,"status":"stale"},{"seq":29,"status":"applied"}]}'::jsonb,
+  'una app vieja pasa a Abandonado un Libro Prestado'
+);
+select results_eq(
+  $$ select status, loaned_to, loaned_since from public.user_books where id = '0ebbb41f-2c30-5579-9f88-7ab33314e9b9' $$,
+  $$ values ('abandoned'::text, null::text, null::date) $$,
+  'en Abandonado nunca queda un Prestado'
+);
+select ok(
+  (select field_clock ->> 'loaned_to' = '2026-06-01T11:25:00.000Z'
+   from public.user_books where id = '0ebbb41f-2c30-5579-9f88-7ab33314e9b9'),
+  'el Prestado quitado toma el reloj del Estado'
 );
 
 -- Escritura directa: nunca.
