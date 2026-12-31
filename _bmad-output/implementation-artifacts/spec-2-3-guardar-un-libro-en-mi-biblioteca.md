@@ -1,16 +1,37 @@
 ---
 title: 'Historia 2.3: Guardar un Libro en mi Biblioteca con un Estado'
-type: 'feature'
+type: feature
 created: '2026-12-31'
-status: 'in-review'
-baseline_revision: '09bb8734394f844aa11d58fa424886f5c5e54990'
+status: done
+baseline_revision: 09bb8734394f844aa11d58fa424886f5c5e54990
 review_loop_iteration: 0
 followup_review_recommended: false
 context:
-  - '{project-root}/_bmad-output/implementation-artifacts/epic-2-context.md'
-  - '{project-root}/_bmad-output/planning-artifacts/ux-designs/ux-library-2026-12-29/EXPERIENCE.md'
-warnings: [oversized]
-deferred: []
+- '{project-root}/_bmad-output/implementation-artifacts/epic-2-context.md'
+- '{project-root}/_bmad-output/planning-artifacts/ux-designs/ux-library-2026-12-29/EXPERIENCE.md'
+warnings:
+- oversized
+deferred:
+- summary: Biblioteca con LEFT JOIN o marcador cuando llegue un user_books sin su copia de books (bajada, 2.5).
+  evidence: listLibrary usa JOIN interno; hoy la copia se escribe en la misma transacción.
+  location: src/data/repositories/user-book-repository.ts
+  severity: medium
+- summary: Cambiar Estado desde la Fila (deslizar / «…») y desde la Ficha; Toast con Deshacer.
+  evidence: EXPERIENCE lo ubica en la Ficha y la Fila (2.7, 2.8).
+  location: src/features/library
+  severity: medium
+- summary: Selector de Estado como lista de botones con aria-pressed en la Hoja de Estado.
+  evidence: En Agregar es un grupo de radios con Guardar explícito (decisión de la spec); la Hoja de la Ficha sigue EXPERIENCE.
+  location: src/ui/StatusSelector.tsx
+  severity: low
+- summary: Prueba del estado de error de lectura de Biblioteca y su Reintentar.
+  evidence: use-library.test.tsx no provoca fallos de lectura.
+  location: src/data/hooks
+  severity: low
+- summary: Verificar la cola exclusiva en iPhone y Android reales.
+  evidence: Solo probada con el adaptador node:sqlite.
+  location: src/data/db/write-queue.ts
+  severity: medium
 ---
 
 <intent-contract>
@@ -80,6 +101,30 @@ deferred: []
 
 ## Review Triage Log
 
+### 2026-12-31 — Review pass
+- verdicts: 38 findings — high 1, medium 10, low 13, false 3, descriptive 7 (+4 deferred)
+- findings:
+  - `[high]` `[patch]` Error de lectura dejaba Guardar activo con Quiero y sobrescribía el Estado (BH, EC) — aviso con Reintentar y Guardar deshabilitado.
+  - `[medium]` `[patch]` Selector mostraba Quiero mientras cargaba (BH) — sin selección y deshabilitado.
+  - `[medium]` `[patch]` Doble toque guardaba dos veces; actualización tras desmontar (EC) — ref en vuelo y guarda de montaje.
+  - `[medium]` `[patch]` Cierre de sesión con escritura pendiente (EC) — drenar la cola antes de cerrar, con prueba.
+  - `[medium]` `[patch]` Escritura de perfil intercalada en la transacción web (EC) — pasa por la cola.
+  - `[medium]` `[patch]` Adaptador de prueba no distinguía txn de db (VG, BH) — txn distinto y db bloqueada durante la transacción.
+  - `[medium]` `[patch]` Guardia de columnas y coherencia op/deleted_at (BH) — reforzadas con pruebas.
+  - `[medium]` `[patch]` Reloj con empates de milisegundos (BH) — reloj monótono; sin esperas en pruebas.
+  - `[medium]` `[patch]` Toast no anunciado en iOS; Toast viejo al desbloquear; sin prueba de ocultar (BH, EC, VG) — announceForAccessibility, pausa, expiración y pruebas.
+  - `[medium]` `[patch]` Fallo de guardado sin prueba de aviso (VG) — prueba de componente.
+  - `[medium]` `[patch]` ids sin normalizar en columnas (BH, EC) — normalizados.
+  - `[low]` `[patch]` Guardar sin cambios decía «Guardado» y reescribía (BH, EC) — «Ya estaba en …» sin escrituras.
+  - `[low]` `[patch]` Interfaz Database con método exclusivo obligatorio (BH); use-local-query sin repositorio (EC); Home/End, nombre doble e ids fijos del Selector (BH); texto i18n duplicado y caso gemelo Deno (BH) — corregidos.
+  - `[medium]` `[defer]` user_books sin copia de books (BH) — 2.5.
+  - `[medium]` `[defer]` Cambiar Estado desde Fila/Ficha y Deshacer (IA) — 2.7/2.8.
+  - `[low]` `[defer]` Prueba de error de Biblioteca (VG).
+  - `[low]` `[reject]` created_at al restaurar (EC) — columna común inmutable; el orden por fecha de alta original es aceptable.
+  - `[low]` `[reject]` Claves foráneas locales (BH) — la copia del Catálogo y la bajada llegan en orden independiente.
+  - `[false]` `[reject]` Radios vs botones en Agregar (IA) — decisión explícita de la spec; diferido para la Hoja de la Ficha.
+  - descriptivos de alineación (IA, 7): sin acción adicional.
+
 ## Design Notes
 
 `field_clock` es un objeto JSON columna → `client_updated_at` (ISO, reloj del teléfono) de la última escritura local de esa columna; la 2.4 lo envía en `sync_push` para LWW por columna. Las `columns` del outbox se congelan al encolar (valores, no referencias), así un cambio posterior no altera una entrada pendiente. La copia local de `books` no entra al outbox: es Catálogo de solo lectura (lo baja la 2.5).
@@ -93,3 +138,10 @@ deferred: []
 - `npm run test:functions` -- expected: verdes (gemela de ids)
 - `npm run test:web` -- expected: verdes
 - `EXPO_OFFLINE=1 npx expo export --platform android` y `--platform ios`, y `npm run web:build` -- expected: compilan
+
+## Auto Run Result
+
+- **Cambio:** base local con Catálogo, `user_books`, outbox y `outbox_dead`; cola de escritura serializada (nativo exclusiva, web en memoria) con `field_clock` y outbox en una transacción; repositorio y hooks vivos; Selector de Estado, Guardar y Toast en Agregar; Biblioteca con Filas de libro. Modo solo con conexión: Guardar deshabilitado con motivo hasta la 2.4.
+- **Revisión:** 1 high, 10 medium y 13 low corregidos; 4 diferidos.
+- **Verificación:** lint, typecheck, `npm test` (590), `test:functions` (144), `test:web` (57), export Android, iOS y web: verdes.
+- **Riesgo residual:** cola exclusiva sin probar en dispositivo real.
