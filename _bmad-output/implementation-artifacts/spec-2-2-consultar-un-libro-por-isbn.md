@@ -2,7 +2,8 @@
 title: 'Historia 2.2: Consultar un Libro por ISBN en el Catálogo'
 type: 'feature'
 created: '2026-12-31'
-status: 'draft'
+status: 'in-progress'
+baseline_revision: 'e87552dc615c00816f763dc77041333ac08e2f6a'
 review_loop_iteration: 0
 followup_review_recommended: false
 context:
