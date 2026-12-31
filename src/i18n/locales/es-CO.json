@@ -393,5 +393,37 @@
       "author_too_many": "Puedes escribir hasta 20 autores."
     },
     "authorsParsed": "Autores: {{names}}"
+  },
+  "escaner": {
+    "title": "Escanear el ISBN",
+    "close": "Cerrar",
+    "closeHint": "Cierra el Escáner y vuelve a donde estabas",
+    "torch": "Linterna",
+    "torchOnHint": "Enciende la linterna del teléfono",
+    "torchOffHint": "Apaga la linterna del teléfono",
+    "aim": "Apunta al código de barras de la contraportada.",
+    "typeIsbn": "Escribir ISBN",
+    "typeIsbnHint": "Abre el campo para escribir el ISBN del libro",
+    "checking": "Abriendo la cámara…",
+    "notIsbn": "Ese código no es un ISBN.",
+    "read": "Leímos el ISBN {{isbn}}. Buscando…",
+    "searching": "Buscando el ISBN {{isbn}}…",
+    "foundTitle": "Encontramos este libro",
+    "found": "Encontramos «{{title}}».",
+    "inLibrary": "Ya está en tu Biblioteca",
+    "notFoundTitle": "No encontramos este ISBN",
+    "notFound": "No encontramos el ISBN {{isbn}}. ¿Lo creas tú? Ya llenamos el número.",
+    "offlineTitle": "Sin conexión",
+    "offline": "Sin conexión: no podemos buscar el ISBN {{isbn}} ahora. Puedes crearlo a mano con el número ya escrito.",
+    "errorTitle": "No pudimos buscarlo",
+    "createManually": "Crearlo a mano",
+    "createManuallyHint": "Abre el formulario para crear el libro, con este ISBN ya escrito",
+    "retry": "Reintentar",
+    "retryHint": "Vuelve a buscar este ISBN",
+    "resultClose": "Cerrar",
+    "deniedTitle": "Readi no puede usar la cámara",
+    "denied": "Para escanear el ISBN, permite el uso de la cámara en Ajustes. También puedes escribir el ISBN.",
+    "openSettings": "Abrir ajustes",
+    "openSettingsHint": "Abre los ajustes de Readi en el teléfono"
   }
 }

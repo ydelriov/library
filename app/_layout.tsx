@@ -96,6 +96,11 @@ export default function RootLayout() {
                   name="agregar"
                   options={{ presentation: 'modal', animation: reducedMotion ? 'none' : 'default' }}
                 />
+                {/* Historia 2.10: the Escáner (iPhone and Android), on the whole screen without the bar. */}
+                <Stack.Screen
+                  name="escaner"
+                  options={{ presentation: 'fullScreenModal', animation: reducedMotion ? 'none' : 'default' }}
+                />
                 {/* Old address of Perfil (Épica 1): redirects to the /perfil tab. Guarded, so a signed-out
                     visit falls back to the entry like any other screen. */}
                 <Stack.Screen name="profile" />

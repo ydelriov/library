@@ -2,7 +2,7 @@
 title: 'Historia 2.10: Escanear el ISBN con la cámara (solo móvil)'
 type: 'feature'
 created: '2026-12-31'
-status: 'in-progress'
+status: 'in-review'
 baseline_revision: 'e568a73b50887cb0843475bfec194014c8bb8f81'
 review_loop_iteration: 0
 followup_review_recommended: false
@@ -52,13 +52,13 @@ deferred: []
 ## Tasks & Acceptance
 
 **Execution:**
-- [ ] dependencia `expo-camera` (y `expo-haptics` opcional) con `EXPO_OFFLINE=1 npx expo install`; plugin y texto de permiso en `app.json` -- cámara
-- [ ] `src/features/scanner/scan-decision.ts` + pruebas -- código → ISBN válido o no; resultado de la consulta + estado de la Biblioteca → acción (mostrar, ya en Biblioteca, no encontrado, sin red) -- lógica
-- [ ] `src/features/scanner/ScannerCamera.tsx` (+ `.web.tsx` vacío) -- envoltorio fino de `CameraView` con permiso, linterna y pausa -- cámara
-- [ ] `src/features/scanner/ScannerScreen.tsx` + ruta de pantalla completa -- superposición con guía, controles accesibles, resultado en Hoja, estados de permiso, sin red y no encontrado; navegación a Ficha y a crear a mano -- UI
-- [ ] Botón Agregar en móvil abre el Escáner; web sin cambios -- navegación
-- [ ] `scan_unresolved` en `events.ts`; i18n -- analítica y textos
-- [ ] pruebas Jest del Escáner con la cámara simulada (lectura válida, código no ISBN, ya en Biblioteca, no encontrado con evento, sin red, permiso negado con «Abrir ajustes») y verificación de que la web no carga `expo-camera` (export web sin el módulo) -- verificación
+- [x] dependencia `expo-camera` (y `expo-haptics` opcional) con `EXPO_OFFLINE=1 npx expo install`; plugin y texto de permiso en `app.json` -- cámara
+- [x] `src/features/scanner/scan-decision.ts` + pruebas -- código → ISBN válido o no; resultado de la consulta + estado de la Biblioteca → acción (mostrar, ya en Biblioteca, no encontrado, sin red) -- lógica
+- [x] `src/features/scanner/ScannerCamera.tsx` (+ `.web.tsx` vacío) -- envoltorio fino de `CameraView` con permiso, linterna y pausa -- cámara
+- [x] `src/features/scanner/ScannerScreen.tsx` + ruta de pantalla completa -- superposición con guía, controles accesibles, resultado en Hoja, estados de permiso, sin red y no encontrado; navegación a Ficha y a crear a mano -- UI
+- [x] Botón Agregar en móvil abre el Escáner; web sin cambios -- navegación
+- [x] `scan_unresolved` en `events.ts`; i18n -- analítica y textos
+- [x] pruebas Jest del Escáner con la cámara simulada (lectura válida, código no ISBN, ya en Biblioteca, no encontrado con evento, sin red, permiso negado con «Abrir ajustes») y verificación de que la web no carga `expo-camera` (export web sin el módulo) -- verificación
 
 **Acceptance Criteria:**
 - Given `npm run lint`, `npm test`, `npm run typecheck`, `npm run test:functions`, `npm run test:web`, when se ejecutan, then pasan.

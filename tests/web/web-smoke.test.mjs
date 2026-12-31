@@ -37,6 +37,9 @@ const FORBIDDEN_IN_BUNDLE = [
   'ExpoSecureStore',
   'RNGoogleSignin',
   'ExpoAppleAuthentication',
+  // Historia 2.10: no Escáner on the web, so neither the camera nor haptics reach its bundle.
+  'ExpoCamera',
+  'ExpoHaptics',
 ];
 
 let server;
@@ -1617,6 +1620,21 @@ describe('main navigation and design system (Historia 2.1, Supabase simulated)',
       await page.getByRole('button', { name: 'Cerrar' }).click();
       await waitForPath(page, '/');
       await page.getByRole('heading', { name: 'Leyendo', level: 1 }).waitFor();
+    } finally {
+      await context.close();
+    }
+  });
+
+  it('has no Escáner on the web: Agregar opens the ISBN field and /escaner goes there', async () => {
+    const { context, page } = await newPage(390);
+    try {
+      await seedSession(page);
+      await page.goto(`${baseUrl}/escaner`);
+      await waitForPath(page, '/agregar');
+      await page.getByRole('heading', { name: 'Agregar un libro', level: 1 }).waitFor();
+      await page.getByRole('textbox', { name: 'ISBN' }).waitFor();
+      assert.equal(await page.getByRole('button', { name: 'Escribir ISBN' }).count(), 0);
+      assert.equal(await page.getByRole('button', { name: 'Linterna' }).count(), 0);
     } finally {
       await context.close();
     }

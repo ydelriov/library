@@ -21,6 +21,11 @@ export interface AnalyticsEvents {
     error_code?: AppErrorCode;
   };
   /**
+   * The Escáner read an ISBN that no source of the Catálogo knows (Historia 2.10): measures the
+   * Catálogo's coverage of scanned Libros (goal 80 %). No properties: never the ISBN.
+   */
+  scan_unresolved: Record<string, never>;
+  /**
    * An upload of pending changes failed for a transient reason (no network, server error); the
    * changes stay on the phone and are retried. Only the code.
    */
@@ -50,6 +55,7 @@ export type AnalyticsEventName = keyof AnalyticsEvents;
 /** Every declared event (tests check they are `snake_case`). */
 export const ANALYTICS_EVENT_NAMES = [
   'catalog_lookup_completed',
+  'scan_unresolved',
   'sync_failed',
   'outbox_dead_added',
   'sign_out_with_pending',

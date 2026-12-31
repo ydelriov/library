@@ -21,6 +21,8 @@ export interface IconButtonProps {
   hasPopup?: 'menu' | 'dialog';
   /** Whether what it opens is open now (`aria-expanded`; `expanded` on the phone). */
   expanded?: boolean;
+  /** A toggle that is on now (the Escáner's Linterna): `selected` on the phone, `aria-pressed` on the web. */
+  selected?: boolean;
   /** Web id of what it opens (`aria-controls`). */
   controls?: string;
   /** The button itself (e.g. to give it the focus back when its menu closes). */
@@ -38,6 +40,7 @@ export function IconButton({
   hasPopup,
   expanded,
   controls,
+  selected,
   buttonRef,
   onPress,
 }: IconButtonProps) {
@@ -48,7 +51,13 @@ export function IconButton({
       accessibilityLabel={label}
       accessibilityHint={hint}
       accessibilityState={
-        disabled || expanded !== undefined ? { ...(disabled ? { disabled } : {}), expanded } : undefined
+        disabled || expanded !== undefined || selected !== undefined
+          ? {
+              ...(disabled ? { disabled } : {}),
+              ...(expanded !== undefined ? { expanded } : {}),
+              ...(selected !== undefined ? { selected } : {}),
+            }
+          : undefined
       }
       // The phone announces it disabled; the web marks it `aria-disabled` and keeps it a Tab stop.
       disabled={Platform.OS === 'web' ? undefined : disabled}
@@ -60,6 +69,7 @@ export function IconButton({
       aria-haspopup={hasPopup}
       aria-expanded={expanded}
       aria-controls={controls}
+      aria-pressed={selected}
       onPress={() => {
         if (!disabled) onPress();
       }}

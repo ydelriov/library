@@ -15,7 +15,8 @@ export type IconName =
   | 'mas'
   | 'atras'
   | 'chevron'
-  | 'quitar';
+  | 'quitar'
+  | 'linterna';
 
 export interface IconProps {
   name: IconName;
@@ -112,6 +113,13 @@ const SHAPES: Record<IconName, (fill: Paint, stroke: Paint) => ReactNode> = {
   atras: (_fill, stroke) => <Path d="M15 5.5L8.5 12l6.5 6.5" {...NONE} {...stroke} />,
   // A chevron down: something opens (the Chip de Estado of the Ficha).
   chevron: (_fill, stroke) => <Path d="M6 9.5l6 6 6-6" {...NONE} {...stroke} />,
+  // Flashlight: the Escáner's Linterna.
+  linterna: (fill, stroke) => (
+    <>
+      <Path d="M7 3.5h10v3l-2.5 4v9a1 1 0 0 1-1 1h-3a1 1 0 0 1-1-1v-9L7 6.5z" {...fill} {...stroke} />
+      <Path d="M7 6.5h10M12 13.5v2" {...NONE} {...stroke} />
+    </>
+  ),
   // Trash can: «Quitar de mi Biblioteca».
   quitar: (fill, stroke) => (
     <>
