@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Platform, Pressable, ScrollView, StyleSheet, Text, useColorScheme, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { Platform, StyleSheet, View } from 'react-native';
 
 import {
   isAppleSignInAvailable,
@@ -14,14 +13,15 @@ import {
   signInWithGoogle,
 } from '@/data/auth/google';
 import { isAppErrorCode, type AppErrorCode, type AppError, type Result } from '@/domain/result';
+import { headingProps, visuallyHidden } from '@/ui/accessibility';
+import { Screen } from '@/ui/Screen';
+import { Text } from '@/ui/Text';
+import { TextLink } from '@/ui/TextLink';
+import { useTheme } from '@/ui/theme';
+import { Wordmark } from '@/ui/Wordmark';
 
 import { AppleSignInButton } from './AppleSignInButton';
-import {
-  palette,
-  ProviderButton,
-  providerStyles,
-  type FocusableState,
-} from './ProviderButton';
+import { ProviderButton } from './ProviderButton';
 
 // Outcomes that are not errors for the Reader: closing the sheet or a duplicate tap.
 const SILENT_CODES: readonly AppErrorCode[] = ['auth_cancelled', 'auth_in_progress'];
@@ -56,8 +56,7 @@ function initialErrorCode(value: unknown): AppErrorCode | null {
 
 export function SignInScreen({ initialError, initialProvider }: SignInScreenProps = {}) {
   const { t } = useTranslation();
-  const scheme = useColorScheme() === 'dark' ? 'dark' : 'light';
-  const colors = palette[scheme];
+  const { colors, dark } = useTheme();
   const googleConfigured = isGoogleSignInSupported() && isGoogleSignInConfigured();
   const appleConfigured = isAppleSignInConfigured();
   const [appleAvailable, setAppleAvailable] = useState(false);
@@ -120,18 +119,21 @@ export function SignInScreen({ initialError, initialProvider }: SignInScreenProp
   };
 
   return (
-    <SafeAreaView style={[styles.safeArea, { backgroundColor: colors.background }]}>
-      <ScrollView contentContainerStyle={styles.content}>
-        <View style={styles.column}>
-          <Text accessibilityRole="header" style={[styles.title, { color: colors.text }]}>
-            {t('signIn.title')}
+    <Screen centered>
+          <View style={styles.brand}>
+            <Wordmark label={t('brand.name')} />
+            <Text style={visuallyHidden} {...headingProps(1)}>
+              {t('signIn.title')}
+            </Text>
+          </View>
+          <Text variant="body" color="inkSecondary">
+            {t('signIn.body')}
           </Text>
-          <Text style={[styles.body, { color: colors.muted }]}>{t('signIn.body')}</Text>
 
           {/* Apple's own button on iPhone, a regular button on the web (AppleSignInButton.web.tsx)
               and on Android (web flow, no native button there). */}
           {appleAvailable && Platform.OS !== 'android' ? (
-            <AppleSignInButton {...appleProps} busy={loading === 'apple'} dark={scheme === 'dark'} />
+            <AppleSignInButton {...appleProps} busy={loading === 'apple'} dark={dark} />
           ) : null}
           {appleAvailable && Platform.OS === 'android' ? (
             <ProviderButton {...appleProps} loading={loading === 'apple'} />
@@ -149,40 +151,24 @@ export function SignInScreen({ initialError, initialProvider }: SignInScreenProp
 
           {errorCode ? (
             <View accessibilityLiveRegion="polite" style={styles.errorBox}>
-              <Text accessibilityRole="alert" style={[styles.error, { color: colors.error }]}>
+              <Text variant="body-sm" color="error" accessibilityRole="alert">
                 {t(`errors.${errorCode}`)}
               </Text>
               {RETRYABLE_CODES.includes(errorCode) ? (
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={t('signIn.retry')}
+                <TextLink
+                  label={t('signIn.retry')}
+                  role="button"
                   disabled={loading !== null}
                   onPress={() => handleSignIn(lastProvider)}
-                  style={({ focused }: FocusableState) => [
-                    styles.retry,
-                    focused ? [providerStyles.focusRing, { outlineColor: colors.focus }] : null,
-                  ]}
-                >
-                  <Text style={[styles.retryText, { color: colors.text }]}>{t('signIn.retry')}</Text>
-                </Pressable>
+                />
               ) : null}
             </View>
           ) : null}
-        </View>
-      </ScrollView>
-    </SafeAreaView>
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  safeArea: { flex: 1 },
-  content: { flexGrow: 1, justifyContent: 'center', padding: 24 },
-  // Readable column on wide screens (web, tablets); full width on phones.
-  column: { width: '100%', maxWidth: 480, alignSelf: 'center', gap: 16 },
-  title: { fontSize: 34, fontWeight: '700' },
-  body: { fontSize: 17 },
+  brand: { flexDirection: 'row', alignItems: 'center' },
   errorBox: { gap: 8 },
-  error: { fontSize: 16 },
-  retry: { minHeight: 44, justifyContent: 'center', alignSelf: 'flex-start' },
-  retryText: { fontSize: 17, fontWeight: '600', textDecorationLine: 'underline' },
 });

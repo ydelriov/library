@@ -1,11 +1,14 @@
 import { useTranslation } from 'react-i18next';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { getPrivacyContactEmail } from '@/data/config/privacy-contact';
 import { CURRENT_POLICY_VERSION } from '@/domain/policy';
+import { headingProps } from '@/ui/accessibility';
 import { Screen } from '@/ui/Screen';
+import { Text } from '@/ui/Text';
 import { TextLink } from '@/ui/TextLink';
 import { useColors } from '@/ui/theme';
+import { rounded, spacing } from '@/ui/tokens';
 
 const SECTIONS = [
   { key: 'controller' },
@@ -36,37 +39,37 @@ export function PrivacyPolicy({ onBack }: PrivacyPolicyProps) {
   return (
     <Screen>
       <TextLink label={t('privacy.back')} hint={t('privacy.backHint')} role="button" onPress={onBack} />
-      <Text accessibilityRole="header" style={[styles.title, { color: colors.text }]}>
+      <Text variant="headline-lg" {...headingProps(1)}>
         {t('privacy.title')}
       </Text>
-      <Text style={[styles.version, { color: colors.text }]}>
+      <Text variant="meta-strong" color="inkSecondary">
         {t('privacy.version', { version: CURRENT_POLICY_VERSION })}
       </Text>
-      <View style={[styles.notice, { borderColor: colors.border }]}>
-        <Text style={[styles.body, { color: colors.text }]}>{t('privacy.draftNotice')}</Text>
+      <View style={[styles.notice, { backgroundColor: colors.surfaceRaised }]}>
+        <Text variant="body-sm">{t('privacy.draftNotice')}</Text>
       </View>
-      <Text style={[styles.body, { color: colors.text }]}>{t('privacy.intro')}</Text>
+      <Text variant="body">{t('privacy.intro')}</Text>
 
       {SECTIONS.map((section) => (
         <View key={section.key} style={styles.section}>
-          <Text accessibilityRole="header" style={[styles.subtitle, { color: colors.text }]}>
+          <Text variant="title" {...headingProps(2)}>
             {t(`privacy.${section.key}.title`)}
           </Text>
           {'items' in section ? null : (
-            <Text style={[styles.body, { color: colors.text }]}>
+            <Text variant="body">
               {t(`privacy.${section.key}.body`, { contact })}
             </Text>
           )}
           {section.key === 'rights' ? (
-            <Text style={[styles.body, { color: colors.text }]}>{t('privacy.rights.body')}</Text>
+            <Text variant="body">{t('privacy.rights.body')}</Text>
           ) : null}
           {'items' in section
             ? section.items.map((item) => (
                 <View key={item} style={styles.item}>
-                  <Text style={[styles.body, { color: colors.text }]} importantForAccessibility="no">
+                  <Text variant="body" color="accent" importantForAccessibility="no">
                     •
                   </Text>
-                  <Text style={[styles.body, styles.itemText, { color: colors.text }]}>
+                  <Text variant="body" style={styles.itemText}>
                     {t(`privacy.${section.key}.items.${item}`)}
                   </Text>
                 </View>
@@ -74,7 +77,7 @@ export function PrivacyPolicy({ onBack }: PrivacyPolicyProps) {
             : null}
           {'after' in section
             ? section.after.map((key) => (
-                <Text key={key} style={[styles.body, { color: colors.text }]}>
+                <Text key={key} variant="body">
                   {t(`privacy.${section.key}.${key}`, { contact })}
                 </Text>
               ))
@@ -86,12 +89,8 @@ export function PrivacyPolicy({ onBack }: PrivacyPolicyProps) {
 }
 
 const styles = StyleSheet.create({
-  title: { fontSize: 34, fontWeight: '700' },
-  subtitle: { fontSize: 22, fontWeight: '600' },
-  version: { fontSize: 17, fontWeight: '600' },
-  body: { fontSize: 17, lineHeight: 24 },
-  notice: { borderWidth: 1, borderRadius: 12, padding: 16 },
-  section: { gap: 8 },
-  item: { flexDirection: 'row', gap: 8 },
+  notice: { borderRadius: rounded.card, padding: spacing['4'] },
+  section: { gap: spacing['2'] },
+  item: { flexDirection: 'row', gap: spacing['2'] },
   itemText: { flex: 1 },
 });

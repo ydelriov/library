@@ -34,7 +34,7 @@ export function AppleSignInButton({ label, hint, disabled, busy, dark, onPress }
             ? AppleAuthentication.AppleAuthenticationButtonStyle.WHITE
             : AppleAuthentication.AppleAuthenticationButtonStyle.BLACK
         }
-        cornerRadius={12}
+        cornerRadius={24}
         onPress={onPress}
         style={styles.button}
       />

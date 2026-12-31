@@ -1,0 +1,45 @@
+import type { IconName } from '../icons/Icon';
+
+export type DestinationKey = 'leyendo' | 'biblioteca' | 'descubrir' | 'perfil';
+
+export interface Destination {
+  key: DestinationKey;
+  /** Route name inside `app/(tabs)`. */
+  route: string;
+  /** Path without the web base URL. */
+  path: string;
+  icon: IconName;
+}
+
+/**
+ * The main destinations, in order (EXPERIENCE.md § Navegación principal). The bottom bar and the
+ * side rail are two presentations of this one list, so they never diverge. Agregar is not a
+ * destination: it opens a modal flow (ADD_INDEX places it in the middle of the bottom bar).
+ */
+export const DESTINATIONS: readonly Destination[] = [
+  { key: 'leyendo', route: 'index', path: '/', icon: 'leyendo' },
+  { key: 'biblioteca', route: 'biblioteca', path: '/biblioteca', icon: 'biblioteca' },
+  { key: 'descubrir', route: 'descubrir', path: '/descubrir', icon: 'descubrir' },
+  { key: 'perfil', route: 'perfil', path: '/perfil', icon: 'perfil' },
+];
+
+/** Position of Agregar in the bottom bar: Leyendo · Biblioteca · Agregar · Descubrir · Perfil. */
+export const ADD_INDEX = 2;
+
+/** A destination ready to draw: translated label, web href and whether it is the current one. */
+export interface NavItem {
+  key: DestinationKey;
+  label: string;
+  icon: IconName;
+  /** Web address (with the base URL, e.g. `/library/biblioteca` on GitHub Pages). */
+  href: string;
+  active: boolean;
+  onPress: () => void;
+  onLongPress?: () => void;
+}
+
+export interface NavAdd {
+  label: string;
+  hint: string;
+  onPress: () => void;
+}

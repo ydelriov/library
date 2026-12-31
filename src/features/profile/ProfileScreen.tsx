@@ -1,32 +1,38 @@
-import type { ReactNode } from 'react';
+import { useEffect, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Linking, StyleSheet, Text, View } from 'react-native';
+import { Linking, StyleSheet, View } from 'react-native';
 
 import { getPrivacyContactEmail, privacyContactMailto } from '@/data/config/privacy-contact';
 import { useDatabaseState } from '@/data/hooks/use-database-mode';
 import { useProfile } from '@/data/hooks/use-profile';
+import { headingProps } from '@/ui/accessibility';
+import { NoticeBanner } from '@/ui/NoticeBanner';
 import { Screen } from '@/ui/Screen';
+import { Text } from '@/ui/Text';
 import { TextLink } from '@/ui/TextLink';
-import { useColors } from '@/ui/theme';
 
 export interface ProfileScreenProps {
-  onBack: () => void;
   onOpenPolicy: () => void;
-  /** "Cerrar sesión" (features/auth), composed in app/profile.tsx. */
+  /** "Cerrar sesión" (features/auth), composed in app/(tabs)/perfil.tsx. */
   signOut: ReactNode;
+  /** Bumped by the route each time the Reader comes back to Perfil: the country is read again. */
+  visit?: number;
 }
 
 /**
- * Perfil: the Reader's country (read from the local database, or from Supabase in browsers without
- * offline mode; changing it is Épica 4), privacy policy, contact for questions and claims (Ley 1581)
- * and "Cerrar sesión".
+ * Perfil (a tab of the main navigation): the Reader's country (read from the local database, or
+ * from Supabase in browsers without offline mode; changing it is Épica 4), privacy policy, contact
+ * for questions and claims (Ley 1581) and "Cerrar sesión".
  */
-export function ProfileScreen({ onBack, onOpenPolicy, signOut }: ProfileScreenProps) {
+export function ProfileScreen({ onOpenPolicy, signOut, visit = 0 }: ProfileScreenProps) {
   const { t } = useTranslation();
-  const colors = useColors();
   const email = getPrivacyContactEmail();
   const profile = useProfile();
   const database = useDatabaseState();
+  const { reload } = profile;
+  useEffect(() => {
+    if (visit > 0) reload();
+  }, [visit, reload]);
 
   let country: string;
   if (profile.status === 'ready' && profile.profile) {
@@ -38,38 +44,23 @@ export function ProfileScreen({ onBack, onOpenPolicy, signOut }: ProfileScreenPr
   }
   const failed = profile.status === 'error' || (profile.status === 'ready' && !profile.profile);
 
-  // Discreet notice when the Reader's data is not kept on this device.
+  // Notice when the Reader's data is not kept on this device.
   let notice: string | null = null;
   if (database.onlineReason === 'unsupported_browser') notice = t('profile.onlineOnly');
   else if (database.onlineReason === 'db_unavailable') notice = t('errors.db_unavailable');
 
   return (
-    <Screen>
-      <TextLink label={t('profile.back')} hint={t('profile.backHint')} role="button" onPress={onBack} />
-      <Text accessibilityRole="header" style={[styles.title, { color: colors.text }]}>
+    <Screen inTabs>
+      <Text variant="headline-lg" {...headingProps(1)}>
         {t('profile.title')}
       </Text>
-      {notice ? (
-        <Text
-          role="status"
-          aria-live="polite"
-          accessibilityLiveRegion="polite"
-          style={[styles.notice, { color: colors.muted }]}
-        >
-          {notice}
-        </Text>
-      ) : null}
+      {notice ? <NoticeBanner text={notice} /> : null}
 
       <View style={styles.section}>
-        <Text accessibilityRole="header" style={[styles.subtitle, { color: colors.text }]}>
+        <Text variant="title" {...headingProps(2)}>
           {t('profile.countryTitle')}
         </Text>
-        <Text
-          role="status"
-          aria-live="polite"
-          accessibilityLiveRegion="polite"
-          style={[styles.body, { color: colors.text }]}
-        >
+        <Text variant="body" role="status" aria-live="polite" accessibilityLiveRegion="polite">
           {country}
         </Text>
         {failed ? (
@@ -83,7 +74,7 @@ export function ProfileScreen({ onBack, onOpenPolicy, signOut }: ProfileScreenPr
       </View>
 
       <View style={styles.section}>
-        <Text accessibilityRole="header" style={[styles.subtitle, { color: colors.text }]}>
+        <Text variant="title" {...headingProps(2)}>
           {t('profile.privacyTitle')}
         </Text>
         <TextLink
@@ -94,10 +85,12 @@ export function ProfileScreen({ onBack, onOpenPolicy, signOut }: ProfileScreenPr
       </View>
 
       <View style={styles.section}>
-        <Text accessibilityRole="header" style={[styles.subtitle, { color: colors.text }]}>
+        <Text variant="title" {...headingProps(2)}>
           {t('profile.contactTitle')}
         </Text>
-        <Text style={[styles.body, { color: colors.muted }]}>{t('profile.contactBody')}</Text>
+        <Text variant="body" color="inkSecondary">
+          {t('profile.contactBody')}
+        </Text>
         {email ? (
           <TextLink
             label={email}
@@ -105,7 +98,7 @@ export function ProfileScreen({ onBack, onOpenPolicy, signOut }: ProfileScreenPr
             onPress={() => void Linking.openURL(privacyContactMailto(email)).catch(() => {})}
           />
         ) : (
-          <Text style={[styles.body, { color: colors.text }]}>{t('profile.contactMissing')}</Text>
+          <Text variant="body">{t('profile.contactMissing')}</Text>
         )}
       </View>
 
@@ -115,9 +108,5 @@ export function ProfileScreen({ onBack, onOpenPolicy, signOut }: ProfileScreenPr
 }
 
 const styles = StyleSheet.create({
-  title: { fontSize: 34, fontWeight: '700' },
-  subtitle: { fontSize: 22, fontWeight: '600' },
-  body: { fontSize: 17 },
-  notice: { fontSize: 15 },
   section: { gap: 8 },
 });

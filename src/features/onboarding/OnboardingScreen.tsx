@@ -1,16 +1,17 @@
 import { useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { acceptConsent } from '@/data/auth/consent';
 import { recheckOnboarding, useOnboardingState } from '@/data/hooks/use-onboarding';
 import { DEFAULT_COUNTRY, type CountryCode } from '@/domain/countries';
 import { CURRENT_POLICY_VERSION } from '@/domain/policy';
 import type { AppErrorCode } from '@/domain/result';
+import { headingProps } from '@/ui/accessibility';
 import { Button } from '@/ui/Button';
 import { Screen } from '@/ui/Screen';
+import { Text } from '@/ui/Text';
 import { TextLink } from '@/ui/TextLink';
-import { useColors } from '@/ui/theme';
 
 import { CountryPicker } from './CountryPicker';
 
@@ -28,7 +29,6 @@ export interface OnboardingScreenProps {
  */
 export function OnboardingScreen({ onReadPolicy, signOut }: OnboardingScreenProps) {
   const { t } = useTranslation();
-  const colors = useColors();
   const [country, setCountry] = useState<CountryCode>(DEFAULT_COUNTRY);
   const [loading, setLoading] = useState(false);
   const [errorCode, setErrorCode] = useState<AppErrorCode | null>(null);
@@ -58,14 +58,16 @@ export function OnboardingScreen({ onReadPolicy, signOut }: OnboardingScreenProp
 
   return (
     <Screen>
-      <Text accessibilityRole="header" style={[styles.title, { color: colors.text }]}>
+      <Text variant="headline-lg" {...headingProps(1)}>
         {t('onboarding.title')}
       </Text>
-      <Text style={[styles.body, { color: colors.muted }]}>{t('onboarding.body')}</Text>
+      <Text variant="body" color="inkSecondary">
+        {t('onboarding.body')}
+      </Text>
 
       {unverified ? (
         <View accessibilityLiveRegion="polite" style={styles.section}>
-          <Text accessibilityRole="alert" style={[styles.body, { color: colors.error }]}>
+          <Text variant="body" color="error" accessibilityRole="alert">
             {t('onboarding.unverified')}
           </Text>
           <Button
@@ -79,18 +81,20 @@ export function OnboardingScreen({ onReadPolicy, signOut }: OnboardingScreenProp
       ) : null}
 
       <View style={styles.section}>
-        <Text accessibilityRole="header" style={[styles.subtitle, { color: colors.text }]}>
+        <Text variant="title" {...headingProps(2)}>
           {t('onboarding.countryLabel')}
         </Text>
-        <Text style={[styles.body, { color: colors.muted }]}>{t('onboarding.countryHelp')}</Text>
+        <Text variant="body" color="inkSecondary">
+          {t('onboarding.countryHelp')}
+        </Text>
         <CountryPicker value={country} disabled={loading} onChange={setCountry} />
       </View>
 
       <View style={styles.section}>
-        <Text accessibilityRole="header" style={[styles.subtitle, { color: colors.text }]}>
+        <Text variant="title" {...headingProps(2)}>
           {t('onboarding.consentTitle')}
         </Text>
-        <Text style={[styles.body, { color: colors.text }]}>
+        <Text variant="body">
           {t('onboarding.consentBody', { version: CURRENT_POLICY_VERSION })}
         </Text>
         <TextLink
@@ -110,14 +114,16 @@ export function OnboardingScreen({ onReadPolicy, signOut }: OnboardingScreenProp
 
       {errorCode ? (
         <View accessibilityLiveRegion="polite">
-          <Text accessibilityRole="alert" style={[styles.error, { color: colors.error }]}>
+          <Text variant="body-sm" color="error" accessibilityRole="alert">
             {t(`errors.${errorCode}`)}
           </Text>
         </View>
       ) : null}
 
       <View style={styles.section}>
-        <Text style={[styles.body, { color: colors.muted }]}>{t('onboarding.signOutTitle')}</Text>
+        <Text variant="body" color="inkSecondary">
+          {t('onboarding.signOutTitle')}
+        </Text>
         {signOut}
       </View>
     </Screen>
@@ -125,9 +131,5 @@ export function OnboardingScreen({ onReadPolicy, signOut }: OnboardingScreenProp
 }
 
 const styles = StyleSheet.create({
-  title: { fontSize: 34, fontWeight: '700' },
-  subtitle: { fontSize: 22, fontWeight: '600' },
-  body: { fontSize: 17 },
   section: { gap: 12 },
-  error: { fontSize: 16 },
 });
