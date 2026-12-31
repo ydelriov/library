@@ -56,7 +56,7 @@ development_status:
   2-8-ficha-del-libro: review
   2-9-crear-un-libro-a-mano: review
   2-10-escanear-el-isbn-con-la-cámara-solo-móvil: review
-  2-11-buscar-libros-por-título-o-autor: backlog
+  2-11-buscar-libros-por-título-o-autor: in-progress
   epic-2-retrospective: optional
 
   epic-3: backlog

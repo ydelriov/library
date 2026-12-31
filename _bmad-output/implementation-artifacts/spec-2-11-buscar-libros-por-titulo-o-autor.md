@@ -2,7 +2,8 @@
 title: 'Historia 2.11: Buscar Libros por título o autor'
 type: 'feature'
 created: '2026-12-31'
-status: 'draft'
+status: 'in-progress'
+baseline_revision: 'a457abfa32e9b0aa8346023d594f55ecdfed0f3b'
 review_loop_iteration: 0
 followup_review_recommended: false
 context:
