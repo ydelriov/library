@@ -2,7 +2,8 @@
 title: 'Historia 3.2: Crear, renombrar y borrar Listas'
 type: 'feature'
 created: '2026-12-31'
-status: 'draft'
+status: 'in-progress'
+baseline_revision: 'f8388c6e647f337265ccfeb9df6feb52d05f0ef3'
 review_loop_iteration: 0
 followup_review_recommended: false
 context:
