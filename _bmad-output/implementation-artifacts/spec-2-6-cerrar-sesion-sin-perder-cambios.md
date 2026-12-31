@@ -1,15 +1,35 @@
 ---
 title: 'Historia 2.6: Cerrar sesión sin perder cambios'
-type: 'feature'
+type: feature
 created: '2026-12-31'
-status: 'in-review'
-baseline_revision: 'ea1ec99c7f6784421fcc8c817a254c0255d13b4c'
+status: done
+baseline_revision: ea1ec99c7f6784421fcc8c817a254c0255d13b4c
 review_loop_iteration: 0
 followup_review_recommended: false
 context:
-  - '{project-root}/_bmad-output/implementation-artifacts/epic-2-context.md'
-  - '{project-root}/_bmad-output/implementation-artifacts/spec-2-4-subir-mis-cambios-al-servidor.md'
-deferred: []
+- '{project-root}/_bmad-output/implementation-artifacts/epic-2-context.md'
+- '{project-root}/_bmad-output/implementation-artifacts/spec-2-4-subir-mis-cambios-al-servidor.md'
+deferred:
+- summary: Cerrar la Hoja deslizando hacia abajo.
+  evidence: EXPERIENCE lo pide; los demás cierres funcionan.
+  location: src/ui/Sheet.tsx
+  severity: low
+- summary: Detectar falta de red en iPhone/Android (expo-network).
+  evidence: En nativo se intenta subir y se cae en la Hoja tras el fallo o 15 s.
+  location: src/data/sync/connectivity.ts
+  severity: low
+- summary: Toast de fallo no visible en una pestaña bloqueada.
+  evidence: El layout no monta el anfitrión de Toast ahí.
+  location: app/_layout.tsx
+  severity: low
+- summary: Página de entrada sin conexión en web puede no cargar tras cerrar sesión.
+  evidence: El export web carga cada página por separado; previo a 2.6.
+  location: web export
+  severity: low
+- summary: Verificar la Hoja en dispositivos reales (foco al título, encima del modal de Agregar).
+  evidence: Solo probado en Jest y Chromium.
+  location: src/ui/Sheet.tsx
+  severity: medium
 ---
 
 <intent-contract>
@@ -70,6 +90,24 @@ deferred: []
 
 ## Review Triage Log
 
+### 2026-12-31 — Review pass
+- verdicts: 32 findings — high 2, medium 11, low 8, false 1, descriptive 10 (+5 deferred)
+- findings:
+  - `[high]` `[patch]` Pestaña bloqueada cerraba la sesión compartida sin avisar (BH, EC) — Hoja con texto de otra pestaña y confirmación.
+  - `[high]` `[patch]` Base borrada si no se podía leer la sesión guardada (BH, EC) — devuelve failed y conserva la base.
+  - `[medium]` `[patch]` Subida con tiempo agotado seguía sobre una base por borrar; conteos viejos (BH, EC) — espera acotada (10 s) y reconteo al confirmar.
+  - `[medium]` `[patch]` Solo cambios rechazados se borraban sin preguntar ni registrar (BH, EC) — Hoja y evento.
+  - `[medium]` `[patch]` Texto «sin conexión» en casos que no lo eran (BH, EC, VG) — texto por motivo.
+  - `[medium]` `[patch]` Sin estado de carga ni aviso de fallo (BH, EC) — fase preparing, carga en la Hoja, Toast de fallo.
+  - `[medium]` `[patch]` Sin reintentar subir desde la Hoja (BH) — «Reintentar subir» y reintento al volver la red.
+  - `[medium]` `[patch]` Botón destructivo parecía deshabilitado (BH) — borde y texto de error, prueba de contraste.
+  - `[medium]` `[patch]` Inicio en frío no contaba la base guardada (VG) — abre y cuenta; prueba corregida.
+  - `[medium]` `[patch]` account_deleted fuera del candado (EC) — pasa por el flujo.
+  - `[medium]` `[patch]` «Volver a entrar», pestaña bloqueada y línea de rechazados sin pruebas (VG) — pruebas nuevas.
+  - `[low]` `[patch]` throws en track/forget dejaban el estado atascado; «Volver a entrar» activo con el flujo ocupado; texto repetido y redacción distinta a Perfil (BH, EC) — corregidos.
+  - `[low]` `[defer]` Deslizar para cerrar, red en nativo, Toast en pestaña bloqueada, entrada web sin red, dispositivos reales.
+  - descriptivos de alineación (IA, 10): sin acción adicional.
+
 ## Design Notes
 
 El borrado de la base usa `deleteSessionDatabase(uid)` de la 2.4 (drena la cola, cierra y borra el archivo / OPFS). El orden es: subir (si procede) → decidir → `signOut` → borrar base → limpiar estados; así un fallo a mitad nunca deja la base borrada con la sesión viva.
@@ -83,3 +121,10 @@ El borrado de la base usa `deleteSessionDatabase(uid)` de la 2.4 (drena la cola,
 - `npm run test:functions` -- expected: verdes
 - `npm run test:web` -- expected: verdes
 - `EXPO_OFFLINE=1 npx expo export --platform android` y `--platform ios`, y `npm run web:build` -- expected: compilan
+
+## Auto Run Result
+
+- **Cambio:** flujo único de cierre de sesión (contar, subir con tope, confirmar en Hoja con motivo y conteo, cerrar sesión y luego borrar la base), Hoja modal accesible, botón destructivo, avisos de fallo; todos los puntos de salida pasan por el flujo.
+- **Revisión:** 2 high, 11 medium y 8 low corregidos; 5 diferidos.
+- **Verificación:** lint, typecheck, `npm test` (794), `test:functions` (144), `test:web` (69), export Android, iOS y web: verdes.
+- **Riesgo residual:** Hoja y borrado sin probar en dispositivo real.
