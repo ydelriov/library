@@ -29,7 +29,7 @@
 # - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
 # - Retrospective appends its action items to action_items; the status view surfaces open ones
 generated: 12-16-2026 21:43
-last_updated: 12-31-2026 00:35
+last_updated: 12-31-2026 01:36
 project: library
 project_key: NOKEY
 tracking_system: file-system
@@ -46,7 +46,7 @@ development_status:
   epic-1-retrospective: optional
 
   epic-2: in-progress
-  2-1-navegación-principal-y-design-system: in-progress
+  2-1-navegación-principal-y-design-system: review
   2-2-consultar-un-libro-por-isbn-en-el-catálogo: backlog
   2-3-guardar-un-libro-en-mi-biblioteca-con-un-estado: backlog
   2-4-subir-mis-cambios-al-servidor: backlog
