@@ -191,8 +191,8 @@ export function openSessionDatabase(userId: string): Promise<DatabaseState> {
 
 /**
  * Closes the open database (sign-out, or no Reader) and frees the web tab lock. The file stays on
- * the device: deleting it on sign-out is Historia 2.6. Work still running for that Reader can no
- * longer reopen it.
+ * the device; the sign-out flow (src/data/auth/sign-out-flow.ts, Historia 2.6) deletes it afterwards
+ * with deleteSessionDatabase. Work still running for that Reader can no longer reopen it.
  */
 export function closeSessionDatabase(): Promise<void> {
   currentUserId = null;

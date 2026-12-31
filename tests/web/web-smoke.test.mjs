@@ -86,7 +86,8 @@ function fakeSession(userId = 'smoke-user') {
  * Libro embedded; with `server_seq=gt.N` it is the download (Historia 2.5: rows after the cursor,
  * deleted too; `auth.pull` = `offline` fails it), and `GET /rest/v1/books` answers the Catálogo
  * (`auth.catalogBook` plus `auth.serverBooks`). `auth.serverSeq` is the server's last
- * `server_seq`. `auth.minVersion`: `app_config.min_supported_version` (default 1). All of them
+ * `server_seq`. `auth.minVersion`: `app_config.min_supported_version` (default 1). `auth.logout` =
+ * `offline` fails the sign-out request (`/auth/v1/logout`). All of them
  * can change mid-test.
  */
 async function newPage(width = 1440, options = {}, contextOptions = {}) {
@@ -382,6 +383,10 @@ async function routeSupabase(page, auth) {
         contentType: 'application/json',
         body: JSON.stringify(rows),
       });
+      return;
+    }
+    if (url.pathname === '/auth/v1/logout' && auth.logout === 'offline') {
+      await route.abort('internetdisconnected');
       return;
     }
     if (url.pathname === '/rest/v1/app_config' && request.method() === 'GET') {
@@ -2313,6 +2318,160 @@ describe('Ver mi Biblioteca en otro teléfono (Historia 2.5, Supabase simulated)
       auth.pull = 'ok';
       await page.getByRole('button', { name: 'Reintentar' }).click();
       await libraryRow(page).filter({ hasText: 'Lo que no tiene nombre' }).waitFor();
+      assert.deepEqual(errors, []);
+    } finally {
+      await context.close();
+    }
+  });
+});
+
+describe('Cerrar sesión sin perder cambios (Historia 2.6, Supabase simulated)', () => {
+  function isbnField(page) {
+    return page.getByRole('textbox', { name: 'ISBN' });
+  }
+
+  function libraryRow(page) {
+    return page.getByRole('list', { name: 'Tus libros' }).getByRole('listitem');
+  }
+
+  function signOutSheet(page) {
+    return page.getByRole('dialog', { name: 'Cambios sin subir' });
+  }
+
+  /** What `navigator.onLine` says, with the `online` / `offline` event (until the next load). */
+  async function setBrowserOnline(page, online) {
+    await page.evaluate((value) => {
+      Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => value });
+      globalThis.dispatchEvent(new Event(value ? 'online' : 'offline'));
+    }, online);
+  }
+
+  async function saveFromAgregar(page) {
+    await page.getByRole('button', { name: 'Agregar', exact: true }).click();
+    await isbnField(page).fill('9789584271136');
+    await isbnField(page).press('Enter');
+    await page.getByRole('heading', { name: 'Lo que no tiene nombre', level: 2 }).waitFor();
+    await page
+      .getByRole('radiogroup', { name: 'Estado' })
+      .locator('[aria-checked="true"]', { hasText: 'Quiero' })
+      .waitFor();
+    await page.getByRole('button', { name: 'Guardar' }).click();
+    await libraryRow(page).waitFor();
+  }
+
+  /** Signs in again as `smoke-user` (a stored session) and opens the Biblioteca. */
+  async function signInAgain(page) {
+    await page.evaluate(([key, value]) => localStorage.setItem(key, value), [
+      SESSION_KEY,
+      JSON.stringify(fakeSession('smoke-user')),
+    ]);
+    await page.goto(`${baseUrl}/biblioteca`);
+  }
+
+  it('with pending changes and network uploads them first, signs out and deletes the local database (OPFS)', async () => {
+    const { context, page, auth, errors, syncPushRequests, pullRequests } = await newPage(390, { syncPush: 'offline' });
+    try {
+      await seedSession(page);
+      await page.goto(`${baseUrl}/biblioteca`);
+      await page.getByRole('heading', { name: 'Tu Biblioteca está vacía.' }).waitFor();
+      await saveFromAgregar(page);
+      await waitFor(() => syncPushRequests.length >= 1);
+      await profileLink(page).click();
+      await page.getByText('1 cambio por subir').waitFor();
+
+      // The server is reachable again: signing out uploads first, then leaves.
+      auth.syncPush = 'ok';
+      await page.getByRole('button', { name: 'Cerrar sesión' }).click();
+      await page.getByRole('button', { name: 'Continuar con Google' }).waitFor();
+      assert.equal(await signOutSheet(page).count(), 0);
+      assert.equal(auth.serverRows.size, 1);
+      assert.equal(await page.evaluate((key) => localStorage.getItem(key), SESSION_KEY), null);
+
+      // Back on this device: a new local database (its download starts from the beginning) and the
+      // Biblioteca comes from the server.
+      const before = pullRequests.length;
+      await signInAgain(page);
+      await libraryRow(page).filter({ hasText: 'Lo que no tiene nombre' }).waitFor();
+      await waitFor(() => pullRequests.length > before);
+      assert.equal(new URL(pullRequests[before]).searchParams.get('server_seq'), 'gt.0');
+      assert.deepEqual(errors, []);
+    } finally {
+      await context.close();
+    }
+  });
+
+  it('offline with pending changes asks with the count; Cancelar keeps them, confirming loses them (OPFS)', async () => {
+    const { context, page, auth, errors, syncPushRequests } = await newPage(390, { syncPush: 'offline' });
+    try {
+      await seedSession(page);
+      await page.goto(`${baseUrl}/biblioteca`);
+      await page.getByRole('heading', { name: 'Tu Biblioteca está vacía.' }).waitFor();
+      await saveFromAgregar(page);
+      await waitFor(() => syncPushRequests.length >= 1);
+      await profileLink(page).click();
+      await page.getByText('1 cambio por subir').waitFor();
+
+      // The browser says it is offline (the page's own files stay at hand, as from the cache).
+      await setBrowserOnline(page, false);
+      auth.logout = 'offline';
+      await page.getByRole('button', { name: 'Cerrar sesión' }).click();
+      const sheet = signOutSheet(page);
+      await sheet.waitFor();
+      await sheet.getByText('Tienes cambios sin subir. Si cierras sesión sin conexión, se perderán.').waitFor();
+      await sheet.getByText('1 cambio sin subir.').waitFor();
+      assert.equal(await sheet.getAttribute('aria-modal'), 'true');
+      // The focus goes to the Hoja's title.
+      await page.waitForFunction(() => document.activeElement?.textContent === 'Cambios sin subir');
+
+      // Esc and «Cancelar» touch nothing.
+      await page.keyboard.press('Escape');
+      await sheet.waitFor({ state: 'detached' });
+      await page.getByRole('button', { name: 'Cerrar sesión' }).click();
+      await sheet.getByRole('button', { name: 'Cancelar' }).click();
+      await sheet.waitFor({ state: 'detached' });
+      await page.getByText('1 cambio por subir').waitFor();
+      assert.notEqual(await page.evaluate((key) => localStorage.getItem(key), SESSION_KEY), null);
+
+      await page.getByRole('button', { name: 'Cerrar sesión' }).click();
+      await sheet.getByRole('button', { name: 'Cerrar sesión y perderlos' }).click();
+      await page.getByRole('button', { name: 'Continuar con Google' }).waitFor();
+      assert.equal(await page.evaluate((key) => localStorage.getItem(key), SESSION_KEY), null);
+
+      // Back online with the same account: the change was lost with the local database.
+      auth.syncPush = 'ok';
+      auth.logout = 'ok';
+      await signInAgain(page);
+      await page.getByRole('heading', { name: 'Tu Biblioteca está vacía.' }).waitFor();
+      assert.equal(auth.serverRows.size, 0);
+      assert.deepEqual(errors, []);
+    } finally {
+      await context.close();
+    }
+  });
+
+  it('without pending changes signs out at once and the local database keeps no rows (OPFS)', async () => {
+    const { context, page, auth, errors, syncPushRequests } = await newPage(390);
+    try {
+      await seedSession(page);
+      await page.goto(`${baseUrl}/biblioteca`);
+      await page.getByRole('heading', { name: 'Tu Biblioteca está vacía.' }).waitFor();
+      await saveFromAgregar(page);
+      await waitFor(() => auth.serverRows.size === 1);
+      await profileLink(page).click();
+      await page.getByRole('heading', { name: 'Perfil' }).waitFor();
+      await page.waitForFunction(() => !document.body.innerText.includes('por subir'));
+      const pushes = syncPushRequests.length;
+
+      await page.getByRole('button', { name: 'Cerrar sesión' }).click();
+      await page.getByRole('button', { name: 'Continuar con Google' }).waitFor();
+      assert.equal(await signOutSheet(page).count(), 0);
+      assert.equal(syncPushRequests.length, pushes);
+
+      // The server forgets the row: only a local database that survived could still show it.
+      auth.serverRows = new Map();
+      await signInAgain(page);
+      await page.getByRole('heading', { name: 'Tu Biblioteca está vacía.' }).waitFor();
+      assert.equal(await page.getByRole('list', { name: 'Tus libros' }).count(), 0);
       assert.deepEqual(errors, []);
     } finally {
       await context.close();

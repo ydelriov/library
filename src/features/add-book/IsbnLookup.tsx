@@ -2,8 +2,9 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Platform, StyleSheet, View } from 'react-native';
 
-import { signOut } from '@/data/auth/google';
 import { lookupIsbn, type CatalogLookup } from '@/data/catalog/catalog';
+import { useSignOut } from '@/data/hooks/use-sign-out';
+import { useSignInAgain } from '@/data/hooks/use-sync-status';
 import { normalizeIsbn } from '@/domain/isbn';
 import { appError, err, type AppErrorCode, type Result } from '@/domain/result';
 import { visuallyHidden } from '@/ui/accessibility';
@@ -114,14 +115,10 @@ export function IsbnLookup({ onSaved }: IsbnLookupProps) {
   // «Reintentar» looks up what the field says now (the Reader may have corrected it).
   const retry = submit;
 
-  const [signingOut, setSigningOut] = useState(false);
-  const signInAgain = useCallback(async () => {
-    if (signingOut) return;
-    setSigningOut(true);
-    // The session guard (app/_layout.tsx) then takes the Reader to the sign-in screen.
-    await signOut();
-    setSigningOut(false);
-  }, [signingOut]);
+  // «Volver a entrar»: the app's sign-out flow (Historia 2.6); the session guard (app/_layout.tsx)
+  // then takes the Reader to the sign-in screen.
+  const signInAgain = useSignInAgain();
+  const signingOut = useSignOut().state.phase === 'signing-out';
 
   const onChangeText = useCallback((text: string) => {
     setValue(text);

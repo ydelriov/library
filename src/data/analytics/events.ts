@@ -35,6 +35,14 @@ export interface AnalyticsEvents {
     table: string;
     error_code: string;
   };
+  /**
+   * The Reader signed out and accepted to lose changes this device had not uploaded (offline, or the
+   * upload did not end). Only how many: pending ones and ones the server had refused.
+   */
+  sign_out_with_pending: {
+    pending: number;
+    dead: number;
+  };
 }
 
 export type AnalyticsEventName = keyof AnalyticsEvents;
@@ -44,6 +52,7 @@ export const ANALYTICS_EVENT_NAMES = [
   'catalog_lookup_completed',
   'sync_failed',
   'outbox_dead_added',
+  'sign_out_with_pending',
 ] as const satisfies readonly AnalyticsEventName[];
 
 export type AnalyticsProperties = Record<string, string | number | boolean>;

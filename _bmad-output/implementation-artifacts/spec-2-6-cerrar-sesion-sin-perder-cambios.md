@@ -2,7 +2,7 @@
 title: 'Historia 2.6: Cerrar sesión sin perder cambios'
 type: 'feature'
 created: '2026-12-31'
-status: 'in-progress'
+status: 'in-review'
 baseline_revision: 'ea1ec99c7f6784421fcc8c817a254c0255d13b4c'
 review_loop_iteration: 0
 followup_review_recommended: false
@@ -55,12 +55,12 @@ deferred: []
 ## Tasks & Acceptance
 
 **Execution:**
-- [ ] `src/data/auth/sign-out-flow.ts` + pruebas -- `prepareSignOut()` → `{pending, dead}`; `flushBeforeSignOut(timeoutMs)`; `completeSignOut()` (signOut + borrar base + limpiar estados); candado de una ejecución -- flujo
-- [ ] `src/data/hooks/use-sign-out.ts` + prueba -- estado `idle`/`uploading`/`confirm`/`signing-out` para la UI -- hook
-- [ ] `src/ui/Sheet.tsx` -- Hoja modal accesible (EXPERIENCE: foco al título, Esc/atrás/«Cerrar», `aria-modal`/`accessibilityViewIsModal`, velo) -- componente
-- [ ] `src/features/auth/SignOutButton.tsx` + `useSignInAgain` -- usan el hook y la Hoja de confirmación -- UI
-- [ ] `src/i18n/locales/es-CO.json`, `src/data/analytics/events.ts` -- textos y `sign_out_with_pending` -- i18n y analítica
-- [ ] `tests/web/web-smoke.test.mjs` -- con OPFS: (a) pendientes con red → sube y cierra; al reentrar, la Biblioteca baja del servidor simulado; (b) pendientes sin red → Hoja con conteo; Cancelar conserva; confirmar borra; (c) sin pendientes → cierra y la base local ya no tiene filas -- navegador
+- [x] `src/data/auth/sign-out-flow.ts` + pruebas -- `prepareSignOut()` → `{pending, dead}`; `flushBeforeSignOut(timeoutMs)`; `completeSignOut()` (signOut + borrar base + limpiar estados); candado de una ejecución -- flujo
+- [x] `src/data/hooks/use-sign-out.ts` + prueba -- estado `idle`/`uploading`/`confirm`/`signing-out` para la UI -- hook
+- [x] `src/ui/Sheet.tsx` -- Hoja modal accesible (EXPERIENCE: foco al título, Esc/atrás/«Cerrar», `aria-modal`/`accessibilityViewIsModal`, velo) -- componente
+- [x] `src/features/auth/SignOutButton.tsx` + `useSignInAgain` -- usan el hook y la Hoja de confirmación -- UI
+- [x] `src/i18n/locales/es-CO.json`, `src/data/analytics/events.ts` -- textos y `sign_out_with_pending` -- i18n y analítica
+- [x] `tests/web/web-smoke.test.mjs` -- con OPFS: (a) pendientes con red → sube y cierra; al reentrar, la Biblioteca baja del servidor simulado; (b) pendientes sin red → Hoja con conteo; Cancelar conserva; confirmar borra; (c) sin pendientes → cierra y la base local ya no tiene filas -- navegador
 
 **Acceptance Criteria:**
 - Given `npm run lint`, `npm test`, `npm run typecheck`, `npm run test:functions`, `npm run test:web`, when se ejecutan, then pasan.

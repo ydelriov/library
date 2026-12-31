@@ -31,7 +31,22 @@
   "home": {
     "signOut": "Cerrar sesión",
     "signOutHint": "Sales de tu cuenta en este dispositivo",
-    "signingOut": "Cerrando sesión…"
+    "signingOut": "Cerrando sesión…",
+    "uploading": "Subiendo tus cambios…"
+  },
+  "signOutSheet": {
+    "title": "Cambios sin subir",
+    "body": "Tienes cambios sin subir. Si cierras sesión sin conexión, se perderán.",
+    "pending_one": "{{count}} cambio sin subir",
+    "pending_other": "{{count}} cambios sin subir",
+    "dead_one": "y {{count}} cambio que no se pudo guardar",
+    "dead_other": "y {{count}} cambios que no se pudieron guardar",
+    "confirm": "Cerrar sesión y perderlos",
+    "confirmHint": "Sales de tu cuenta y se borran de este dispositivo",
+    "signingOut": "Cerrando sesión…",
+    "cancel": "Cancelar",
+    "cancelHint": "Sigues en tu cuenta con tus cambios",
+    "close": "Cerrar"
   },
   "onboarding": {
     "title": "Antes de empezar",

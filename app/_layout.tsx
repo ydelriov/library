@@ -9,6 +9,8 @@ import { useOnboarding } from '@/data/hooks/use-onboarding';
 import { useSession } from '@/data/hooks/use-session';
 import { useSyncEngine } from '@/data/hooks/use-sync-engine';
 import { useAppOutdated } from '@/data/hooks/use-sync-status';
+import { SignOutButton } from '@/features/auth/SignOutButton';
+import { SignOutConfirmSheet } from '@/features/auth/SignOutConfirmSheet';
 import { TabLockedScreen } from '@/features/session/TabLockedScreen';
 import { useReducedMotion } from '@/ui/accessibility';
 import { useAppFonts } from '@/ui/fonts';
@@ -73,7 +75,7 @@ export default function RootLayout() {
     <TypographyProvider fonts={fonts}>
       <ThemeProvider value={navigationTheme}>
         {tabLocked ? (
-          <TabLockedScreen onReload={() => globalThis.location?.reload()} />
+          <TabLockedScreen onReload={() => globalThis.location?.reload()} signOut={<SignOutButton />} />
         ) : (
           <Stack screenOptions={{ headerShown: false }}>
             <Stack.Protected guard={onboarded} redirectTo={updateRedirect}>
@@ -110,6 +112,8 @@ export default function RootLayout() {
         )}
         {/* One Toast over every screen: it outlives Agregar, which closes as it appears. */}
         {tabLocked ? null : <ToastHost />}
+        {/* Historia 2.6: the Hoja that asks before a sign-out loses changes (every sign-out button). */}
+        <SignOutConfirmSheet />
         <StatusBar style="auto" />
       </ThemeProvider>
     </TypographyProvider>

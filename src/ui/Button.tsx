@@ -12,8 +12,11 @@ export interface ButtonProps {
   loadingLabel?: string;
   loading?: boolean;
   disabled?: boolean;
-  /** `primary` (yellow, one per screen) or `secondary` (lavender tint). Default `primary`. */
-  variant?: 'primary' | 'secondary';
+  /**
+   * `primary` (yellow, one per screen), `secondary` (lavender tint) or `destructive` (irreversible
+   * actions in a confirmation: `error` text, never an `error` fill). Default `primary`.
+   */
+  variant?: 'primary' | 'secondary' | 'destructive';
   /** Duotone icon before the label (e.g. «+» of Agregar in the side rail). */
   icon?: IconName;
   /** Full width (`stretch`, default for primary) or as wide as its content (`start`). */
@@ -44,8 +47,15 @@ export function Button({
   const { colors, elevation } = useTheme();
   const inactive = disabled || loading;
   const primary = variant === 'primary';
-  const background = disabled ? colors.surfaceRaised : primary ? colors.primary : colors.accentTint;
-  const foreground = disabled ? 'inkSecondary' : primary ? 'onPrimary' : 'accent';
+  const destructive = variant === 'destructive';
+  const background = disabled
+    ? colors.surfaceRaised
+    : primary
+      ? colors.primary
+      : destructive
+        ? colors.surfaceRaised
+        : colors.accentTint;
+  const foreground = disabled ? 'inkSecondary' : primary ? 'onPrimary' : destructive ? 'error' : 'accent';
   const glow = primary && !disabled ? elevation.primaryGlow : null;
   return (
     <Pressable

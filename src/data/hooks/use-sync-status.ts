@@ -1,9 +1,8 @@
-import { useCallback, useRef, useSyncExternalStore } from 'react';
+import { useCallback, useSyncExternalStore } from 'react';
 
 import type { AppErrorCode } from '@/domain/result';
 
-import { signOut } from '../auth/google';
-
+import { signOutFlow } from '../auth/sign-out-flow';
 import { getDatabaseState, readOutboxCounts, subscribeDatabaseState } from '../db/session-database';
 import { retrySync } from '../sync/runtime';
 import { getSyncFlags, subscribeSyncFlags } from '../sync/status';
@@ -40,19 +39,14 @@ export function useSyncStatus(): SyncStatus {
 }
 
 /**
- * «Volver a entrar» after `sync_session`: signs out (the session guard then shows the entry), the
- * same way as an expired session in Agregar. A second press while signing out does nothing.
+ * «Volver a entrar» after an expired session (`sync_session`, or the Catálogo's): the app's sign-out
+ * flow (Historia 2.6) without the upload, which needs a session: with changes not uploaded, the Hoja
+ * asks first; otherwise it signs out and the session guard shows the entry. A second press while one
+ * runs does nothing.
  */
 export function useSignInAgain(): () => Promise<void> {
-  const busy = useRef(false);
   return useCallback(async () => {
-    if (busy.current) return;
-    busy.current = true;
-    try {
-      await signOut();
-    } finally {
-      busy.current = false;
-    }
+    await signOutFlow.startSignOut({ skipUpload: true });
   }, []);
 }
 
