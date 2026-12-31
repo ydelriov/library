@@ -30,7 +30,10 @@ export interface UserBookRepository {
    * Catálogo and writes `user_books`, all in one transaction.
    */
   saveBook(book: CatalogBook, status: ReadingStatus): Promise<Result<SaveOutcome>>;
-  /** Sets the Estado of a Libro whose Catálogo copy is already on the device. */
+  /**
+   * Sets the Estado of a Libro already in the Biblioteca (its row exists and is not removed). Never
+   * creates nor restores a row: a missing or removed one fails with `library_row_missing`.
+   */
   setStatus(bookId: string, status: ReadingStatus): Promise<Result<SaveOutcome>>;
   /** The Reader's row for this Libro, or null when it is not in the Biblioteca (or was removed). */
   getByBookId(bookId: string): Promise<Result<UserBook | null>>;
@@ -162,12 +165,17 @@ export function createLocalUserBookRepository(
         return writeStatus(tx, user, bookId, id, row, status);
       });
     },
-    setStatus(rawBookId, status) {
-      return enqueueWrite(db, async (tx) => {
+    async setStatus(rawBookId, status) {
+      const written = await enqueueWrite(db, async (tx) => {
         const bookId = normalizeId(rawBookId);
         const id = userBookId(user, bookId);
-        return writeStatus(tx, user, bookId, id, await readRow(tx, id), status);
+        const row = await readRow(tx, id);
+        // Only an existing row changes: never brought back from removed, nor created, from here.
+        if (!row || row.deleted_at !== null) return null;
+        return writeStatus(tx, user, bookId, id, row, status);
       });
+      if (written.ok && written.value === null) return err(appError('library_row_missing'));
+      return written as Result<SaveOutcome>;
     },
     async getByBookId(bookId) {
       try {

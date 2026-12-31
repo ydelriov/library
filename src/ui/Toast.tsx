@@ -27,6 +27,11 @@ export interface ToastMessage {
   /** When it was shown (ms): a Toast mounted later than its duration is not shown. */
   shownAt: number;
   action?: ToastAction;
+  /**
+   * The screen that showed it (see useToastScope): Ctrl/Cmd+Z runs the action only while that
+   * screen is mounted.
+   */
+  scope?: string;
 }
 
 /** A Toast without an action stays this long (EXPERIENCE.md § Toast). */
@@ -48,8 +53,47 @@ function publish(next: ToastMessage | null): void {
  * Shows a Toast (one at a time: a new one replaces the one on screen). It outlives the screen that
  * asked for it, so Agregar can close and the origin tab shows it.
  */
-export function showToast(text: string, emphasis?: string, options: { action?: ToastAction } = {}): void {
-  publish({ id: nextId++, text, emphasis, shownAt: Date.now(), action: options.action });
+export function showToast(
+  text: string,
+  emphasis?: string,
+  options: { action?: ToastAction; scope?: string } = {},
+): number {
+  const id = nextId++;
+  publish({ id, text, emphasis, shownAt: Date.now(), action: options.action, scope: options.scope });
+  return id;
+}
+
+/**
+ * Hides the Toast on screen if a screen showed it with a scope (those belong to the signed-in
+ * Reader, e.g. «Deshacer» of the Biblioteca): on sign-out it must not act for the next one.
+ */
+export function hideScopedToast(): void {
+  if (current?.scope) publish(null);
+}
+
+// Screens mounted now that show Toasts with a scope (count: the same screen can mount twice).
+const mountedScopes = new Map<string, number>();
+
+/** Marks `scope` as mounted while the calling component is (Ctrl/Cmd+Z works for its Toasts). */
+export function useToastScope(scope: string): void {
+  useEffect(() => {
+    mountedScopes.set(scope, (mountedScopes.get(scope) ?? 0) + 1);
+    return () => {
+      const left = (mountedScopes.get(scope) ?? 1) - 1;
+      if (left > 0) mountedScopes.set(scope, left);
+      else mountedScopes.delete(scope);
+    };
+  }, [scope]);
+}
+
+/**
+ * The undo shortcut as said in the Toast's announcement on the web («⌘Z» on a Mac, «Ctrl+Z»
+ * elsewhere); null off the web.
+ */
+export function undoShortcutLabel(): string | null {
+  if (Platform.OS !== 'web' || typeof navigator === 'undefined') return null;
+  const platform = `${navigator.platform ?? ''} ${navigator.userAgent ?? ''}`;
+  return /Mac|iPhone|iPad/.test(platform) ? '⌘Z' : 'Ctrl+Z';
 }
 
 /** Hides the Toast on screen (or only `id`, if it is still that one). */
@@ -184,12 +228,16 @@ export function ToastHost({ closeLabel }: ToastHostProps) {
   useEffect(() => {
     if (Platform.OS !== 'web' || !message || typeof document === 'undefined') return;
     const onKeyDown = (event: KeyboardEvent) => {
+      // Another handler took the key, or a Hoja is open (its own Esc closes it): not the Toast's.
+      if (event.defaultPrevented || document.querySelector('[aria-modal="true"]')) return;
       if (event.key === 'Escape') {
         hideToast(message.id);
         return;
       }
       const undo = (event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey && event.key.toLowerCase() === 'z';
       if (!undo || !message.action) return;
+      // Only while the screen that showed it is there.
+      if (message.scope && !mountedScopes.has(message.scope)) return;
       // Text fields keep their own undo.
       const target = event.target as HTMLElement | null;
       if (target && (target.isContentEditable || ['INPUT', 'TEXTAREA'].includes(target.tagName))) return;

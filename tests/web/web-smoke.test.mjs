@@ -2101,8 +2101,9 @@ describe('Guardar un Libro en mi Biblioteca (Historia 2.3, catalog-lookup simula
       await page.getByText('Ya está en tu Biblioteca, en Tengo.').waitFor();
       await context.setOffline(true);
       const reason = 'Sin conexión: no puedes guardar cambios ahora.';
-      // The Biblioteca under Agregar says it too (Historia 2.7), out of sight.
-      await page.getByText(reason).filter({ visible: true }).waitFor();
+      // By role: the Biblioteca under Agregar is inert (aria-hidden), so only Agregar's notice counts.
+      const notice = page.getByRole('status').filter({ hasText: reason });
+      await notice.waitFor();
       const offlineSave = page.getByRole('button', { name: 'Guardar' });
       assert.equal(await offlineSave.getAttribute('aria-disabled'), 'true');
       const describedBy = await offlineSave.getAttribute('aria-describedby');
@@ -2112,7 +2113,7 @@ describe('Guardar un Libro en mi Biblioteca (Historia 2.3, catalog-lookup simula
       assert.equal(new URL(page.url()).pathname, '/agregar');
       assert.equal(syncPushRequests.length, 1);
       await context.setOffline(false);
-      await page.getByText(reason).first().waitFor({ state: 'detached' });
+      await notice.waitFor({ state: 'detached' });
       assert.deepEqual(errors, []);
     } finally {
       await context.close();
@@ -2655,11 +2656,14 @@ describe('Filtrar mi Biblioteca y cambiar Estados (Historia 2.7, Supabase simula
       // Enter chooses: saved at once, the Hoja closes, the Toast offers «Deshacer».
       await page.keyboard.press('Enter');
       await sheet.waitFor({ state: 'detached' });
-      await page.getByRole('status').filter({ hasText: 'Guardado en Leyendo. Deshacer disponible.' }).waitFor();
+      // The shortcut is said with the action.
+      await page.getByRole('status').filter({ hasText: 'Guardado en Leyendo. Deshacer disponible, Ctrl+Z.' }).waitFor();
       await page.getByRole('button', { name: 'Deshacer' }).waitFor();
       // It left «Quiero»: the list is empty for that chip, and the counts moved.
       await page.getByText('No tienes Libros en Quiero.').waitFor();
       await chip(page, 'Quiero, 0 Libros').waitFor();
+      // The focus, on a row that is gone, goes back to the chosen chip.
+      await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === 'Quiero, 0 Libros');
       await chip(page, 'Leyendo, 1 Libro').waitFor();
       await waitFor(() => serverStatus(auth, CATALOG_BOOK) === 'reading');
 

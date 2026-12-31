@@ -10,7 +10,7 @@ import { useSetStatus } from '@/data/hooks/use-user-book';
 import { READING_STATUSES, type ReadingStatus } from '@/domain/reading-status';
 import type { AppErrorCode } from '@/domain/result';
 import type { LibraryEntry } from '@/domain/user-book';
-import { BookRow } from '@/ui/BookRow';
+import { BookRow, BookRowList } from '@/ui/BookRow';
 import { Button } from '@/ui/Button';
 import { EmptyState } from '@/ui/EmptyState';
 import { FilterChips, type FilterChipOption } from '@/ui/FilterChips';
@@ -18,7 +18,7 @@ import { NoticeBanner } from '@/ui/NoticeBanner';
 import { StatusSheet } from '@/ui/StatusSheet';
 import { Text } from '@/ui/Text';
 import { useColors } from '@/ui/theme';
-import { showToast } from '@/ui/Toast';
+import { hideToast, showToast, undoShortcutLabel, useToastScope } from '@/ui/Toast';
 import { spacing } from '@/ui/tokens';
 
 import {
@@ -39,11 +39,18 @@ function metaLine(entry: LibraryEntry): string | null {
   return parts.filter(Boolean).join(' · ') || null;
 }
 
-/** A write that failed, with the way to try it again. */
+/** A write that failed, for the Reader who made it, with the way to try it again (if any). */
 interface ChangeFailure {
+  owner: string | null;
   code: AppErrorCode;
-  retry: () => void;
+  retry: (() => void) | null;
 }
+
+/** Failures worth trying again as they are (the rest would fail the same way). */
+const RETRIABLE: readonly AppErrorCode[] = ['db_write_failed', 'db_unavailable', 'sync_network', 'sync_unknown'];
+
+/** The scope of the Biblioteca's Toasts: Ctrl/Cmd+Z undoes only while this screen is mounted. */
+const TOAST_SCOPE = 'biblioteca';
 
 /**
  * The Biblioteca's content (Historia 2.3): the Reader's Libros as Filas de libro, most recently
@@ -103,49 +110,99 @@ export function LibraryScreen({ onAdd }: LibraryScreenProps) {
   const setStatus = useSetStatus();
   const [sheetEntry, setSheetEntry] = useState<LibraryEntry | null>(null);
   const [failure, setFailure] = useState<ChangeFailure | null>(null);
-  const mounted = useRef(true);
+  // The bookId of a row that left the chosen chip after a change: the chips take the focus back.
+  const [leaving, setLeaving] = useState<string | null>(null);
+  useToastScope(TOAST_SCOPE);
+  // Read by the async writes and by «Deshacer» (events, never while rendering).
+  const live = useRef({ mounted: true, userId, entries: [] as LibraryEntry[], filter, toastId: 0, seq: 0 });
+  const entries = library.status === 'ready' ? library.value : null;
   useEffect(() => {
-    mounted.current = true;
+    live.current.userId = userId;
+    live.current.filter = filter;
+    if (entries) live.current.entries = entries;
+  });
+  useEffect(() => {
+    const state = live.current;
+    state.mounted = true;
     return () => {
-      mounted.current = false;
+      state.mounted = false;
     };
   }, []);
+  // Another Reader (or none): the previous one's Toast and «Deshacer» go away.
+  const toastOwner = useRef(userId);
+  useEffect(() => {
+    if (toastOwner.current === userId) return;
+    toastOwner.current = userId;
+    hideToast(live.current.toastId);
+  }, [userId]);
+  const shownFailure = failure && failure.owner === userId ? failure : null;
 
   /**
-   * Writes `next` for the Libro; with `previous`, the Toast offers «Deshacer», which writes it back
-   * (that second write has no «Deshacer» of its own).
+   * Writes `next` for the Libro. With `undo` (the Estado before, and the one the Toast announced),
+   * the Toast offers «Deshacer»: it writes the previous Estado back only if the Libro is still in
+   * the announced one. Results of a write overtaken by a newer one, or of another Reader, are
+   * dropped.
    */
-  async function writeStatus(bookId: string, next: ReadingStatus, previous: ReadingStatus | null): Promise<void> {
-    setFailure(null);
+  async function writeStatus(bookId: string, next: ReadingStatus, undoTo: ReadingStatus | null, isUndo = false) {
+    const state = live.current;
+    const owner = state.userId;
+    const seq = ++state.seq;
+    if (state.mounted) setFailure(null);
     const result = await setStatus(bookId, next);
+    if (seq !== state.seq || state.userId !== owner) return;
     if (!result.ok) {
-      if (mounted.current) {
-        setFailure({ code: result.error.code, retry: () => void writeStatus(bookId, next, previous) });
+      const code = result.error.code;
+      if (state.mounted) {
+        setFailure({
+          owner,
+          code,
+          retry: RETRIABLE.includes(code) ? () => void writeStatus(bookId, next, undoTo, isUndo) : null,
+        });
+      } else if (isUndo) {
+        // No screen to show the notice: a failed «Deshacer» still says so.
+        state.toastId = showToast(t(`errors.${code}`), undefined, { scope: TOAST_SCOPE });
       }
       return;
     }
     if (result.value.change === 'unchanged') return;
+    // The row leaves the chosen chip: the chips take the Reader back once it is gone.
+    if (state.mounted && state.filter !== 'all' && state.filter !== next) setLeaving(bookId);
     const label = labels[next];
-    showToast(
-      t('biblioteca.savedIn', { status: label }),
-      label,
-      previous
+    const shortcut = undoShortcutLabel();
+    state.toastId = showToast(t('biblioteca.savedIn', { status: label }), label, {
+      scope: TOAST_SCOPE,
+      action: undoTo
         ? {
-            action: {
-              label: t('biblioteca.undo'),
-              hint: t('biblioteca.undoHint'),
-              available: t('biblioteca.undoAvailable'),
-              onPress: () => void writeStatus(bookId, previous, null),
-            },
+            label: t('biblioteca.undo'),
+            hint: t('biblioteca.undoHint'),
+            available: shortcut
+              ? t('biblioteca.undoAvailableShortcut', { shortcut })
+              : t('biblioteca.undoAvailable'),
+            onPress: () => undo(bookId, next, undoTo, owner),
           }
-        : {},
-    );
+        : undefined,
+    });
+  }
+
+  /** «Deshacer»: only if the Libro is still in `announced`, for the same Reader. */
+  function undo(bookId: string, announced: ReadingStatus, previous: ReadingStatus, owner: string | null) {
+    const state = live.current;
+    if (state.userId !== owner) return;
+    const row = state.entries.find((entry) => entry.userBook.bookId === bookId);
+    if (!row || row.userBook.status !== announced) {
+      state.toastId = showToast(t('biblioteca.undoSkipped'), undefined, { scope: TOAST_SCOPE });
+      return;
+    }
+    void writeStatus(bookId, previous, null, true);
   }
 
   const choose = (status: ReadingStatus) => {
-    const entry = sheetEntry;
+    const picked = sheetEntry;
     setSheetEntry(null);
-    if (!entry || offline) return;
+    if (!picked || offline || !entries) return;
+    // As it is now (it may have changed or left the Biblioteca while the Hoja was open).
+    const entry = entries.find((item) => item.userBook.bookId === picked.userBook.bookId);
+    if (!entry) return;
     const previous = entry.userBook.status;
     if (status === previous) return;
     void writeStatus(entry.userBook.bookId, status, previous);
@@ -226,12 +283,23 @@ export function LibraryScreen({ onAdd }: LibraryScreenProps) {
     );
   }
   const offlineNotice = offline ? <NoticeBanner icon text={t('biblioteca.offlineChange')} textId={offlineId} /> : null;
-  const failureNotice = failure ? (
+  const failureNotice = shownFailure ? (
     <NoticeBanner
       icon
       tone="error"
-      text={t(`errors.${failure.code}`)}
-      action={{ label: t('biblioteca.retry'), hint: t('biblioteca.changeRetryHint'), onPress: failure.retry }}
+      text={t(`errors.${shownFailure.code}`)}
+      action={
+        shownFailure.retry
+          ? {
+              label: t('biblioteca.retry'),
+              hint: t('biblioteca.changeRetryHint'),
+              onPress: shownFailure.retry,
+              // Online only without connection: it would fail the same way; the reason is above.
+              disabled: offline,
+              describedBy: offline ? offlineId : undefined,
+            }
+          : undefined
+      }
     />
   ) : null;
 
@@ -240,6 +308,8 @@ export function LibraryScreen({ onAdd }: LibraryScreenProps) {
       <>
         {deadNotice}
         {pullNotice}
+        {offlineNotice}
+        {failureNotice}
         {/* Never a false «vacía» while the Biblioteca is on its way; after a failure, still «Agregar». */}
         {initialPull.state === 'pending' ? null : empty}
       </>
@@ -269,6 +339,8 @@ export function LibraryScreen({ onAdd }: LibraryScreenProps) {
         value={filter}
         onChange={setFilter}
         result={result}
+        focusRequest={leaving !== null && !visible.some((entry) => entry.userBook.bookId === leaving) ? leaving : null}
+        onFocusRequestHandled={() => setLeaving(null)}
       />
       {visible.length === 0 ? (
         <View style={styles.filterEmpty}>
@@ -283,7 +355,7 @@ export function LibraryScreen({ onAdd }: LibraryScreenProps) {
           />
         </View>
       ) : (
-        <View role="list" aria-label={t('biblioteca.listLabel')} style={styles.list}>
+        <BookRowList label={t('biblioteca.listLabel')} resetKey={filter} style={styles.list}>
           {visible.map((entry) => {
             const statusLabel = labels[entry.userBook.status];
             const author = entry.authors.join(', ');
@@ -292,7 +364,7 @@ export function LibraryScreen({ onAdd }: LibraryScreenProps) {
                 key={entry.userBook.id}
                 title={entry.title}
                 meta={metaLine(entry)}
-                author={entry.authors[0] ?? null}
+                author={author || null}
                 coverUrl={entry.coverUrl}
                 language={entry.language}
                 status={entry.userBook.status}
@@ -307,22 +379,23 @@ export function LibraryScreen({ onAdd }: LibraryScreenProps) {
                   buttonLabel: t('biblioteca.changeStatusOf', { title: entry.title }),
                   disabled: offline,
                   describedBy: offline ? offlineId : undefined,
+                  disabledReason: offline ? t('biblioteca.offlineChange') : undefined,
                   onPress: () => setSheetEntry(entry),
                 }}
               />
             );
           })}
-        </View>
+        </BookRowList>
       )}
       {/* Mounted only while open: closing removes it at once (react-native-web's fade-out can stay
           on screen, trapping the focus, after a quick pick) and the focus goes back to «…». */}
       {sheetEntry ? (
         <StatusSheet
           visible
-          title={t('biblioteca.statusSheetTitle')}
+          title={t('biblioteca.changeStatus')}
           bookTitle={sheetEntry.title}
           language={sheetEntry.language}
-          closeLabel={t('biblioteca.close')}
+          closeLabel={t('agregar.close')}
           labels={labels}
           value={sheetEntry.userBook.status}
           onSelect={choose}

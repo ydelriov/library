@@ -191,7 +191,8 @@
     "sync_unknown": "No pudimos guardar el cambio en tu cuenta. Inténtalo de nuevo.",
     "sync_rejected": "No pudimos guardar este cambio en tu cuenta.",
     "app_outdated": "Necesitas una versión más nueva de Readi para seguir guardando cambios.",
-    "account_deleted": "Tu cuenta ya no existe. Cerramos la sesión en este dispositivo."
+    "account_deleted": "Tu cuenta ya no existe. Cerramos la sesión en este dispositivo.",
+    "library_row_missing": "Este Libro ya no está en tu Biblioteca."
   },
   "tabLocked": {
     "title": "Readi ya está abierta en otra pestaña",
@@ -255,14 +256,14 @@
     "rowLabelNoAuthor": "{{title}}, Estado: {{status}}",
     "changeStatus": "Cambiar Estado",
     "changeStatusOf": "Cambiar Estado de {{title}}",
-    "statusSheetTitle": "Cambiar Estado",
-    "close": "Cerrar",
     "savedIn": "Guardado en {{status}}.",
     "undo": "Deshacer",
     "undoHint": "Vuelve al Estado anterior",
     "undoAvailable": "Deshacer disponible.",
     "offlineChange": "Sin conexión: no puedes guardar cambios ahora.",
-    "changeRetryHint": "Vuelve a guardar el Estado"
+    "changeRetryHint": "Vuelve a guardar el Estado",
+    "undoAvailableShortcut": "Deshacer disponible, {{shortcut}}.",
+    "undoSkipped": "Ese Libro cambió; no se deshizo."
   },
   "descubrir": {
     "title": "Descubrir",
@@ -308,8 +309,5 @@
     "reading": "Leyendo",
     "read": "Leído",
     "abandoned": "Abandonado"
-  },
-  "toast": {
-    "close": "Cerrar"
   }
 }

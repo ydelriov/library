@@ -303,7 +303,21 @@ describe('session database', () => {
     expect(target?.db).toBe(mockOpen.opened[0].db);
     expect(await sessionDatabase.readOutboxCounts(A)).toEqual({ ok: true, value: { pending: 0, dead: 0 } });
     const library = await sessionDatabase.getLibraryRepository(A);
-    await library!.setStatus('41149475-6937-55d4-8678-44aaea2d66b2', 'own');
+    await library!.saveBook(
+      {
+        id: '41149475-6937-55d4-8678-44aaea2d66b2',
+        isbn13: '9789584271136',
+        title: 'Lo que no tiene nombre',
+        subtitle: null,
+        authors: ['Piedad Bonnett'],
+        publisher: null,
+        publishedYear: 2013,
+        pageCount: null,
+        coverUrl: null,
+        language: 'es',
+      },
+      'own',
+    );
     expect(await sessionDatabase.readOutboxCounts(A)).toEqual({ ok: true, value: { pending: 1, dead: 0 } });
     expect(await sessionDatabase.readOutboxCounts(B)).toBeNull();
     await sessionDatabase.closeSessionDatabase();

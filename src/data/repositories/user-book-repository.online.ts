@@ -149,12 +149,18 @@ export function createOnlineUserBookRepository(
     return ok(undefined);
   }
 
-  async function writeStatus(rawBookId: string, status: ReadingStatus): Promise<Result<SaveOutcome>> {
+  async function writeStatus(
+    rawBookId: string,
+    status: ReadingStatus,
+    existingOnly = false,
+  ): Promise<Result<SaveOutcome>> {
     const bookId = normalizeId(rawBookId);
     const id = userBookId(user, bookId);
     const row = await readRow(id);
     if (!row.ok) return row;
     const current = row.value;
+    // setStatus: only an existing row changes (never created nor restored from here).
+    if (existingOnly && (!current || current.deleted_at !== null)) return err(appError('library_row_missing'));
     if (current && current.deleted_at === null && current.status === status) {
       return ok({ userBookId: id, change: 'unchanged' });
     }
@@ -178,7 +184,7 @@ export function createOnlineUserBookRepository(
   return {
     // The Libro is already in the server's Catálogo (catalog-lookup stored it): nothing to copy.
     saveBook: (book, status) => writeStatus(book.id, status),
-    setStatus: writeStatus,
+    setStatus: (bookId, status) => writeStatus(bookId, status, true),
     async getByBookId(bookId): Promise<Result<UserBook | null>> {
       const supabase = getSupabase();
       if (!supabase) return err(appError('sync_unknown', new Error('Supabase is not configured')));

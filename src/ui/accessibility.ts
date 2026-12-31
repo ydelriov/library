@@ -78,3 +78,20 @@ export function setWebAriaDisabled(node: unknown, disabled: boolean): void {
   if (disabled) element.setAttribute('aria-disabled', 'true');
   else element.removeAttribute('aria-disabled');
 }
+
+/**
+ * Web: makes a subtree inert (no focus, no pointer, hidden from screen readers), e.g. a tab under a
+ * modal flow. Call it from the View's ref; no-op off the web.
+ */
+export function setWebInert(node: unknown, inert: boolean): void {
+  if (Platform.OS !== 'web') return;
+  const element = node as { setAttribute?: (name: string, value: string) => void; removeAttribute?: (name: string) => void } | null;
+  if (!element?.setAttribute || !element.removeAttribute) return;
+  if (inert) {
+    element.setAttribute('inert', '');
+    element.setAttribute('aria-hidden', 'true');
+  } else {
+    element.removeAttribute('inert');
+    element.removeAttribute('aria-hidden');
+  }
+}

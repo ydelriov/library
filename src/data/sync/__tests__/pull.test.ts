@@ -193,7 +193,7 @@ describe.each(VARIANTS)('download of user_books, %s', (_name, enqueueWrite) => {
     ).toBe('2026-12-29T10:00:00.000Z');
 
     // Saved again here (a restore, pending), while the server deletes the first one too.
-    await repository().setStatus(bookId(2), 'own');
+    await repository().saveBook(catalogBook(2), 'own');
     const row = remote.rows.get(second)!;
     row.server_seq = ++remote.seq;
     const deleted = remote.rows.get(first)!;

@@ -1,5 +1,6 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useId, useState, type ReactNode } from 'react';
 import {
+  AccessibilityInfo,
   Animated,
   PanResponder,
   Platform,
@@ -8,6 +9,9 @@ import {
   useWindowDimensions,
   View,
   type AccessibilityActionEvent,
+  type GestureResponderEvent,
+  type StyleProp,
+  type ViewStyle,
 } from 'react-native';
 
 import type { ReadingStatus } from '@/domain/reading-status';
@@ -31,6 +35,8 @@ export interface BookRowAction {
   disabled?: boolean;
   /** Web id of the text that says why it is disabled. */
   describedBy?: string;
+  /** Why it is disabled, said to screen readers on the phone when the action is used. */
+  disabledReason?: string;
 }
 
 export interface BookRowProps {
@@ -126,6 +132,91 @@ export function BookRow({
   );
 }
 
+/** The rows of one list: only one is open at a time, and touching or scrolling elsewhere closes it. */
+function createSwipeGroup() {
+  const closers = new Map<string, () => void>();
+  let openId: string | null = null;
+  let touched: string | null = null;
+  let startY: number | null = null;
+  const closeAll = () => {
+    if (openId === null) return;
+    const close = closers.get(openId);
+    openId = null;
+    close?.();
+  };
+  return {
+    register(id: string, close: () => void) {
+      closers.set(id, close);
+      return () => {
+        closers.delete(id);
+        if (openId === id) openId = null;
+      };
+    },
+    opened(id: string) {
+      if (openId !== null && openId !== id) closers.get(openId)?.();
+      openId = id;
+    },
+    closed(id: string) {
+      if (openId === id) openId = null;
+    },
+    /** A row's own touch (it comes before the list's). */
+    touch(id: string) {
+      touched = id;
+    },
+    closeAll,
+    onTouchStart(event: GestureResponderEvent) {
+      startY = event.nativeEvent.pageY;
+      if (openId !== null && touched !== openId) closeAll();
+      touched = null;
+    },
+    onTouchMove(event: GestureResponderEvent) {
+      // The list scrolls: the open row closes.
+      if (startY !== null && Math.abs(event.nativeEvent.pageY - startY) > 10) closeAll();
+    },
+    onTouchEnd() {
+      startY = null;
+    },
+  };
+}
+
+type SwipeGroup = ReturnType<typeof createSwipeGroup>;
+
+const SwipeGroupContext = createContext<SwipeGroup | null>(null);
+
+export interface BookRowListProps {
+  /** Accessible name of the list («Tus libros»). */
+  label: string;
+  /** When it changes (e.g. another Chip de filtro), any open row closes. */
+  resetKey?: string;
+  style?: StyleProp<ViewStyle>;
+  children: ReactNode;
+}
+
+/**
+ * A list of Filas de libro (`role="list"`). On the phone only one row is open at a time; touching
+ * another place of the list, scrolling it or a new `resetKey` closes the open one.
+ */
+export function BookRowList({ label, resetKey, style, children }: BookRowListProps) {
+  const [group] = useState(createSwipeGroup);
+  useEffect(() => {
+    group.closeAll();
+  }, [group, resetKey]);
+  return (
+    <SwipeGroupContext.Provider value={group}>
+      <View
+        role="list"
+        aria-label={label}
+        onTouchStart={group.onTouchStart}
+        onTouchMove={group.onTouchMove}
+        onTouchEnd={group.onTouchEnd}
+        style={style}
+      >
+        {children}
+      </View>
+    </SwipeGroupContext.Provider>
+  );
+}
+
 interface SwipeRowProps {
   accessibilityLabel?: string;
   action?: BookRowAction;
@@ -136,6 +227,8 @@ interface SwipeSettings {
   actionWidth: number;
   reducedMotion: boolean;
   enabled: boolean;
+  /** Told when the row opens or closes (the list keeps one open). */
+  notify?: (open: boolean) => void;
 }
 
 /**
@@ -144,16 +237,20 @@ interface SwipeSettings {
  */
 function createSwipe(onOpenChange: (open: boolean) => void) {
   const offset = new Animated.Value(0);
-  const settings: SwipeSettings & { open: boolean } = {
+  const settings: SwipeSettings & { open: boolean; x: number } = {
     actionWidth: 140,
     reducedMotion: false,
     enabled: false,
     open: false,
+    x: 0,
   };
   const snap = (toOpen: boolean) => {
     const to = toOpen ? -settings.actionWidth : 0;
+    const changed = settings.open !== toOpen;
     settings.open = toOpen;
+    settings.x = to;
     onOpenChange(toOpen);
+    if (changed) settings.notify?.(toOpen);
     if (settings.reducedMotion) offset.setValue(to);
     else Animated.timing(offset, { toValue: to, duration: 150, useNativeDriver: true }).start();
   };
@@ -162,13 +259,15 @@ function createSwipe(onOpenChange: (open: boolean) => void) {
     onMoveShouldSetPanResponder: (_event, gesture) =>
       settings.enabled && Math.abs(gesture.dx) > 12 && Math.abs(gesture.dx) > Math.abs(gesture.dy) * 1.5,
     onPanResponderMove: (_event, gesture) => {
-      offset.setValue(Math.max(-settings.actionWidth, Math.min(0, position(gesture.dx))));
+      settings.x = Math.max(-settings.actionWidth, Math.min(0, position(gesture.dx)));
+      offset.setValue(settings.x);
     },
     onPanResponderRelease: (_event, gesture) => {
       snap(position(gesture.dx) < -settings.actionWidth * OPEN_SHARE || gesture.vx < -FLING_VELOCITY);
     },
     onPanResponderTerminate: () => snap(settings.open),
-    onPanResponderTerminationRequest: () => false,
+    // The list may take the gesture back while this row is closed and has barely moved.
+    onPanResponderTerminationRequest: () => !settings.open && settings.x > -4,
   });
   const update = (next: SwipeSettings) => Object.assign(settings, next);
   return { offset, snap, panHandlers, update };
@@ -181,10 +280,18 @@ function SwipeRow({ accessibilityLabel, action, children }: SwipeRowProps) {
   const [open, setOpen] = useState(false);
   const [actionWidth, setActionWidth] = useState(140);
   const [swipe] = useState(() => createSwipe(setOpen));
+  const group = useContext(SwipeGroupContext);
+  const id = useId();
   // The pan handlers are created once: they read the latest values given here after each render.
   useEffect(() => {
-    swipe.update({ actionWidth, reducedMotion, enabled: Boolean(action) });
+    swipe.update({
+      actionWidth,
+      reducedMotion,
+      enabled: Boolean(action),
+      notify: group ? (isOpen) => (isOpen ? group.opened(id) : group.closed(id)) : undefined,
+    });
   });
+  useEffect(() => group?.register(id, () => swipe.snap(false)), [group, id, swipe]);
   const { offset, snap } = swipe;
 
   // Without an action (it went away), the row closes.
@@ -194,7 +301,13 @@ function SwipeRow({ accessibilityLabel, action, children }: SwipeRowProps) {
 
   const run = () => {
     snap(false);
-    if (action && !action.disabled) action.onPress();
+    if (!action) return;
+    // Disabled: screen readers hear why instead of nothing happening.
+    if (action.disabled) {
+      if (action.disabledReason) AccessibilityInfo.announceForAccessibility(action.disabledReason);
+      return;
+    }
+    action.onPress();
   };
 
   const onAccessibilityAction = (event: AccessibilityActionEvent) => {
@@ -232,6 +345,7 @@ function SwipeRow({ accessibilityLabel, action, children }: SwipeRowProps) {
       <Animated.View
         testID="book-row"
         {...swipe.panHandlers}
+        onTouchStart={() => group?.touch(id)}
         accessible={Boolean(accessibilityLabel)}
         accessibilityLabel={accessibilityLabel}
         accessibilityActions={action ? [{ name: 'changeStatus', label: action.label }] : undefined}

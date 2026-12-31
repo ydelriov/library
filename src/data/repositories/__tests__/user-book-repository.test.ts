@@ -155,6 +155,17 @@ describe.each([
     expect((await outbox(db)).map((entry) => entry.seq)).toEqual([1, 2]);
   });
 
+  it('setStatus never creates nor restores a row: library_row_missing, nothing written', async () => {
+    const { db, repository } = await setup(enqueue);
+    expect(await repository.setStatus(BOOK.id, 'read')).toMatchObject({ ok: false, error: { code: 'library_row_missing' } });
+    expect(await db.getAllAsync('SELECT id FROM user_books', [])).toHaveLength(0);
+    await repository.saveBook(BOOK, 'own');
+    await db.runAsync("UPDATE user_books SET deleted_at = '2026-12-30T00:00:00.000Z'", []);
+    expect(await repository.setStatus(BOOK.id, 'read')).toMatchObject({ ok: false, error: { code: 'library_row_missing' } });
+    expect(await repository.getByBookId(BOOK.id)).toEqual({ ok: true, value: null });
+    expect(await outbox(db)).toHaveLength(1);
+  });
+
   it('lists the Biblioteca most recent first, with authors in order', async () => {
     const { repository } = await setup(enqueue);
     expect(await repository.listLibrary()).toEqual({ ok: true, value: [] });

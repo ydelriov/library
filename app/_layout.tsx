@@ -16,7 +16,7 @@ import { TabLockedScreen } from '@/features/session/TabLockedScreen';
 import { useReducedMotion } from '@/ui/accessibility';
 import { useAppFonts } from '@/ui/fonts';
 import { useTheme } from '@/ui/theme';
-import { hideToast, ToastHost } from '@/ui/Toast';
+import { hideScopedToast, hideToast, ToastHost } from '@/ui/Toast';
 import { TypographyProvider } from '@/ui/typography';
 
 // Keep the splash screen until the fonts, the stored session and the Reader's consent are read.
@@ -50,6 +50,11 @@ export default function RootLayout() {
   useEffect(() => {
     if (!loading) void SplashScreen.hideAsync();
   }, [loading]);
+
+  // Signed out: a Toast that acts for the Reader (e.g. «Deshacer») goes away with them.
+  useEffect(() => {
+    if (!signedIn) hideScopedToast();
+  }, [signedIn]);
 
   // A locked tab shows no Toast: drop the one on screen, so it does not come back later.
   useEffect(() => {
@@ -113,7 +118,7 @@ export default function RootLayout() {
           </Stack>
         )}
         {/* One Toast over every screen: it outlives Agregar, which closes as it appears. */}
-        {tabLocked ? null : <ToastHost closeLabel={t('toast.close')} />}
+        {tabLocked ? null : <ToastHost closeLabel={t('agregar.close')} />}
         {/* Historia 2.6: the Hoja that asks before a sign-out loses changes (every sign-out button). */}
         <SignOutConfirmSheet />
         <StatusBar style="auto" />

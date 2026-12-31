@@ -106,6 +106,9 @@ describe('createOnlineUserBookRepository', () => {
 
     remote.rows.get(ROW)!.deleted_at = '2026-12-31T11:00:00.000Z';
     expect(await repo.getByBookId(BOOK.id)).toEqual({ ok: true, value: null });
+    // setStatus never restores (nor creates): only an existing row changes.
+    expect(await repo.setStatus(BOOK.id, 'own')).toMatchObject({ ok: false, error: { code: 'library_row_missing' } });
+    expect(remote.pushes).toHaveLength(2);
     clock += 1000;
     expect(await repo.saveBook(BOOK, 'own')).toMatchObject({ ok: true, value: { change: 'restored' } });
     expect(remote.pushes[2][0]).toMatchObject({ op: 'restore', columns: { status: 'own', deleted_at: null } });
