@@ -1,5 +1,6 @@
-import type { CatalogBook } from '@/domain/catalog';
-import { authorIdFromName, userBookId } from '@/domain/ids';
+import { isModerationStatus, type CatalogBook } from '@/domain/catalog';
+import type { CommunityBookInput } from '@/domain/community-book';
+import { authorIdFromName, bookIdFromIsbn13, newBookId, userBookId } from '@/domain/ids';
 import type { ReadingStatus } from '@/domain/reading-status';
 import { appError, err, ok, type Result } from '@/domain/result';
 import type { LibraryEntry, UserBook } from '@/domain/user-book';
@@ -8,6 +9,7 @@ import { userBookFromRow } from '../db/case';
 import type { Database } from '../db/database';
 import { enqueueWrite as defaultEnqueueWrite, type WriteTransaction } from '../db/write-queue';
 import type { SyncedTable } from '../db/write-queue-core';
+import { submitColumns } from '../sync/submit';
 
 /**
  * What saving did: `created` (new in the Biblioteca), `status` (another Estado), `restored` (it had
@@ -18,6 +20,16 @@ export type SaveChange = 'created' | 'status' | 'restored' | 'unchanged';
 export interface SaveOutcome {
   userBookId: string;
   change: SaveChange;
+}
+
+/**
+ * What creating a Libro by hand did (Historia 2.9): like saving, plus the Libro's id (UUID v5 of
+ * its ISBN, or a new UUID v7) and, online only, whether its photo could not be uploaded (the Libro
+ * is saved without it).
+ */
+export interface CreateOutcome extends SaveOutcome {
+  bookId: string;
+  coverFailed: boolean;
 }
 
 /** What removing did: the Reader's row for the Libro now has `deleted_at`. */
@@ -45,6 +57,17 @@ export interface UserBookRepository {
    * Catálogo and writes `user_books`, all in one transaction.
    */
   saveBook(book: CatalogBook, status: ReadingStatus): Promise<Result<SaveOutcome>>;
+  /**
+   * Creates a Libro by hand (Historia 2.9) and saves it with an Estado: a community Libro, pending
+   * and visible only to the Reader until it is reviewed. `cover`: its photo, compressed, as a
+   * `data:image/jpeg;base64,…` URI, or null. With a local database, in one transaction: the Libro
+   * in the local Catálogo with its final id, then the outbox entries `books`/`submit`,
+   * `user_books`/`upsert` and (with a photo) `covers`/`upload`, in that order; the sync engine sends
+   * the submit to `book-submit` before the `user_books` entry. A Libro already on the device (same
+   * ISBN) is not submitted again: only its Estado is saved. Online only: `book-submit` at once, then
+   * `sync_push`, then the photo.
+   */
+  createCommunityBook(input: CommunityBookInput, status: ReadingStatus, cover: string | null): Promise<Result<CreateOutcome>>;
   /**
    * Sets the Estado of a Libro already in the Biblioteca (its row exists and is not removed). Never
    * creates nor restores a row: a missing or removed one fails with `library_row_missing`.
@@ -78,9 +101,13 @@ const USER_BOOK_COLUMNS =
  * Saving a Libro and the download (src/data/sync/pull.ts) both write it this way.
  */
 export async function copyCatalogBook(tx: WriteTransaction, book: CatalogBook, bookId: string): Promise<void> {
+  // The photo kept on the device (read back as the cover of a Libro created by hand) stays in
+  // `local_cover_uri`: `cover_url` keeps the server's.
+  const keepCover = book.coverUrl?.startsWith('data:') ?? false;
   await tx.db.runAsync(
-    `INSERT INTO books (id, isbn13, title, subtitle, publisher, published_year, page_count, cover_url, language)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `INSERT INTO books (id, isbn13, title, subtitle, publisher, published_year, page_count, cover_url, language,
+       moderation_status, created_by)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT (id) DO UPDATE SET
        isbn13 = excluded.isbn13,
        title = excluded.title,
@@ -88,8 +115,10 @@ export async function copyCatalogBook(tx: WriteTransaction, book: CatalogBook, b
        publisher = excluded.publisher,
        published_year = excluded.published_year,
        page_count = excluded.page_count,
-       cover_url = excluded.cover_url,
-       language = excluded.language`,
+       cover_url = CASE WHEN ? = 1 THEN books.cover_url ELSE excluded.cover_url END,
+       language = excluded.language,
+       moderation_status = coalesce(excluded.moderation_status, books.moderation_status),
+       created_by = CASE WHEN excluded.moderation_status IS NULL THEN books.created_by ELSE excluded.created_by END`,
     [
       bookId,
       book.isbn13,
@@ -98,8 +127,13 @@ export async function copyCatalogBook(tx: WriteTransaction, book: CatalogBook, b
       book.publisher,
       book.publishedYear,
       book.pageCount,
-      book.coverUrl,
+      keepCover ? null : book.coverUrl,
       book.language,
+      // Only when the source knows them (the download, book-submit): a catalog-lookup answer keeps
+      // what the device had.
+      book.moderationStatus ?? null,
+      book.moderationStatus ? (book.createdBy ?? null) : null,
+      keepCover ? 1 : 0,
     ],
   );
   await tx.db.runAsync('DELETE FROM book_authors WHERE book_id = ?', [bookId]);
@@ -206,7 +240,30 @@ export async function removeUserBook(
 }
 
 const CATALOG_BOOK_COLUMNS =
-  'id, isbn13, title, subtitle, publisher, published_year, page_count, cover_url, language';
+  'id, isbn13, title, subtitle, publisher, published_year, page_count, cover_url, language, moderation_status, created_by, local_cover_uri';
+
+/** A photo kept on the device (`data:` of a Libro created by hand), shown before the uploaded one. */
+function localCover(value: unknown): string | null {
+  return typeof value === 'string' && value.startsWith('data:image/') ? value : null;
+}
+
+/**
+ * The Libro book-submit accepted (Historia 2.9), as the local Catálogo keeps it: the server's data
+ * (the existing Libro when that ISBN was already there), its moderation and creator. The photo kept
+ * on the device stays. When it is not the Reader's own pending Libro, a photo still waiting to go up
+ * is dropped (Storage only takes it from the creator of a pending Libro). Returns the `seq` of the
+ * dropped `covers` entries, for the caller to settle.
+ */
+export async function applySubmittedBook(tx: WriteTransaction, book: CatalogBook, userId: string): Promise<number[]> {
+  await copyCatalogBook(tx, book, normalizeId(book.id));
+  const own = book.moderationStatus === 'pending' && book.createdBy === normalizeId(userId);
+  if (own) return [];
+  const rows = await tx.db.getAllAsync<{ seq: number }>(
+    `SELECT seq FROM outbox WHERE "table" = 'covers' AND row_id = ? ORDER BY seq`,
+    [normalizeId(book.id)],
+  );
+  return rows.map((row) => Number(row.seq));
+}
 
 /** The repository of `userId`'s Biblioteca over their SQLite database. */
 export function createLocalUserBookRepository(
@@ -226,6 +283,56 @@ export function createLocalUserBookRepository(
         if (isUnchanged(row, status)) return { userBookId: id, change: 'unchanged' as const };
         await copyCatalogBook(tx, book, bookId);
         return writeStatus(tx, user, bookId, id, row, status);
+      });
+    },
+    createCommunityBook(input, status, cover) {
+      return enqueueWrite(db, async (tx) => {
+        const bookId = input.isbn13 ? bookIdFromIsbn13(input.isbn13) : newBookId();
+        const id = userBookId(user, bookId);
+        const known = await tx.db.getFirstAsync<{ id: string }>('SELECT id FROM books WHERE id = ?', [bookId]);
+        const row = await readRow(tx, id);
+        if (known) {
+          // Already on this device (this ISBN was saved or created before): no second submit.
+          if (isUnchanged(row, status)) return { userBookId: id, change: 'unchanged' as const, bookId, coverFailed: false };
+          return { ...(await writeStatus(tx, user, bookId, id, row, status)), bookId, coverFailed: false };
+        }
+        const book: CatalogBook = {
+          id: bookId,
+          isbn13: input.isbn13,
+          title: input.title,
+          subtitle: null,
+          authors: input.authors,
+          publisher: input.publisher,
+          publishedYear: null,
+          pageCount: input.pageCount,
+          coverUrl: null,
+          language: null,
+          moderationStatus: 'pending',
+          createdBy: user,
+        };
+        await copyCatalogBook(tx, book, bookId);
+        if (cover) await tx.db.runAsync('UPDATE books SET local_cover_uri = ? WHERE id = ?', [cover, bookId]);
+        // In this order (AD-6): the Libro goes to book-submit before the user_books entry that
+        // references it, and its photo after it.
+        await tx.addCommand({
+          table: 'books',
+          rowId: bookId,
+          op: 'submit',
+          columns: submitColumns({
+            id: bookId,
+            isbn: input.isbn13,
+            title: input.title,
+            authors: input.authors,
+            publisher: input.publisher,
+            pageCount: input.pageCount,
+            hasCover: cover !== null,
+          }),
+        });
+        const outcome = await writeStatus(tx, user, bookId, id, row, status);
+        if (cover) {
+          await tx.addCommand({ table: 'covers', rowId: bookId, op: 'upload', columns: { content_type: 'image/jpeg' } });
+        }
+        return { ...outcome, bookId, coverFailed: false };
       });
     },
     async setStatus(rawBookId, status) {
@@ -265,7 +372,9 @@ export function createLocalUserBookRepository(
            FROM books WHERE id = ? AND deleted_at IS NULL`,
           [normalizeId(rawBookId)],
         );
-        return ok(row ? catalogBookFromRow(row, parseAuthors(row.authors)) : null);
+        const book = row ? catalogBookFromRow(row, parseAuthors(row.authors)) : null;
+        const cover = localCover(row?.local_cover_uri);
+        return ok(book && cover ? { ...book, coverUrl: cover } : book);
       } catch (cause) {
         return err(appError('db_unavailable', cause));
       }
@@ -292,7 +401,7 @@ export function createLocalUserBookRepository(
             .map((column) => `ub.${column}`)
             .join(', ')},
              b.title AS book_title, b.published_year AS book_published_year,
-             b.cover_url AS book_cover_url, b.language AS book_language,
+             coalesce(b.local_cover_uri, b.cover_url) AS book_cover_url, b.language AS book_language,
              (SELECT json_group_array(name) FROM (
                 SELECT a.name AS name FROM book_authors ba JOIN authors a ON a.id = ba.author_id
                 WHERE ba.book_id = ub.book_id ORDER BY ba.position
@@ -343,6 +452,8 @@ export function catalogBookFromRow(row: Record<string, unknown>, authors: string
     pageCount: integer(row.page_count),
     coverUrl: cover && cover.startsWith('https://') ? cover : null,
     language: text(row.language),
+    moderationStatus: isModerationStatus(row.moderation_status) ? row.moderation_status : null,
+    createdBy: typeof row.created_by === 'string' ? row.created_by.toLowerCase() : null,
   };
 }
 

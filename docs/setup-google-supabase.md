@@ -1,4 +1,4 @@
-# Conectar Google, Apple y Supabase (Historias 1.2, 1.3, 1.5, 1.6, 2.2 y 2.4)
+# Conectar Google, Apple y Supabase (Historias 1.2, 1.3, 1.5, 1.6, 2.2, 2.4 y 2.9)
 
 La app ya trae el código de "Continuar con Google". Para que funcione de verdad hay que crear el
 proyecto Supabase `dev` y los IDs de cliente OAuth de Google, y poner los valores en `.env.local`.
@@ -366,3 +366,61 @@ datos del Lector.
    ahora.».
 4. Opcional, en el Mac con Docker: `supabase test db` ejecuta también
    `supabase/tests/user_books_sync.test.sql`.
+
+## 10. Crear un Libro a mano (Historia 2.9)
+
+Cuando un ISBN no está en ninguna fuente, el Lector lo crea a mano. El Libro queda como **Libro
+comunitario Pendiente** (`source = 'community'`, `moderation_status = 'pending'`, `created_by` = su
+usuario): solo él lo ve hasta que se revise (Épica 5). Esta migración crea:
+
+- `catalog_submit_community_book(p_user_id, p_book, p_authors)`: guarda el Libro con sus autores, o
+  devuelve sin tocarlo el que ya existe con ese ISBN si el Lector puede leerlo (`stored`); si es un
+  Pendiente de otro Lector, rechazado o retirado responde `hidden` sin revelar nada; sin ISBN, un id
+  de otro Lector es `id_taken`. Solo la ejecuta `service_role` (la Edge Function `book-submit`).
+  El id de un Libro con ISBN debe ser el UUID v5 de su ISBN-13; sin ISBN, un UUID v7 del teléfono.
+- El bucket privado `covers` (solo `image/jpeg`, hasta 2 MB): una portada por Libro,
+  `covers/<book_id>.jpg`. Se lee con la misma regla que la fila de `books` (aprobados, propios o en
+  la Biblioteca del Lector); solo el creador de un Libro Pendiente la sube o la reemplaza; nadie la
+  borra desde la app. `cover_url` del Libro apunta a
+  `<SUPABASE_URL>/storage/v1/object/authenticated/covers/<book_id>.jpg` y la app pide una URL
+  firmada para mostrarla.
+
+### 10.1 Aplicar la migración y desplegar `book-submit`
+
+Requiere las migraciones de las secciones 8 y 9 (`books`, `uuid-ossp` y `sync_push`):
+
+```bash
+# catalog_submit_community_book, bucket covers y sus políticas de storage.objects
+supabase db push
+
+# La misma clave secret de la sección 6.3 (si ya la configuraste, este paso sobra).
+supabase secrets set SB_SECRET_KEY=<sb_secret_…>
+
+# La función valida el JWT en su código, por eso se despliega sin la verificación del gateway.
+supabase functions deploy book-submit --no-verify-jwt
+```
+
+`--no-verify-jwt` solo es seguro porque la función valida el JWT en su código (`auth.getUser`)
+antes de guardar nada. Responde 200 con `{ book }` (con `moderationStatus` y `createdBy`), 400
+`invalid_book` con el campo inválido (título 1–1000, autores 1–20 de 1–500, editorial ≤ 500,
+páginas 1–100000, ISBN, id), 409 `book_unavailable` o `id_taken`, 401 sin JWT válido y 500 si no
+pudo guardar. Reenviar el mismo Libro responde lo mismo (idempotente). Sus logs solo registran
+códigos.
+
+La app sube en este orden lo que el Lector creó, aunque lo haya hecho sin conexión: primero
+`book-submit`, luego la fila de `user_books` por `sync_push` y al final la foto a `covers`. Si
+`book-submit` rechaza el Libro para siempre, esa entrada y las que dependen de él pasan a
+`outbox_dead` (aviso en Perfil y Biblioteca; analítica `outbox_dead_added` con `table` `books`,
+`user_books` o `covers`).
+
+### 10.2 Verificar
+
+1. En Agregar, busca un ISBN que no exista (p. ej. uno colombiano 978-628…): «No encontramos este
+   ISBN. ¿Lo creas tú?» → «Créalo a mano» abre «Crear Libro» con el ISBN escrito. Guarda con título y
+   autor: aparece en la Biblioteca y su Ficha dice «Solo tú ves este Libro hasta que lo revisemos.».
+2. En **Table Editor**, `books` tiene la fila con `source = community`, `moderation_status = pending`
+   y tu `created_by`; `user_books` su fila. Con foto, **Storage → covers** tiene `<book_id>.jpg`.
+3. Con otra cuenta, busca el mismo ISBN: «No encontramos este ISBN» (el Pendiente ajeno no se ve).
+4. En modo avión crea otro Libro sin ISBN: queda en la Biblioteca; al volver la red, sube solo.
+5. Opcional, en el Mac con Docker: `supabase test db` ejecuta también
+   `supabase/tests/community_books.test.sql`.

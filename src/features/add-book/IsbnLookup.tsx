@@ -22,7 +22,7 @@ type LookupState =
   | { status: 'idle' }
   | { status: 'loading'; request: number }
   | { status: 'found'; lookup: CatalogLookup }
-  | { status: 'failed'; code: AppErrorCode };
+  | { status: 'failed'; code: AppErrorCode; isbn13: string | null };
 
 /** Remote loading shows the Esqueleto only past this wait (EXPERIENCE.md § Esqueleto). */
 const SKELETON_DELAY_MS = 300;
@@ -44,15 +44,18 @@ async function safeLookup(raw: string): Promise<Result<CatalogLookup>> {
 export interface IsbnLookupProps {
   /** Called once the Libro found is saved in the Biblioteca. */
   onSaved: () => void;
+  /** «Créalo a mano» (Historia 2.9): opens «Crear Libro» with the ISBN that was not found. */
+  onCreate: (isbn: string) => void;
 }
 
 /**
  * Agregar → ISBN escrito (Historia 2.2): a field for the ISBN (Enter looks it up), then the Libro
  * with its Portada, the Selector de Estado and «Guardar» (Historia 2.3), or what happened: invalid
- * ISBN (said in the field, without calling the network), not found (with «Créalo a mano»,
- * available from Historia 2.9), no connection or an error, both with «Reintentar».
+ * ISBN (said in the field, without calling the network), not found (with «Créalo a mano», which
+ * opens «Crear Libro» with the ISBN filled, Historia 2.9), no connection or an error, both with
+ * «Reintentar».
  */
-export function IsbnLookup({ onSaved }: IsbnLookupProps) {
+export function IsbnLookup({ onSaved, onCreate }: IsbnLookupProps) {
   const { t } = useTranslation();
   const [value, setValue] = useState('');
   const [fieldError, setFieldError] = useState<string | null>(null);
@@ -88,13 +91,14 @@ export function IsbnLookup({ onSaved }: IsbnLookupProps) {
       setState({ status: 'loading', request });
       const result = await safeLookup(raw);
       if (request !== latest.current) return;
+      const isbn13 = normalizeIsbn(raw);
       if (result.ok) {
         setState({ status: 'found', lookup: result.value });
       } else if (result.error.code === 'catalog_invalid_isbn') {
         setFieldError(invalidMessage(raw));
         setState({ status: 'idle' });
       } else {
-        setState({ status: 'failed', code: result.error.code });
+        setState({ status: 'failed', code: result.error.code, isbn13 });
       }
     },
     [invalidMessage],
@@ -155,8 +159,9 @@ export function IsbnLookup({ onSaved }: IsbnLookupProps) {
       <Button
         label={t('agregar.search')}
         hint={t('agregar.searchHint')}
-        // One primary button per screen: with a Libro found, «Guardar» is the primary one.
-        variant={state.status === 'found' ? 'secondary' : 'primary'}
+        // One primary button per screen: with a Libro found, «Guardar» is the primary one; not
+        // found, «Créalo a mano».
+        variant={state.status === 'found' || (state.status === 'failed' && state.code === 'catalog_not_found') ? 'secondary' : 'primary'}
         align="stretch"
         loading={loading}
         loadingLabel={t('agregar.searching')}
@@ -177,17 +182,12 @@ export function IsbnLookup({ onSaved }: IsbnLookupProps) {
 
       {state.status === 'failed' && state.code === 'catalog_not_found' ? (
         <View style={styles.result}>
-          <NoticeBanner icon text={t('errors.catalog_not_found')} />
+          <NoticeBanner icon text={t('agregar.notFoundCreate')} />
           <Button
-            variant="secondary"
             label={t('agregar.createManually')}
-            hint={t('agregar.createManuallySoon')}
-            disabled
-            onPress={() => {}}
+            hint={t('agregar.createManuallyHint')}
+            onPress={() => onCreate(state.isbn13 ?? value)}
           />
-          <Text variant="meta" color="inkSecondary">
-            {t('agregar.createManuallySoon')}
-          </Text>
         </View>
       ) : null}
 

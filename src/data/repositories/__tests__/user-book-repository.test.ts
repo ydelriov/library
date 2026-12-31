@@ -302,8 +302,10 @@ describe.each([
     expect(await repository.getCatalogBook(BOOK.id)).toEqual({ ok: true, value: null });
     await repository.saveBook(BOOK, 'own');
     await repository.saveBook(OTHER, 'own');
-    expect(await repository.getCatalogBook(BOOK.id.toUpperCase())).toEqual({ ok: true, value: BOOK });
-    expect(await repository.getCatalogBook(OTHER.id)).toEqual({ ok: true, value: OTHER });
+    // Unknown moderation (a catalog-lookup answer does not say it).
+    const known = { moderationStatus: null, createdBy: null };
+    expect(await repository.getCatalogBook(BOOK.id.toUpperCase())).toEqual({ ok: true, value: { ...BOOK, ...known } });
+    expect(await repository.getCatalogBook(OTHER.id)).toEqual({ ok: true, value: { ...OTHER, ...known } });
   });
 
   it('answers db_unavailable when reading fails', async () => {

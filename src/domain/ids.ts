@@ -7,12 +7,14 @@
  * - A Libro in a Reader's Biblioteca (`user_books`): UUID v5 of `<user_id>:<book_id>` (both
  *   lowercase) in USER_BOOK_NAMESPACE, so saving the same Libro again (on any phone) finds the
  *   same row, and a removed one comes back with a `restore`.
+ * - A Libro without ISBN (created by hand, Historia 2.9): a random, time-ordered UUID v7
+ *   (newBookId), chosen once by the phone that creates it and kept for ever.
  *
  * The namespaces are fixed for the life of the project: changing one changes every id already
  * stored. Twin of supabase/functions/_shared/ids.ts (catalog-lookup computes the ids it stores);
  * both run tests/fixtures/ids-cases.json and tests/shared-twins.test.ts compares them.
  */
-import { v5 as uuidv5 } from 'uuid';
+import { v5 as uuidv5, v7 as uuidv7 } from 'uuid';
 
 /** Namespace of Libro ids derived from an ISBN-13. Never change it. */
 export const BOOK_NAMESPACE = '357b2334-a904-4d04-bd3e-5ed82ba0aa83';
@@ -57,4 +59,19 @@ export function userBookId(userId: string, bookId: string): string {
     throw new Error('userBookId expects a user id and a book id');
   }
   return uuidv5(`${user}:${book}`, USER_BOOK_NAMESPACE);
+}
+
+const UUID_V7 = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+
+/**
+ * A new id for a Libro without ISBN (UUID v7, lowercase). Never for a Libro with ISBN: that one is
+ * always bookIdFromIsbn13, so every phone and the Catálogo agree on it.
+ */
+export function newBookId(): string {
+  return uuidv7();
+}
+
+/** Whether `value` is a lowercase UUID v7 (the id of a Libro without ISBN). */
+export function isUuidV7(value: unknown): value is string {
+  return typeof value === 'string' && UUID_V7.test(value);
 }

@@ -1,4 +1,4 @@
-import type { CatalogBook } from '@/domain/catalog';
+import { isModerationStatus, type CatalogBook } from '@/domain/catalog';
 import { appError, err, ok, type Result } from '@/domain/result';
 import type { UserBook } from '@/domain/user-book';
 
@@ -29,7 +29,7 @@ export const PULL_USER_BOOK_COLUMNS =
 
 /** A Libro of the Catálogo with its authors in order (RLS: only Libros the Reader may read). */
 export const PULL_BOOK_COLUMNS =
-  'id, isbn13, title, subtitle, publisher, published_year, page_count, cover_url, language, book_authors(position, authors(name))';
+  'id, isbn13, title, subtitle, publisher, published_year, page_count, cover_url, language, moderation_status, created_by, book_authors(position, authors(name))';
 
 /**
  * Where the download reads from: the server (RLS) or, in tests, a fake. Both answer raw rows as
@@ -129,6 +129,9 @@ function serverBook(row: unknown): CatalogBook | null {
     pageCount: integer(row.page_count),
     coverUrl: cover && cover.startsWith('https://') ? cover : null,
     language: text(row.language),
+    // A Libro created by hand on another device: the Ficha tells its creator it is pending (2.9).
+    moderationStatus: isModerationStatus(row.moderation_status) ? row.moderation_status : null,
+    createdBy: typeof row.created_by === 'string' ? normalizeId(row.created_by) : null,
   };
 }
 

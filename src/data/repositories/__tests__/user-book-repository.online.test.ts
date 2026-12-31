@@ -7,6 +7,7 @@ import { userBookId } from '@/domain/ids';
 import { onTableChange } from '../../db/change-bus';
 import type { SyncedTable } from '../../db/write-queue-core';
 import { getSyncFlags, onAccountDeleted, resetSyncFlags } from '../../sync/status';
+import type { SubmitBook } from '../../sync/submit';
 import { createOnlineUserBookRepository } from '../user-book-repository.online';
 import { createFakeRemote, type FakeRemote } from './fake-remote';
 
@@ -211,6 +212,8 @@ describe('createOnlineUserBookRepository', () => {
         pageCount: null,
         coverUrl: 'https://books.example/c.jpg',
         language: 'es',
+        moderationStatus: null,
+        createdBy: null,
       },
     });
     expect(await repository().getCatalogBook('00000000-0000-5000-8000-000000000000')).toEqual({ ok: true, value: null });
@@ -267,5 +270,90 @@ describe('createOnlineUserBookRepository', () => {
       off();
     }
     expect(deleted).toEqual([USER]);
+  });
+});
+
+describe('creating a Libro by hand online (Historia 2.9)', () => {
+  const INPUT = { title: 'Cartas', authors: ['Ana Pérez'], publisher: null, isbn13: '9786287641013', pageCount: null };
+  const PHOTO = 'data:image/jpeg;base64,/9j/';
+
+  function online(options: {
+    submit?: SubmitBook;
+    owner?: string | null;
+    upload?: 'uploaded' | 'rejected' | 'offline';
+  } = {}) {
+    const calls: string[] = [];
+    const repo = createOnlineUserBookRepository(USER, {
+      now: () => clock,
+      push: async (entries) => {
+        calls.push('push');
+        return remote.push(entries);
+      },
+      submit:
+        options.submit ??
+        (async (request) => {
+          calls.push('submit');
+          return {
+            ok: true,
+            value: {
+              kind: 'accepted',
+              book: {
+                id: request.id,
+                isbn13: request.isbn,
+                title: request.title,
+                subtitle: null,
+                authors: request.authors,
+                publisher: null,
+                publishedYear: null,
+                pageCount: null,
+                coverUrl: null,
+                language: null,
+                moderationStatus: options.owner === null ? 'approved' : 'pending',
+                createdBy: options.owner === undefined ? USER : options.owner,
+              },
+            },
+          };
+        }),
+      upload: async () => {
+        calls.push('upload');
+        if (options.upload === 'offline') return { ok: false, error: { code: 'sync_network' } };
+        return { ok: true, value: options.upload ?? 'uploaded' };
+      },
+    });
+    return { repo, calls };
+  }
+
+  it('calls book-submit, then sync_push, then uploads the photo', async () => {
+    const { repo, calls } = online();
+    const created = await repo.createCommunityBook(INPUT, 'own', PHOTO);
+    expect(created).toMatchObject({ ok: true, value: { change: 'created', coverFailed: false } });
+    expect(calls).toEqual(['submit', 'push', 'upload']);
+    expect([...remote.rows.values()].map((row) => row.status)).toEqual(['own']);
+  });
+
+  it('a photo that could not be uploaded leaves the Libro saved, and says so', async () => {
+    const { repo } = online({ upload: 'offline' });
+    expect(await repo.createCommunityBook(INPUT, 'want', PHOTO)).toMatchObject({ ok: true, value: { coverFailed: true } });
+  });
+
+  it('an existing Libro that is not the Reader’s gets no photo', async () => {
+    const { repo, calls } = online({ owner: null });
+    await repo.createCommunityBook(INPUT, 'want', PHOTO);
+    expect(calls).toEqual(['submit', 'push']);
+  });
+
+  it('a refused Libro is book_rejected and nothing is written; no connection is sync_network', async () => {
+    const refused = online({ submit: async () => ({ ok: true, value: { kind: 'rejected', code: 'book_unavailable' } }) });
+    expect(await refused.repo.createCommunityBook(INPUT, 'want', null)).toMatchObject({
+      ok: false,
+      error: { code: 'book_rejected' },
+    });
+    const offline = online({ submit: async () => ({ ok: false, error: { code: 'sync_network' } }) });
+    expect(await offline.repo.createCommunityBook(INPUT, 'want', null)).toMatchObject({
+      ok: false,
+      error: { code: 'sync_network' },
+    });
+    expect(refused.calls).toEqual([]);
+    expect(remote.rows.size).toBe(0);
   });
 });

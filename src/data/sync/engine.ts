@@ -2,12 +2,24 @@ import type { AppErrorCode, Result } from '@/domain/result';
 
 import { track as defaultTrack } from '../analytics/events';
 import type { Database } from '../db/database';
-import { readOutboxBatch, settleOutbox, type OutboxSettlement } from '../db/outbox';
-import type { createWriteQueue } from '../db/write-queue-core';
+import {
+  BOOK_SUBMIT_FAILED,
+  readOutboxBatch,
+  settleOutbox,
+  stillPending,
+  submitDependencies,
+  submitDependents,
+  type OutboxEntry,
+  type OutboxSettlement,
+} from '../db/outbox';
+import type { createWriteQueue, RowOp, SyncedTable } from '../db/write-queue-core';
+import type { UploadCover } from '../media/covers';
+import { applySubmittedBook } from '../repositories/user-book-repository';
 import { retryDelay } from './backoff';
 import { pushEntry } from './entry';
 import type { PushBatch } from './push';
 import type { PullOutcome } from './pull';
+import { submitRequestFromColumns, type SubmitBook } from './submit';
 
 /** The Reader whose outbox goes up, and their open local database. */
 export interface SyncTarget {
@@ -24,6 +36,13 @@ export interface SyncEngineOptions {
   /** The write queue: the outbox is read and settled inside it, never in the middle of a write. */
   enqueueWrite: EnqueueWrite;
   push: PushBatch;
+  /**
+   * book-submit (Historia 2.9): a `books`/`submit` entry goes there, before the `user_books`
+   * entries that reference its Libro. Without it such an entry fails the run (`sync_unknown`).
+   */
+  submit?: SubmitBook;
+  /** Storage: a `covers`/`upload` entry sends the photo kept on the device (Historia 2.9). */
+  uploadCover?: UploadCover;
   /**
    * The download (Historia 2.5): brings what changed on the server since this device's cursor.
    * Runs after every upload that ends well, also when the outbox was empty. Without it the engine
@@ -103,6 +122,8 @@ export function createSyncEngine(options: SyncEngineOptions): SyncEngine {
     getTarget,
     enqueueWrite,
     push,
+    submit,
+    uploadCover,
     pull,
     onAppOutdated,
     onAccountDeleted,
@@ -160,6 +181,160 @@ export function createSyncEngine(options: SyncEngineOptions): SyncEngine {
     return current !== null && current.db === target.db && current.userId === target.userId;
   }
 
+  /** The run stops: transient failure, sign-out meanwhile, app outdated, account deleted. */
+  type Stop = { stop: SyncRunOutcome };
+
+  /** Settles entries in one transaction of the write queue and records the ones that died. */
+  async function settle(target: SyncTarget, settlements: OutboxSettlement[]): Promise<Stop | null> {
+    if (settlements.length === 0) return null;
+    if (!isCurrent(target)) return { stop: 'idle' };
+    const settled = await enqueueWrite(target.db, (tx) => settleOutbox(tx, settlements));
+    if (!settled.ok) return { stop: isCurrent(target) ? fail('db_unavailable') : 'idle' };
+    for (const dead of settled.value) {
+      track('outbox_dead_added', { table: dead.table, error_code: dead.code });
+    }
+    return null;
+  }
+
+  /** The server answered: the session works again. */
+  function answered(): void {
+    expired = false;
+    onSessionExpired(false);
+  }
+
+  /**
+   * A Libro created by hand (`books`/`submit`) to book-submit. Accepted: the local Catálogo takes the
+   * server's Libro and the entry leaves the outbox. Refused for good: the entry and every pending
+   * entry that depends on its Libro (its `user_books` entries, its photo) go to `outbox_dead`.
+   */
+  async function sendSubmit(target: SyncTarget, entry: OutboxEntry): Promise<Stop | null> {
+    const request = submitRequestFromColumns(entry.rowId, entry.columns);
+    let refused: string | null = request ? null : 'invalid_entry';
+    if (request) {
+      if (!submit) return { stop: fail('sync_unknown') };
+      const response = await submit(request);
+      if (stopped) return { stop: 'idle' };
+      if (!response.ok) return { stop: fail(response.error.code) };
+      answered();
+      if (!isCurrent(target)) return { stop: 'idle' };
+      if (response.value.kind === 'accepted') {
+        const book = response.value.book;
+        const applied = await enqueueWrite(target.db, async (tx) => {
+          const dropped = await applySubmittedBook(tx, book, target.userId);
+          return settleOutbox(tx, [
+            { seq: entry.seq, status: 'applied' },
+            ...dropped.map((seq) => ({ seq, status: 'applied' as const })),
+          ]);
+        });
+        if (!applied.ok) return { stop: isCurrent(target) ? fail('db_unavailable') : 'idle' };
+        return null;
+      }
+      refused = response.value.code;
+    }
+    if (!isCurrent(target)) return { stop: 'idle' };
+    const settled = await enqueueWrite(target.db, async (tx) => {
+      const dependents = await submitDependents(tx.db, entry.rowId);
+      return settleOutbox(tx, [
+        { seq: entry.seq, status: 'rejected', code: refused ?? 'invalid_entry' },
+        ...dependents.map((seq) => ({ seq, status: 'rejected' as const, code: BOOK_SUBMIT_FAILED })),
+      ]);
+    });
+    if (!settled.ok) return { stop: isCurrent(target) ? fail('db_unavailable') : 'idle' };
+    for (const dead of settled.value) track('outbox_dead_added', { table: dead.table, error_code: dead.code });
+    return null;
+  }
+
+  /** The photo of a Libro created by hand (`covers`/`upload`), after its submit was accepted. */
+  async function sendCover(target: SyncTarget, entry: OutboxEntry): Promise<Stop | null> {
+    const read = await enqueueWrite(target.db, async (tx) => {
+      // Dropped meanwhile (its Libro turned out not to be the Reader's pending one).
+      if (!(await stillPending(tx.db, [entry.seq])).has(entry.seq)) return null;
+      const blocked = (await submitDependencies(tx.db, [entry])).get(entry.seq);
+      const row = await tx.db.getFirstAsync<{ local_cover_uri: string | null }>(
+        'SELECT local_cover_uri FROM books WHERE id = ?',
+        [entry.rowId],
+      );
+      return { blocked, photo: row?.local_cover_uri ?? null };
+    });
+    if (!read.ok) return { stop: isCurrent(target) ? fail('db_unavailable') : 'idle' };
+    if (!read.value) return null;
+    const { blocked, photo } = read.value;
+    if (blocked === 'waiting') return { stop: fail('sync_unknown') };
+    if (blocked === 'dead') return settle(target, [{ seq: entry.seq, status: 'rejected', code: BOOK_SUBMIT_FAILED }]);
+    // The photo is gone from the device: nothing left to upload.
+    if (!photo) return settle(target, [{ seq: entry.seq, status: 'applied' }]);
+    if (!uploadCover) return { stop: fail('sync_unknown') };
+    const uploaded = await uploadCover(entry.rowId, photo);
+    if (stopped) return { stop: 'idle' };
+    if (!uploaded.ok) return { stop: fail(uploaded.error.code) };
+    answered();
+    return settle(
+      target,
+      uploaded.value === 'uploaded'
+        ? [{ seq: entry.seq, status: 'applied' }]
+        : [{ seq: entry.seq, status: 'rejected', code: 'cover_rejected' }],
+    );
+  }
+
+  /**
+   * Row changes (`user_books`…) to `sync_push`, in one call. An entry whose Libro created by hand was
+   * refused for good goes to `outbox_dead` without being sent; one whose submit is still pending
+   * (never expected: entries go in `seq` order) is not sent, nor anything after it.
+   */
+  async function sendRows(target: SyncTarget, batch: OutboxEntry[]): Promise<Stop | null> {
+    const checked = await enqueueWrite(target.db, async (tx) => {
+      // Entries an earlier step of this run settled (a refused submit's dependents) are done.
+      const pending = await stillPending(tx.db, batch.map((entry) => entry.seq));
+      const rows = batch.filter((entry) => pending.has(entry.seq));
+      return { rows, blocked: await submitDependencies(tx.db, rows) };
+    });
+    if (!checked.ok) return { stop: isCurrent(target) ? fail('db_unavailable') : 'idle' };
+    const { rows, blocked } = checked.value;
+    const waiting = rows.findIndex((entry) => blocked.get(entry.seq) === 'waiting');
+    const considered = waiting < 0 ? rows : rows.slice(0, waiting);
+    const local: OutboxSettlement[] = considered
+      .filter((entry) => blocked.get(entry.seq) === 'dead')
+      .map((entry) => ({ seq: entry.seq, status: 'rejected', code: BOOK_SUBMIT_FAILED }));
+    const sendable = considered.filter((entry) => !blocked.has(entry.seq));
+
+    let settlements: OutboxSettlement[] = local;
+    if (sendable.length > 0) {
+      const response = await push(
+        sendable.map((entry) => pushEntry({ ...entry, table: entry.table as SyncedTable, op: entry.op as RowOp })),
+      );
+      if (stopped) return { stop: 'idle' };
+      if (!response.ok) return { stop: fail(response.error.code) };
+      answered();
+      if (response.value.kind === 'app_outdated') {
+        outdated = true;
+        runInfo.code = 'app_outdated';
+        onAppOutdated();
+        return { stop: 'app_outdated' };
+      }
+      if (response.value.kind === 'account_deleted') {
+        // Only for the Reader whose outbox this was (not one who signed in meanwhile).
+        if (!isCurrent(target)) return { stop: 'idle' };
+        await onAccountDeleted(target.userId);
+        return { stop: 'account_deleted' };
+      }
+      const results = new Map(response.value.results.map((result) => [result.seq, result]));
+      const answers: OutboxSettlement[] = sendable.flatMap((entry) => {
+        const result = results.get(entry.seq);
+        return result ? [result] : [];
+      });
+      settlements = [...local, ...answers];
+      const stop = await settle(target, settlements);
+      if (stop) return stop;
+      // An answer without a result for some entry: they stay in the outbox; try again later.
+      if (answers.length < sendable.length) return { stop: fail('sync_unknown') };
+    } else {
+      const stop = await settle(target, settlements);
+      if (stop) return stop;
+    }
+    if (waiting >= 0) return { stop: fail('sync_unknown') };
+    return null;
+  }
+
   async function upload(): Promise<SyncRunOutcome> {
     let uploaded = false;
     for (;;) {
@@ -174,39 +349,27 @@ export function createSyncEngine(options: SyncEngineOptions): SyncEngine {
       const batch = read.value;
       if (batch.length === 0) return download(target, uploaded);
 
-      const response = await push(batch.map(pushEntry));
-      if (stopped) return 'idle';
-      if (!response.ok) return fail(response.error.code);
-      expired = false;
-      onSessionExpired(false);
-      if (response.value.kind === 'app_outdated') {
-        outdated = true;
-        runInfo.code = 'app_outdated';
-        onAppOutdated();
-        return 'app_outdated';
-      }
-      if (response.value.kind === 'account_deleted') {
-        // Only for the Reader whose outbox this was (not one who signed in meanwhile).
-        if (!isCurrent(target)) return 'idle';
-        await onAccountDeleted(target.userId);
-        return 'account_deleted';
-      }
-
-      const results = new Map(response.value.results.map((result) => [result.seq, result]));
-      const settlements: OutboxSettlement[] = batch.flatMap((entry) => {
-        const result = results.get(entry.seq);
-        return result ? [result] : [];
-      });
-      // Still the same Reader and database (no sign-out while uploading)?
-      if (!isCurrent(target)) return 'idle';
-      const settled = await enqueueWrite(target.db, (tx) => settleOutbox(tx, settlements));
-      if (!settled.ok) return isCurrent(target) ? fail('db_unavailable') : 'idle';
-      for (const dead of settled.value) {
-        track('outbox_dead_added', { table: dead.table, error_code: dead.code });
+      // In `seq` order: a Libro created by hand (book-submit) before the rows that reference it,
+      // its photo after; consecutive row changes in one sync_push call.
+      let index = 0;
+      while (index < batch.length) {
+        const entry = batch[index];
+        let stop: Stop | null;
+        if (entry.table === 'books') {
+          stop = await sendSubmit(target, entry);
+          index += 1;
+        } else if (entry.table === 'covers') {
+          stop = await sendCover(target, entry);
+          index += 1;
+        } else {
+          let end = index;
+          while (end < batch.length && batch[end].table !== 'books' && batch[end].table !== 'covers') end += 1;
+          stop = await sendRows(target, batch.slice(index, end));
+          index = end;
+        }
+        if (stop) return stop.stop;
       }
       uploaded = true;
-      // An answer without a result for some entry: they stay in the outbox; try again later.
-      if (settlements.length < batch.length) return fail('sync_unknown');
       failures = 0;
     }
   }

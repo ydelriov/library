@@ -27,6 +27,9 @@ export const APP_ERROR_CODES = [
   'app_outdated',
   'account_deleted',
   'library_row_missing',
+  'book_rejected',
+  'cover_permission',
+  'cover_failed',
 ] as const;
 
 export type AppErrorCode = (typeof APP_ERROR_CODES)[number];

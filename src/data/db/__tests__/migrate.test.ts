@@ -193,3 +193,33 @@ describe('migrate with an unreadable user_version', () => {
     expect(await migrate(db)).toMatchObject({ ok: true, value: { from: 0 } });
   });
 });
+
+describe('migration 0004 (Libros created by hand)', () => {
+  it('keeps the pending outbox and its seq counter, and accepts submit and upload', async () => {
+    const db = openNodeDatabase();
+    await migrate(db, MIGRATIONS.slice(0, 3));
+    const add = (op: string) =>
+      db.runAsync(`INSERT INTO outbox ("table", row_id, op, columns, created_at) VALUES ('user_books', 'r', ?, '{}', 'x')`, [
+        op,
+      ]);
+    for (let n = 0; n < 4; n += 1) await add('upsert');
+    // Two already uploaded (3 and 4, one of them refused): the next seq is 5, never a reused one.
+    await db.runAsync('DELETE FROM outbox WHERE seq > 2', []);
+    await db.runAsync(
+      `INSERT INTO outbox_dead (seq, "table", row_id, op, columns, created_at, failed_at, error_code)
+       VALUES (3, 'user_books', 'r', 'upsert', '{}', 'x', 'y', 'book_not_found')`,
+      [],
+    );
+    expect(await migrate(db)).toEqual({ ok: true, value: { from: 3, to: LATEST_VERSION } });
+    expect(await db.getAllAsync('SELECT seq FROM outbox ORDER BY seq', [])).toEqual([{ seq: 1 }, { seq: 2 }]);
+    expect(await db.getAllAsync('SELECT seq, error_code FROM outbox_dead', [])).toEqual([{ seq: 3, error_code: 'book_not_found' }]);
+    await db.runAsync(`INSERT INTO outbox ("table", row_id, op, columns, created_at) VALUES ('books', 'b', 'submit', '{}', 'x')`, []);
+    await db.runAsync(`INSERT INTO outbox ("table", row_id, op, columns, created_at) VALUES ('covers', 'b', 'upload', '{}', 'x')`, []);
+    expect(await db.getAllAsync('SELECT seq, op FROM outbox WHERE seq > 2 ORDER BY seq', [])).toEqual([
+      { seq: 5, op: 'submit' },
+      { seq: 6, op: 'upload' },
+    ]);
+    await expect(add('merge')).rejects.toThrow();
+    expect(await columns(db, 'books')).toEqual(expect.arrayContaining(['moderation_status', 'created_by', 'local_cover_uri']));
+  });
+});

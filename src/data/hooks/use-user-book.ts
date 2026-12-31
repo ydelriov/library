@@ -1,15 +1,16 @@
 import { useCallback } from 'react';
 
 import type { CatalogBook } from '@/domain/catalog';
+import type { CommunityBookInput } from '@/domain/community-book';
 import type { ReadingStatus } from '@/domain/reading-status';
 import { appError, err, type Result } from '@/domain/result';
 import type { UserBook } from '@/domain/user-book';
 
 import { getDatabaseState, getLibraryRepository } from '../db/session-database';
-import type { RemoveOutcome, SaveOutcome } from '../repositories/user-book-repository';
+import type { CreateOutcome, RemoveOutcome, SaveOutcome } from '../repositories/user-book-repository';
 import { useLocalQuery, type LocalQueryState } from './use-local-query';
 
-export type { RemoveOutcome, SaveChange, SaveOutcome } from '../repositories/user-book-repository';
+export type { CreateOutcome, RemoveOutcome, SaveChange, SaveOutcome } from '../repositories/user-book-repository';
 
 export type UserBookState = LocalQueryState<UserBook | null>;
 export type CatalogBookState = LocalQueryState<CatalogBook | null>;
@@ -100,5 +101,25 @@ export function useSetStatus(): (bookId: string, status: ReadingStatus) => Promi
     const repository = await writableRepository();
     if (!repository) return err(appError('db_unavailable'));
     return repository.setStatus(bookId, status);
+  }, []);
+}
+
+/**
+ * Creates a Libro by hand (Historia 2.9) in the signed-in Reader's Biblioteca with an Estado:
+ * pending, visible only to them until it is reviewed. `cover`: its compressed photo (`data:` URI)
+ * or null. With a local database it works without connection (the Libro, `book-submit` and the
+ * photo wait in the outbox, in order); online only it calls `book-submit` and `sync_push` at once
+ * (errors as `useSaveBook`, plus `book_rejected` when the Catálogo refused it). `db_unavailable`
+ * when there is no Reader or the tab is locked.
+ */
+export function useCreateBook(): (
+  input: CommunityBookInput,
+  status: ReadingStatus,
+  cover: string | null,
+) => Promise<Result<CreateOutcome>> {
+  return useCallback(async (input, status, cover) => {
+    const repository = await writableRepository();
+    if (!repository) return err(appError('db_unavailable'));
+    return repository.createCommunityBook(input, status, cover);
   }, []);
 }

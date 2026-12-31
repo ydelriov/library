@@ -17,6 +17,36 @@ export interface CatalogBook {
   coverUrl: string | null;
   /** BCP 47 language code from the source (e.g. `es`), or null. */
   language: string | null;
+  /**
+   * Moderation of the Libro in the Catálogo: a Libro created by hand starts `pending` (Historia
+   * 2.9) and only its creator sees it until it is reviewed. Absent or null when not known (e.g. an
+   * answer of catalog-lookup, which only returns Libros everyone may read).
+   */
+  moderationStatus?: ModerationStatus | null;
+  /** Who created it by hand (`community` Libros), or null. */
+  createdBy?: string | null;
+}
+
+/** The moderation states of a Libro of the Catálogo (`books.moderation_status`). */
+export const MODERATION_STATUSES = ['pending', 'approved', 'rejected'] as const;
+
+export type ModerationStatus = (typeof MODERATION_STATUSES)[number];
+
+export function isModerationStatus(value: unknown): value is ModerationStatus {
+  return (MODERATION_STATUSES as readonly unknown[]).includes(value);
+}
+
+/**
+ * Whether `book` is a Libro the Reader `userId` created by hand that is still waiting to be
+ * reviewed: the Ficha then says «Solo tú ves este Libro hasta que lo revisemos.».
+ */
+export function isPendingOwnBook(book: CatalogBook, userId: string | null): boolean {
+  return (
+    book.moderationStatus === 'pending' &&
+    userId !== null &&
+    typeof book.createdBy === 'string' &&
+    book.createdBy.toLowerCase() === userId.trim().toLowerCase()
+  );
 }
 
 /** Where a found Libro came from: the shared Catálogo or the external source that knew it. */

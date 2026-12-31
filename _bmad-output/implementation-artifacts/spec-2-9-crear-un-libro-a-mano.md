@@ -2,7 +2,7 @@
 title: 'Historia 2.9: Crear un Libro a mano'
 type: 'feature'
 created: '2026-12-31'
-status: 'in-progress'
+status: 'in-review'
 baseline_revision: '9bd7655db56e979173311620314be07f1ffa8957'
 review_loop_iteration: 0
 followup_review_recommended: false
@@ -61,15 +61,15 @@ deferred: []
 ## Tasks & Acceptance
 
 **Execution:**
-- [ ] migración `<ts>_community_books.sql` -- función `catalog_submit_community_book` (service_role), bucket `covers` y políticas de `storage.objects`; PGlite + pgTAP (RLS de Pendiente ajeno, idempotencia, ISBN existente devuelto sin modificar) -- servidor
-- [ ] `supabase/functions/book-submit/{index,handler,handler.test}.ts` + `deno check` en `test:functions` -- función
-- [ ] `src/domain/ids.ts` (+ gemela) -- `newBookId()` v7 -- ids
-- [ ] base local: outbox acepta `books`/`submit` y `covers`/`upload`; migración SQLite si hace falta -- outbox
-- [ ] motor: enrutado por tabla y dependencias; pruebas (orden, submit fallido bloquea su user_book, idempotencia) -- motor
-- [ ] repositorio + hook `useCreateBook` (local y online) -- datos
-- [ ] UI: formulario «Crear Libro» en Agregar (desde «Créalo a mano» con ISBN prellenado y desde un acceso «Crear a mano»), foto con compresión, Selector de Estado y Guardar; aviso de Pendiente en la Ficha -- UI
-- [ ] i18n; `docs/setup-google-supabase.md` (desplegar `book-submit`, aplicar migración) -- docs
-- [ ] `tests/web/web-smoke.test.mjs` -- crear con y sin ISBN (OPFS y online), ISBN inválido, sin conexión y luego subida en orden (`book-submit` antes de `sync_push`), aviso de Pendiente -- navegador
+- [x] migración `<ts>_community_books.sql` -- función `catalog_submit_community_book` (service_role), bucket `covers` y políticas de `storage.objects`; PGlite + pgTAP (RLS de Pendiente ajeno, idempotencia, ISBN existente devuelto sin modificar) -- servidor
+- [x] `supabase/functions/book-submit/{index,handler,handler.test}.ts` + `deno check` en `test:functions` -- función
+- [x] `src/domain/ids.ts` (+ gemela) -- `newBookId()` v7 -- ids
+- [x] base local: outbox acepta `books`/`submit` y `covers`/`upload`; migración SQLite si hace falta -- outbox
+- [x] motor: enrutado por tabla y dependencias; pruebas (orden, submit fallido bloquea su user_book, idempotencia) -- motor
+- [x] repositorio + hook `useCreateBook` (local y online) -- datos
+- [x] UI: formulario «Crear Libro» en Agregar (desde «Créalo a mano» con ISBN prellenado y desde un acceso «Crear a mano»), foto con compresión, Selector de Estado y Guardar; aviso de Pendiente en la Ficha -- UI
+- [x] i18n; `docs/setup-google-supabase.md` (desplegar `book-submit`, aplicar migración) -- docs
+- [x] `tests/web/web-smoke.test.mjs` -- crear con y sin ISBN (OPFS y online), ISBN inválido, sin conexión y luego subida en orden (`book-submit` antes de `sync_push`), aviso de Pendiente -- navegador
 
 **Acceptance Criteria:**
 - Given `npm run lint`, `npm test`, `npm run typecheck`, `npm run test:functions`, `npm run test:web`, when se ejecutan, then pasan.

@@ -101,6 +101,7 @@ async function newPage(width = 1440, options = {}, contextOptions = {}) {
     consent: 'ok',
     catalog: 'found',
     syncPush: 'ok',
+    bookSubmit: 'ok',
     serverRows: new Map(),
     serverSeq: 0,
     pull: 'ok',
@@ -125,7 +126,14 @@ async function routeSupabase(page, auth) {
   const userBooksRequests = [];
   const pullRequests = [];
   const booksRequests = [];
+  const bookSubmitRequests = [];
+  const coverUploads = [];
+  // Order of the writes that reach the server (Historia 2.9: book-submit before sync_push).
+  const writeLog = [];
   page.requests = {
+    bookSubmitRequests,
+    coverUploads,
+    writeLog,
     pullRequests,
     booksRequests,
     errors,
@@ -258,7 +266,65 @@ async function routeSupabase(page, auth) {
       });
       return;
     }
+    if (url.pathname === '/functions/v1/book-submit' && request.method() === 'POST') {
+      // Historia 2.9: `auth.bookSubmit` = `ok` (stores the Libro, pending and the Reader's, in
+      // `auth.serverBooks`), `offline` or `reject` (409 book_unavailable).
+      const body = request.postDataJSON();
+      bookSubmitRequests.push({ body, authorization: request.headers().authorization });
+      if (auth.bookSubmit === 'offline') {
+        await route.abort('internetdisconnected');
+        return;
+      }
+      writeLog.push(`book-submit:${body.id}`);
+      if (auth.bookSubmit === 'reject') {
+        await route.fulfill({
+          status: 409,
+          headers: CORS,
+          contentType: 'application/json',
+          body: JSON.stringify({ error: 'book_unavailable' }),
+        });
+        return;
+      }
+      auth.serverBooks = auth.serverBooks ?? [];
+      let book = auth.serverBooks.find((item) => item.id === body.id);
+      if (!book) {
+        book = {
+          id: body.id,
+          isbn13: body.isbn ? String(body.isbn).replace(/[^0-9X]/gi, '') : null,
+          title: body.title,
+          subtitle: null,
+          authors: body.authors,
+          publisher: body.publisher ?? null,
+          publishedYear: null,
+          pageCount: body.pageCount ?? null,
+          coverUrl: body.hasCover ? `${SUPABASE_URL}/storage/v1/object/authenticated/covers/${body.id}.jpg` : null,
+          language: null,
+          moderationStatus: 'pending',
+          createdBy: auth.userId,
+        };
+        auth.serverBooks.push(book);
+      }
+      await route.fulfill({
+        status: 200,
+        headers: CORS,
+        contentType: 'application/json',
+        body: JSON.stringify({ book }),
+      });
+      return;
+    }
+    if (url.pathname.startsWith('/storage/v1/object/covers/') && request.method() === 'POST') {
+      coverUploads.push({ path: url.pathname, type: request.headers()['content-type'] });
+      writeLog.push(`cover:${url.pathname.split('/').pop()}`);
+      await route.fulfill({
+        status: 200,
+        headers: CORS,
+        contentType: 'application/json',
+        body: JSON.stringify({ Key: url.pathname.replace('/storage/v1/object/', '') }),
+      });
+      return;
+    }
     if (url.pathname === '/rest/v1/rpc/sync_push' && request.method() === 'POST') {
+      if (auth.syncPush !== 'offline') writeLog.push('sync_push');
       syncPushRequests.push({
         body: request.postDataJSON(),
         authorization: request.headers().authorization,
@@ -348,6 +414,9 @@ async function routeSupabase(page, auth) {
           page_count: book.pageCount,
           cover_url: book.coverUrl,
           language: book.language,
+          // A Libro created by hand (Historia 2.9) is pending and the Reader's.
+          moderation_status: book.moderationStatus ?? 'approved',
+          created_by: book.createdBy ?? null,
           ...(withAuthors
             ? { book_authors: book.authors.map((name, position) => ({ position, authors: { name } })) }
             : {}),
@@ -1872,15 +1941,14 @@ describe('Agregar: ISBN in the Catálogo (Historia 2.2, catalog-lookup simulated
     }
   });
 
-  it('says when no source knows the ISBN and offers «Créalo a mano», disabled until 2.9', async () => {
+  it('says when no source knows the ISBN and offers «Créalo a mano» (Historia 2.9)', async () => {
     const { context, page, catalogRequests } = await openAgregar({ catalog: 'not_found' });
     try {
       await isbnField(page).fill('9780306406157');
       await page.getByRole('button', { name: 'Buscar' }).click();
-      await page.getByText('No encontramos este ISBN en el Catálogo.').waitFor();
+      await page.getByText('No encontramos este ISBN. ¿Lo creas tú? Ya llenamos el número.').waitFor();
       const create = page.getByRole('button', { name: 'Créalo a mano' });
-      assert.equal(await create.getAttribute('aria-disabled'), 'true');
-      await page.getByText('Muy pronto podrás crear un libro a mano.').waitFor();
+      assert.notEqual(await create.getAttribute('aria-disabled'), 'true');
       assert.equal(catalogRequests.length, 1);
     } finally {
       await context.close();
@@ -3065,6 +3133,219 @@ describe('Ficha del libro (Historia 2.8, Supabase simulated)', () => {
       await page.keyboard.press('Escape');
       await context.setOffline(false);
       assert.equal(syncPushRequests.length, pushes);
+      assert.deepEqual(errors, []);
+    } finally {
+      await context.close();
+    }
+  });
+});
+
+describe('Crear un Libro a mano (Historia 2.9, Supabase simulated)', () => {
+  const ISBN = '978-628-7641-01-3';
+  const BOOK_ID = uuidv5('9786287641013', '357b2334-a904-4d04-bd3e-5ed82ba0aa83');
+  const TITLE = 'Cartas a un joven';
+  const PENDING = 'Solo tú ves este Libro hasta que lo revisemos.';
+  const UUID_V7 = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+
+  function libraryRow(page) {
+    return page.getByRole('list', { name: 'Tus libros' }).getByRole('listitem');
+  }
+
+  function field(page, name) {
+    return page.getByRole('textbox', { name, exact: true });
+  }
+
+  async function openAgregar(page) {
+    await page.getByRole('button', { name: 'Agregar', exact: true }).click();
+    await page.getByRole('heading', { name: 'Agregar un libro', level: 1 }).waitFor();
+  }
+
+  /** Agregar → an ISBN no source knows → «Créalo a mano». */
+  async function createFromNotFound(page) {
+    await openAgregar(page);
+    await field(page, 'ISBN').fill(ISBN);
+    await field(page, 'ISBN').press('Enter');
+    await page.getByText('No encontramos este ISBN. ¿Lo creas tú? Ya llenamos el número.').waitFor();
+    await page.getByRole('button', { name: 'Créalo a mano' }).click();
+    await page.getByRole('heading', { name: 'Crear Libro', level: 2 }).waitFor();
+  }
+
+  async function fillRequired(page) {
+    await field(page, 'Título (obligatorio)').fill(TITLE);
+    await field(page, 'Autor (obligatorio)').fill('Ana Pérez');
+  }
+
+  it('from «No encontramos este ISBN»: checks the fields, saves at once, uploads in order and the Ficha says it is pending (OPFS)', async () => {
+    const { context, page, errors, bookSubmitRequests, syncPushRequests, writeLog } = await newPage(390, {
+      catalog: 'not_found',
+    });
+    try {
+      await seedSession(page);
+      await page.goto(`${baseUrl}/biblioteca`);
+      await page.getByRole('heading', { name: 'Tu Biblioteca está vacía.' }).waitFor();
+      assert.equal(await page.evaluate(() => globalThis.crossOriginIsolated), true);
+
+      await createFromNotFound(page);
+      // The ISBN comes filled in (normalized); every field has its visible label.
+      assert.equal(await field(page, 'ISBN').inputValue(), '9786287641013');
+      for (const label of ['Título (obligatorio)', 'Autor (obligatorio)', 'Editorial', 'Páginas']) {
+        await page.getByText(label, { exact: true }).waitFor();
+      }
+
+      // Sending without the required fields says so in each field; nothing is saved.
+      await page.getByRole('button', { name: 'Guardar' }).click();
+      await page.getByText('Escribe el título del libro.').waitFor();
+      await page.getByText('Escribe el autor del libro.').waitFor();
+      assert.equal(await field(page, 'Título (obligatorio)').getAttribute('aria-invalid'), 'true');
+
+      // A wrong ISBN is said on leaving the field, and Guardar does not save it.
+      await fillRequired(page);
+      await field(page, 'ISBN').fill('978-628-7641-01-0');
+      await field(page, 'Páginas').focus();
+      const invalidIsbn = 'Este ISBN no es válido. Revisa que tenga 10 o 13 dígitos, como aparece en la contraportada.';
+      await page.getByText(invalidIsbn).waitFor();
+      await page.getByRole('button', { name: 'Guardar' }).click();
+      assert.equal(new URL(page.url()).pathname, '/agregar');
+
+      await field(page, 'ISBN').fill(ISBN);
+      await field(page, 'Páginas').fill('210');
+      await page.getByRole('radiogroup', { name: 'Estado' }).getByRole('radio', { name: 'Tengo' }).click();
+      await page.getByRole('button', { name: 'Guardar' }).click();
+
+      // In the Biblioteca at once, read from SQLite.
+      await waitForPath(page, '/biblioteca');
+      await page.getByRole('status').filter({ hasText: 'Guardado en Tengo.' }).waitFor();
+      await libraryRow(page).filter({ hasText: TITLE }).waitFor();
+      await libraryRow(page).getByText('Tengo', { exact: true }).waitFor();
+
+      // The outbox goes up by itself: book-submit first, then sync_push with its user_books row.
+      await waitFor(() => writeLog.includes('sync_push'));
+      assert.deepEqual(writeLog.slice(0, 2), [`book-submit:${BOOK_ID}`, 'sync_push']);
+      assert.deepEqual(bookSubmitRequests[0].body, {
+        id: BOOK_ID,
+        isbn: '9786287641013',
+        title: TITLE,
+        authors: ['Ana Pérez'],
+        publisher: null,
+        pageCount: 210,
+        hasCover: false,
+      });
+      assert.equal(bookSubmitRequests[0].authorization, 'Bearer smoke-access-token');
+      const entry = syncPushRequests[0].body.p_entries[0];
+      assert.deepEqual([entry.table, entry.columns.book_id, entry.columns.status], ['user_books', BOOK_ID, 'own']);
+
+      // Its Ficha tells the creator it is pending.
+      await page.getByRole('link', { name: new RegExp(`^${TITLE}, de Ana Pérez`) }).click();
+      await waitForPath(page, `/libro/${BOOK_ID}`);
+      await page.getByRole('heading', { name: TITLE, level: 1 }).waitFor();
+      await page.getByText(PENDING).waitFor();
+      assert.deepEqual(errors, []);
+    } finally {
+      await context.close();
+    }
+  });
+
+  it('without connection and without ISBN: saved on the device, no photo in the browser, uploaded in order when the network is back (OPFS)', async () => {
+    const { context, page, errors, bookSubmitRequests, syncPushRequests, writeLog } = await newPage(390);
+    try {
+      await seedSession(page);
+      await page.goto(`${baseUrl}/biblioteca`);
+      await page.getByRole('heading', { name: 'Tu Biblioteca está vacía.' }).waitFor();
+      // Agregar's code is loaded with the connection (the static site loads each route on demand).
+      await openAgregar(page);
+      await context.setOffline(true);
+      await page.getByRole('button', { name: 'Crear a mano' }).click();
+      await page.getByRole('heading', { name: 'Crear Libro', level: 2 }).waitFor();
+      assert.equal(await field(page, 'ISBN').inputValue(), '');
+      // No photo without connection in a browser, with the reason.
+      const photo = page.getByRole('button', { name: 'Elegir foto' });
+      assert.equal(await photo.getAttribute('aria-disabled'), 'true');
+      const reason = await photo.getAttribute('aria-describedby');
+      assert.equal(await page.locator(`[id="${reason}"]`).textContent(), 'Sin conexión no puedes agregar una foto en este navegador.');
+
+      await fillRequired(page);
+      await page.getByRole('button', { name: 'Guardar' }).click();
+      await waitForPath(page, '/biblioteca');
+      await page.getByRole('status').filter({ hasText: 'Guardado en Quiero.' }).waitFor();
+      await libraryRow(page).filter({ hasText: TITLE }).waitFor();
+      assert.equal(bookSubmitRequests.length, 0);
+
+      await context.setOffline(false);
+      await waitFor(() => writeLog.includes('sync_push'), 20_000);
+      const [submitted] = bookSubmitRequests;
+      assert.match(submitted.body.id, UUID_V7);
+      assert.equal(submitted.body.isbn, null);
+      assert.deepEqual(writeLog.slice(0, 2), [`book-submit:${submitted.body.id}`, 'sync_push']);
+      assert.equal(syncPushRequests.at(-1).body.p_entries[0].columns.book_id, submitted.body.id);
+      assert.deepEqual(errors, []);
+    } finally {
+      await context.close();
+    }
+  });
+
+  it('with a photo: compressed to JPEG and uploaded to covers/<id>.jpg after book-submit and sync_push (OPFS)', async () => {
+    const { context, page, errors, bookSubmitRequests, coverUploads, writeLog } = await newPage(390, {
+      catalog: 'not_found',
+    });
+    // A 2 × 1 PNG: the app turns it into a JPEG before keeping it.
+    const PNG = Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAYAAAD0In+KAAAAEUlEQVR42mP8z8DwnwEIGGEMAD0BBf8n0QY2AAAAAElFTkSuQmCC',
+      'base64',
+    );
+    try {
+      await seedSession(page);
+      await page.goto(`${baseUrl}/biblioteca`);
+      await page.getByRole('heading', { name: 'Tu Biblioteca está vacía.' }).waitFor();
+      await createFromNotFound(page);
+      await fillRequired(page);
+      const chooser = page.waitForEvent('filechooser');
+      await page.getByRole('button', { name: 'Elegir foto' }).click();
+      await (await chooser).setFiles({ name: 'portada.png', mimeType: 'image/png', buffer: PNG });
+      await page.getByRole('button', { name: 'Quitar foto' }).waitFor();
+      await page.getByRole('button', { name: 'Guardar' }).click();
+      await waitForPath(page, '/biblioteca');
+      await libraryRow(page).filter({ hasText: TITLE }).waitFor();
+
+      await waitFor(() => coverUploads.length > 0, 20_000);
+      assert.deepEqual(writeLog.slice(0, 3), [`book-submit:${BOOK_ID}`, 'sync_push', `cover:${BOOK_ID}.jpg`]);
+      assert.equal(bookSubmitRequests[0].body.hasCover, true);
+      assert.equal(coverUploads[0].path, `/storage/v1/object/covers/${BOOK_ID}.jpg`);
+      assert.match(coverUploads[0].type ?? '', /image\/jpeg/);
+      assert.deepEqual(errors, []);
+    } finally {
+      await context.close();
+    }
+  });
+
+  it('online only: book-submit then sync_push at once, the Biblioteca from the server, the Ficha pending; offline Guardar is disabled', async () => {
+    const { context, page, errors, writeLog } = await newPage(1280, { catalog: 'not_found' });
+    try {
+      await seedSession(page);
+      await page.goto(`${plainUrl}/biblioteca`);
+      await page.getByRole('heading', { name: 'Tu Biblioteca está vacía.' }).waitFor();
+      assert.equal(await page.evaluate(() => globalThis.crossOriginIsolated), false);
+
+      await createFromNotFound(page);
+      await fillRequired(page);
+      await page.getByRole('button', { name: 'Guardar' }).click();
+      await waitForPath(page, '/biblioteca');
+      await page.getByRole('status').filter({ hasText: 'Guardado en Quiero.' }).waitFor();
+      assert.deepEqual(writeLog, [`book-submit:${BOOK_ID}`, 'sync_push']);
+      await page.getByRole('link', { name: new RegExp(`^${TITLE}, de Ana Pérez`) }).click();
+      await waitForPath(page, `/libro/${BOOK_ID}`);
+      await page.getByRole('heading', { name: TITLE, level: 1 }).waitFor();
+      await page.getByText(PENDING).waitFor();
+      assert.deepEqual(await opfsEntries(page), []);
+
+      await context.setOffline(true);
+      await openAgregar(page);
+      await page.getByRole('button', { name: 'Crear a mano' }).click();
+      await page.getByRole('heading', { name: 'Crear Libro', level: 2 }).waitFor();
+      const save = page.getByRole('button', { name: 'Guardar' });
+      await page.getByRole('status').filter({ hasText: 'Sin conexión: no puedes guardar cambios ahora.' }).first().waitFor();
+      assert.equal(await save.getAttribute('aria-disabled'), 'true');
+      assert.ok(await save.getAttribute('aria-describedby'));
+      await context.setOffline(false);
       assert.deepEqual(errors, []);
     } finally {
       await context.close();

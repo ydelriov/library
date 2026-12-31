@@ -1,5 +1,5 @@
 import type { SqlValue } from '../db/database';
-import type { OutboxOp, SyncedTable } from '../db/write-queue-core';
+import type { RowOp, SyncedTable } from '../db/write-queue-core';
 
 /**
  * One entry of a `sync_push` batch (Design Notes of Historia 2.4): an outbox entry with the clock of
@@ -10,7 +10,7 @@ export interface PushEntry {
   seq: number;
   table: SyncedTable;
   row_id: string;
-  op: OutboxOp;
+  op: RowOp;
   columns: Record<string, SqlValue>;
   field_clock: Record<string, string>;
 }
@@ -28,7 +28,7 @@ export function pushEntry(entry: {
   seq: number;
   table: SyncedTable;
   rowId: string;
-  op: OutboxOp;
+  op: RowOp;
   columns: Record<string, SqlValue>;
   createdAt: string;
 }): PushEntry {

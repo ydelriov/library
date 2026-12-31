@@ -12,6 +12,7 @@ import { BookCoverBlock, BookFacts, BookTitle } from '@/features/book-detail/Boo
 import { BookHeader } from '@/features/book-detail/BookHeader';
 import { BookMoreMenu } from '@/features/book-detail/BookMoreMenu';
 import { BookStatusBlock } from '@/features/book-detail/BookStatusBlock';
+import { PendingNotice } from '@/features/book-detail/PendingNotice';
 import { RETRIABLE, useChangeStatus, type StatusTarget } from '@/features/library/use-change-status';
 import { headingProps } from '@/ui/accessibility';
 import { Button } from '@/ui/Button';
@@ -213,6 +214,7 @@ function Ficha({ bookId }: { bookId: string }) {
 
   const notices = (
     <>
+      <PendingNotice book={book} userId={userId} />
       {offline ? <NoticeBanner icon text={t('biblioteca.offlineChange')} textId={offlineId} /> : null}
       {change.failure ? (
         <NoticeBanner

@@ -1,10 +1,10 @@
 import type { Database, SqlValue } from './database';
-import type { OutboxOp, SyncedTable, WriteTransaction } from './write-queue-core';
+import type { OutboxOp, OutboxTable, SyncedTable, WriteTransaction } from './write-queue-core';
 
 /** A pending write, as the write queue froze it (Historia 2.3). */
 export interface OutboxEntry {
   seq: number;
-  table: SyncedTable;
+  table: OutboxTable;
   rowId: string;
   op: OutboxOp;
   /** The columns the write changed, with their values at that moment. */
@@ -20,7 +20,7 @@ export type OutboxSettlement =
 
 /** An entry moved to `outbox_dead`: only its table and the server's code (no ids, no values). */
 export interface DeadEntry {
-  table: SyncedTable;
+  table: OutboxTable;
   code: string;
 }
 
@@ -58,7 +58,7 @@ export async function readOutboxBatch(db: Database, limit: number): Promise<Outb
   }>('SELECT seq, "table", row_id, op, columns, created_at FROM outbox ORDER BY seq LIMIT ?', [limit]);
   return rows.map((row) => ({
     seq: Number(row.seq),
-    table: row.table as SyncedTable,
+    table: row.table as OutboxTable,
     rowId: row.row_id,
     op: row.op as OutboxOp,
     columns: parseColumns(row.columns) ?? {},
@@ -84,7 +84,7 @@ export async function settleOutbox(tx: WriteTransaction, settlements: OutboxSett
          SELECT seq, "table", row_id, op, columns, created_at, ?, ? FROM outbox WHERE seq = ?`,
         [tx.now, settlement.code, settlement.seq],
       );
-      dead.push({ table: row.table as SyncedTable, code: settlement.code });
+      dead.push({ table: row.table as OutboxTable, code: settlement.code });
     }
     await tx.db.runAsync('DELETE FROM outbox WHERE seq = ?', [settlement.seq]);
   }
@@ -113,4 +113,86 @@ export async function pendingColumns(db: Database, table: SyncedTable, rowId: st
   const names = new Set<string>();
   for (const row of rows) for (const name of Object.keys(parseColumns(row.columns) ?? {})) names.add(name);
   return names;
+}
+
+/** The code of the entries that waited for a Libro whose `book-submit` was refused for good. */
+export const BOOK_SUBMIT_FAILED = 'book_submit_failed';
+
+/**
+ * The Libro an entry depends on, when it may be one created by hand (Historia 2.9): a `covers`
+ * entry's own row id; a `user_books` entry's frozen `book_id`, or else its local row's. Null for
+ * the rest.
+ */
+async function entryBookId(db: Database, entry: OutboxEntry): Promise<string | null> {
+  if (entry.table === 'covers') return entry.rowId;
+  if (entry.table !== 'user_books') return null;
+  if (typeof entry.columns.book_id === 'string') return entry.columns.book_id;
+  const row = await db.getFirstAsync<{ book_id: string }>('SELECT book_id FROM user_books WHERE id = ?', [entry.rowId]);
+  return row?.book_id ?? null;
+}
+
+/**
+ * Which entries cannot go up because of the Libro created by hand they depend on: `dead` when its
+ * `books`/`submit` entry was refused for good (it is in `outbox_dead`), `waiting` when that entry is
+ * still pending before them (a smaller `seq`). Entries that depend on nothing are not in the map.
+ */
+export async function submitDependencies(
+  db: Database,
+  entries: OutboxEntry[],
+): Promise<Map<number, 'dead' | 'waiting'>> {
+  const blocked = new Map<number, 'dead' | 'waiting'>();
+  for (const entry of entries) {
+    const bookId = await entryBookId(db, entry);
+    if (!bookId) continue;
+    const pending = await db.getFirstAsync<{ seq: number }>(
+      `SELECT seq FROM outbox WHERE "table" = 'books' AND row_id = ? AND seq < ? ORDER BY seq LIMIT 1`,
+      [bookId, entry.seq],
+    );
+    if (pending) {
+      blocked.set(entry.seq, 'waiting');
+      continue;
+    }
+    const failed = await db.getFirstAsync<{ seq: number }>(
+      `SELECT seq FROM outbox_dead WHERE "table" = 'books' AND row_id = ? LIMIT 1`,
+      [bookId],
+    );
+    if (failed) blocked.set(entry.seq, 'dead');
+  }
+  return blocked;
+}
+
+/**
+ * The pending entries that depend on the Libro `bookId` created by hand: its photo (`covers`) and
+ * every `user_books` entry that references it, in `seq` order.
+ */
+export async function submitDependents(db: Database, bookId: string): Promise<number[]> {
+  const rows = await db.getAllAsync<{ seq: number }>(
+    `SELECT seq FROM outbox
+     WHERE ("table" = 'covers' AND row_id = ?)
+        OR ("table" = 'user_books' AND (
+              json_extract(columns, '$.book_id') = ?
+              OR row_id IN (SELECT id FROM user_books WHERE book_id = ?)))
+     ORDER BY seq`,
+    [bookId, bookId, bookId],
+  );
+  return rows.map((row) => Number(row.seq));
+}
+
+/** The pending `covers` entries of a Libro (its photo waiting to go up). */
+export async function pendingCoverEntries(db: Database, bookId: string): Promise<number[]> {
+  const rows = await db.getAllAsync<{ seq: number }>(
+    `SELECT seq FROM outbox WHERE "table" = 'covers' AND row_id = ? ORDER BY seq`,
+    [bookId],
+  );
+  return rows.map((row) => Number(row.seq));
+}
+
+/** Which of these entries are still in the outbox (an earlier step of the run may have settled them). */
+export async function stillPending(db: Database, seqs: number[]): Promise<Set<number>> {
+  if (seqs.length === 0) return new Set();
+  const rows = await db.getAllAsync<{ seq: number }>(
+    `SELECT seq FROM outbox WHERE seq IN (${seqs.map(() => '?').join(', ')})`,
+    seqs,
+  );
+  return new Set(rows.map((row) => Number(row.seq)));
 }

@@ -8,7 +8,9 @@ import { isAppOutdated } from './app-config';
 import { onConnectivityChange } from './connectivity';
 import { createSyncEngine, type SyncEngine, type SyncRunEnd } from './engine';
 import { pullUserBooks } from './pull';
+import { uploadCover } from '../media/covers';
 import { pushBatch } from './push';
+import { submitBook } from './submit';
 import {
   markAppOutdated,
   onAccountDeleted,
@@ -50,6 +52,8 @@ function wire(): () => void {
     getTarget: getSyncTarget,
     enqueueWrite,
     push: pushBatch,
+    submit: submitBook,
+    uploadCover,
     pull: ({ db, userId }) =>
       pullUserBooks({
         db,

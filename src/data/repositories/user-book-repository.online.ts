@@ -1,5 +1,5 @@
 import type { CatalogBook } from '@/domain/catalog';
-import { userBookId } from '@/domain/ids';
+import { bookIdFromIsbn13, newBookId, userBookId } from '@/domain/ids';
 import type { ReadingStatus } from '@/domain/reading-status';
 import { appError, err, ok, type AppErrorCode, type Result } from '@/domain/result';
 import type { LibraryEntry, UserBook } from '@/domain/user-book';
@@ -7,16 +7,19 @@ import type { LibraryEntry, UserBook } from '@/domain/user-book';
 import { userBookFromRow } from '../db/case';
 import { emitTableChange } from '../db/change-bus';
 import type { SqlValue } from '../db/database';
-import type { OutboxOp, SyncedTable } from '../db/write-queue-core';
+import type { RowOp, SyncedTable } from '../db/write-queue-core';
+import { uploadCover as defaultUploadCover, type UploadCover } from '../media/covers';
 import { getSupabase } from '../supabase/client';
 import { isNetworkFailure, REMOTE_READ_TIMEOUT_MS } from '../supabase/network';
 import { pushEntry } from '../sync/entry';
 import { pushBatch as defaultPushBatch, type PushBatch } from '../sync/push';
 import { markAppOutdated, reportAccountDeleted } from '../sync/status';
+import { submitBook as defaultSubmitBook, type SubmitBook } from '../sync/submit';
 import {
   catalogBookFromRow,
   USER_BOOK_CHILD_TABLES,
   userBookIdOrNull,
+  type CreateOutcome,
   type RemoveOutcome,
   type SaveOutcome,
   type UserBookRepository,
@@ -93,18 +96,22 @@ function entryFromRemote(row: unknown): LibraryEntry[] {
  * Reader's own, or in their Biblioteca (removed too).
  */
 const CATALOG_BOOK_SELECT =
-  'id, isbn13, title, subtitle, publisher, published_year, page_count, cover_url, language, book_authors(position, authors(name))';
+  'id, isbn13, title, subtitle, publisher, published_year, page_count, cover_url, language, moderation_status, created_by, book_authors(position, authors(name))';
 
 /** One row change sent through `sync_push`. */
 interface RemoteWrite {
   table: SyncedTable;
   id: string;
-  op: OutboxOp;
+  op: RowOp;
   columns: Record<string, SqlValue>;
 }
 
 export interface OnlineUserBookRepositoryOptions {
   push?: PushBatch;
+  /** book-submit (Historia 2.9). */
+  submit?: SubmitBook;
+  /** The photo of a Libro created by hand, to Storage. */
+  upload?: UploadCover;
   /** Child tables removed with a Libro (default USER_BOOK_CHILD_TABLES). */
   childTables?: readonly SyncedTable[];
   /** The phone's clock (ms). */
@@ -128,6 +135,8 @@ export function createOnlineUserBookRepository(
   options: OnlineUserBookRepositoryOptions = {},
 ): UserBookRepository {
   const push = options.push ?? defaultPushBatch;
+  const submit = options.submit ?? defaultSubmitBook;
+  const upload = options.upload ?? defaultUploadCover;
   const childTables = options.childTables ?? USER_BOOK_CHILD_TABLES;
   const clock = options.now ?? Date.now;
   const user = normalizeId(userId);
@@ -181,7 +190,7 @@ export function createOnlineUserBookRepository(
     return ok(undefined);
   }
 
-  function send(id: string, op: OutboxOp, columns: Record<string, SqlValue>, now: string): Promise<Result<void>> {
+  function send(id: string, op: RowOp, columns: Record<string, SqlValue>, now: string): Promise<Result<void>> {
     return sendAll([{ table: 'user_books', id, op, columns }], now);
   }
 
@@ -236,6 +245,33 @@ export function createOnlineUserBookRepository(
     // The Libro is already in the server's Catálogo (catalog-lookup stored it): nothing to copy.
     saveBook: (book, status) => writeStatus(book.id, status),
     setStatus: (bookId, status) => writeStatus(bookId, status, true),
+    async createCommunityBook(input, status, cover): Promise<Result<CreateOutcome>> {
+      const id = input.isbn13 ? bookIdFromIsbn13(input.isbn13) : newBookId();
+      // First the Libro (book-submit), then the Reader's row (sync_push), as the phone's outbox.
+      const submitted = await submit({
+        id,
+        isbn: input.isbn13,
+        title: input.title,
+        authors: input.authors,
+        publisher: input.publisher,
+        pageCount: input.pageCount,
+        hasCover: cover !== null,
+      });
+      if (!submitted.ok) return submitted;
+      if (submitted.value.kind === 'rejected') return err(appError('book_rejected', new Error(submitted.value.code)));
+      const book = submitted.value.book;
+      const saved = await writeStatus(book.id, status);
+      if (!saved.ok) return saved;
+      emitTableChange('books');
+      // Its photo last: only for the Reader's own pending Libro (an existing one keeps its cover).
+      let coverFailed = false;
+      if (cover && book.moderationStatus === 'pending' && book.createdBy === user) {
+        const uploaded = await upload(book.id, cover);
+        coverFailed = !uploaded.ok || uploaded.value !== 'uploaded';
+        if (!coverFailed) emitTableChange('books');
+      }
+      return ok({ ...saved.value, bookId: book.id, coverFailed });
+    },
     async removeFromLibrary(rawBookId): Promise<Result<RemoveOutcome>> {
       const id = userBookIdOrNull(user, normalizeId(rawBookId));
       if (!id) return err(appError('library_row_missing'));
