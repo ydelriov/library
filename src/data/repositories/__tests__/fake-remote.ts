@@ -29,6 +29,13 @@ export interface FakeRemote {
   code: 'app_outdated' | 'account_deleted' | null;
   /** Rejects every entry with this code. */
   reject: string | null;
+  /** Rejects only the entry with this `seq` of each batch (`book_not_found`). */
+  rejectSeq: number | null;
+  /**
+   * Child tables of `user_books` (Listas, Prestado… in later épicas): rows by id, read with
+   * `from(table)` (`eq`, `is`) and written by sync_push entries of that table.
+   */
+  children: Map<string, Map<string, Row>>;
   pushes: PushEntry[][];
   client: unknown;
   /** sync_push as the engine calls it (pushBatch over this fake). */
@@ -90,6 +97,8 @@ export function createFakeRemote(userId: string): FakeRemote {
     offline: false,
     code: null,
     reject: null,
+    rejectSeq: null,
+    children: new Map(),
     pushes: [],
     client: null,
     push: async () => {
@@ -123,7 +132,7 @@ export function createFakeRemote(userId: string): FakeRemote {
     return out;
   }
 
-  function query(columns: string) {
+  function query(columns: string, source: Map<string, Row> = remote.rows) {
     const filters: ((row: Row) => boolean)[] = [(row) => row.user_id === userId];
     let single = false;
     const builder = {
@@ -147,7 +156,7 @@ export function createFakeRemote(userId: string): FakeRemote {
       },
       then(resolve: (answer: Answer) => unknown, reject?: (cause: unknown) => unknown) {
         if (remote.offline) return Promise.resolve(offlineAnswer).then(resolve, reject);
-        const rows = [...remote.rows.values()]
+        const rows = [...source.values()]
           .filter((row) => filters.every((filter) => filter(row)))
           .sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)))
           .map((row) => project(row, columns));
@@ -160,9 +169,12 @@ export function createFakeRemote(userId: string): FakeRemote {
 
   function apply(entry: PushEntry): { seq: number; status: string; code?: string } {
     if (remote.reject) return { seq: entry.seq, status: 'rejected', code: remote.reject };
-    const existing = remote.rows.get(entry.row_id);
+    if (remote.rejectSeq === entry.seq) return { seq: entry.seq, status: 'rejected', code: 'book_not_found' };
+    const table = entry.table === 'user_books' ? remote.rows : remote.children.get(entry.table);
+    if (!table) return { seq: entry.seq, status: 'rejected', code: 'unknown_table' };
+    const existing = table.get(entry.row_id);
     if (!existing) {
-      remote.rows.set(entry.row_id, {
+      table.set(entry.row_id, {
         id: entry.row_id,
         user_id: userId,
         book_id: entry.columns.book_id,
@@ -229,6 +241,8 @@ export function createFakeRemote(userId: string): FakeRemote {
   remote.client = {
     from: (table: string) => {
       if (table === 'books') return { select: () => bookQuery() };
+      const children = remote.children.get(table);
+      if (children) return { select: (columns: string) => query(columns, children) };
       if (table !== 'user_books') throw new Error(`unexpected table ${table}`);
       return { select: (columns: string) => query(columns) };
     },

@@ -77,8 +77,13 @@ function checkOperation(write: RowWrite, exists: boolean): void {
   }
 }
 
-async function writeRow(db: Database, write: RowWrite, now: string): Promise<void> {
-  if (!SYNCED_TABLES.includes(write.table)) throw new Error(`Not a synced table: ${write.table}`);
+async function writeRow(
+  db: Database,
+  write: RowWrite,
+  now: string,
+  syncedTables: readonly string[],
+): Promise<void> {
+  if (!syncedTables.includes(write.table)) throw new Error(`Not a synced table: ${write.table}`);
   const existing = await db.getFirstAsync<{ field_clock: unknown }>(
     `SELECT field_clock FROM ${write.table} WHERE id = ?`,
     [write.id],
@@ -129,7 +134,11 @@ export interface WriteQueue {
  * writes. Listeners of the changed tables are told only after COMMIT. A failing write changes
  * nothing (`db_write_failed`) and does not stop the next ones.
  */
-export function createWriteQueue(runTransaction: RunTransaction): WriteQueue {
+export function createWriteQueue(
+  runTransaction: RunTransaction,
+  /** The tables it may write: SYNCED_TABLES (tests add a child table of `user_books`). */
+  syncedTables: readonly string[] = SYNCED_TABLES,
+): WriteQueue {
   let tail: Promise<unknown> = Promise.resolve();
   // Last time issued, in ms: every write gets a strictly later one, even within the same ms or if
   // the phone's clock goes back, so `field_clock` always orders the writes of this phone.
@@ -152,7 +161,7 @@ export function createWriteQueue(runTransaction: RunTransaction): WriteQueue {
             db: txn,
             now,
             writeRow: async (write) => {
-              await writeRow(txn, write, now);
+              await writeRow(txn, write, now, syncedTables);
               touched.add(write.table);
               touched.add('outbox');
             },

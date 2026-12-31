@@ -17,11 +17,15 @@ function Navigation({ state, emitter, navigateToTab, insets }: BottomTabBarProps
   const router = useRouter();
   const wide = useWideLayout();
   const current = state.routes[state.index]?.name;
+  // A screen pushed inside a destination keeps that destination marked (the Ficha → Biblioteca).
+  const marked = current ? (PUSHED_IN[current] ?? current) : current;
 
   const items: NavItem[] = DESTINATIONS.flatMap((destination) => {
     const route = state.routes.find((r) => r.name === destination.route);
     if (!route) return [];
-    const active = current === destination.route;
+    const active = marked === destination.route;
+    // On a pushed screen its destination is marked, and pressing it goes back there.
+    const onDestination = current === destination.route;
     return [
       {
         key: destination.key,
@@ -31,7 +35,7 @@ function Navigation({ state, emitter, navigateToTab, insets }: BottomTabBarProps
         active,
         onPress: () => {
           const event = emitter.emit({ type: 'tabPress', target: route.key, canPreventDefault: true });
-          if (!active && !event.defaultPrevented) navigateToTab(route.key);
+          if (!onDestination && !event.defaultPrevented) navigateToTab(route.key);
         },
         onLongPress: () => emitter.emit({ type: 'tabLongPress', target: route.key }),
       },
@@ -57,6 +61,12 @@ function Navigation({ state, emitter, navigateToTab, insets }: BottomTabBarProps
   );
 }
 
+/** Hidden routes of this navigator, and the destination they belong to. */
+const PUSHED_IN: Record<string, string> = {
+  // Historia 2.8: the Ficha del libro, /libro/<book_id>, with the bar or the rail still visible.
+  'libro/[id]': 'biblioteca',
+};
+
 export default function TabsLayout() {
   const wide = useWideLayout();
   return (
@@ -67,6 +77,8 @@ export default function TabsLayout() {
       {DESTINATIONS.map((destination) => (
         <Tabs.Screen key={destination.key} name={destination.route} />
       ))}
+      {/* Not a destination: no item of its own (the custom bar draws only DESTINATIONS). */}
+      <Tabs.Screen name="libro/[id]" options={{ href: null }} />
     </Tabs>
   );
 }

@@ -18,6 +18,7 @@ import { LibraryScreen } from '../LibraryScreen';
 const mockRetry = jest.fn();
 const mockOpenBook = jest.fn();
 const mockSetStatus = jest.fn();
+const mockReadUserBook = jest.fn();
 const mockState: {
   library: { status: 'ready'; value: LibraryEntry[] };
   pull: { state: 'pending' } | { state: 'done' } | { state: 'failed'; code: string };
@@ -32,7 +33,10 @@ const mockState: {
   online: true,
 };
 
-jest.mock('@/data/hooks/use-user-book', () => ({ useSetStatus: () => mockSetStatus }));
+jest.mock('@/data/hooks/use-user-book', () => ({
+  useSetStatus: () => mockSetStatus,
+  useReadUserBook: () => mockReadUserBook,
+}));
 jest.mock('@/data/hooks/use-database-mode', () => ({ useDatabaseState: () => mockState.database }));
 jest.mock('@/data/hooks/use-connectivity', () => ({ useOnline: () => mockState.online }));
 
@@ -115,6 +119,7 @@ beforeEach(() => {
   mockRetry.mockClear();
   mockOpenBook.mockClear();
   mockSetStatus.mockReset();
+  mockReadUserBook.mockReset();
   resetRememberedFilters();
 });
 
@@ -314,6 +319,34 @@ describe('LibraryScreen: Chips de filtro and «Cambiar Estado» (Historia 2.7)',
     expect(has('Ese Libro cambió; no se deshizo.')).toBe(true);
   });
 
+  it('«Deshacer» after the screen is gone reads the Libro again, and undoes only if it did not change', async () => {
+    mockSetStatus.mockResolvedValue(ok({ userBookId: 'ub-1', change: 'status' }));
+    await render();
+    await openSheet('Delirio');
+    await act(async () => statusButton('Leyendo').props.onPress());
+    // The screen goes (the Toast outlives it); another phone moved the Libro meanwhile.
+    const toast = () => pressable('Deshacer');
+    const undo = toast()!.props.onPress;
+    await act(async () => renderer!.update(<SafeAreaProvider initialMetrics={METRICS}><ToastHost closeLabel="Cerrar" /></SafeAreaProvider>));
+    mockReadUserBook.mockResolvedValueOnce(ok({ ...ENTRY.userBook, bookId: 'b-1', status: 'read' }));
+    await act(async () => undo());
+    expect(mockReadUserBook).toHaveBeenCalledWith('b-1');
+    expect(mockSetStatus).toHaveBeenCalledTimes(1);
+    expect(has('Ese Libro cambió; no se deshizo.')).toBe(true);
+  });
+
+  it('«Deshacer» after the screen is gone writes the previous Estado when the Libro did not change', async () => {
+    mockSetStatus.mockResolvedValue(ok({ userBookId: 'ub-1', change: 'status' }));
+    await render();
+    await openSheet('Delirio');
+    await act(async () => statusButton('Leyendo').props.onPress());
+    const undo = pressable('Deshacer')!.props.onPress;
+    await act(async () => renderer!.update(<SafeAreaProvider initialMetrics={METRICS}><ToastHost closeLabel="Cerrar" /></SafeAreaProvider>));
+    mockReadUserBook.mockResolvedValueOnce(ok({ ...ENTRY.userBook, bookId: 'b-1', status: 'reading' }));
+    await act(async () => undo());
+    expect(mockSetStatus).toHaveBeenLastCalledWith('b-1', 'want');
+  });
+
   it('an «unchanged» result shows no Toast', async () => {
     mockSetStatus.mockResolvedValue(ok({ userBookId: 'ub-1', change: 'unchanged' }));
     await render();
@@ -406,6 +439,7 @@ describe('LibraryScreen: opening the Ficha (Historia 2.8)', () => {
     await act(async () => open[1].props.onPress());
     expect(mockOpenBook).toHaveBeenCalledWith('b-2');
     expect(row('Delirio').props.accessibilityRole).toBe('button');
+    expect(row('Delirio').props.accessibilityHint).toBe('Abre la Ficha del libro');
     await act(async () => row('Delirio').props.onAccessibilityAction({ nativeEvent: { actionName: 'activate' } }));
     expect(mockOpenBook).toHaveBeenLastCalledWith('b-1');
     // «Cambiar Estado» does not open it.

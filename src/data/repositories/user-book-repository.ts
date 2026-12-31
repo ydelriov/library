@@ -122,6 +122,15 @@ export async function copyCatalogBook(tx: WriteTransaction, book: CatalogBook, b
   tx.touch('books');
 }
 
+/** The Reader's row id for a Libro, or null when `bookId` cannot be an id (a bad link). */
+export function userBookIdOrNull(userId: string, bookId: string): string | null {
+  try {
+    return userBookId(userId, bookId);
+  } catch {
+    return null;
+  }
+}
+
 /** Ids as stored: trimmed and lowercase (UUIDs compare without case). */
 function normalizeId(id: string): string {
   return id.trim().toLowerCase();
@@ -232,8 +241,10 @@ export function createLocalUserBookRepository(
       return written as Result<SaveOutcome>;
     },
     async removeFromLibrary(rawBookId) {
+      const target = userBookIdOrNull(user, normalizeId(rawBookId));
+      if (!target) return err(appError('library_row_missing'));
       const removed = await enqueueWrite(db, async (tx) => {
-        const id = userBookId(user, normalizeId(rawBookId));
+        const id = target;
         const row = await readRow(tx, id);
         if (!row || row.deleted_at !== null) return null;
         await removeUserBook(tx, id, childTables);
@@ -243,6 +254,7 @@ export function createLocalUserBookRepository(
       return removed as Result<RemoveOutcome>;
     },
     async getCatalogBook(rawBookId) {
+      if (!normalizeId(rawBookId)) return ok(null);
       try {
         const row = await db.getFirstAsync<Record<string, unknown>>(
           `SELECT ${CATALOG_BOOK_COLUMNS},
@@ -259,10 +271,13 @@ export function createLocalUserBookRepository(
       }
     },
     async getByBookId(bookId) {
+      const id = userBookIdOrNull(user, bookId);
+      // Not an id (a bad link): no such Libro.
+      if (!id) return ok(null);
       try {
         const row = await db.getFirstAsync<Record<string, unknown>>(
           `SELECT ${USER_BOOK_COLUMNS} FROM user_books WHERE id = ? AND deleted_at IS NULL`,
-          [userBookId(user, bookId)],
+          [id],
         );
         return ok(userBookFromRow(row));
       } catch (cause) {

@@ -1017,7 +1017,7 @@ describe('onboarding with country and consent (Supabase simulated)', () => {
       await page.getByRole('link', { name: 'Leer la política de privacidad' }).click();
       await page.getByRole('heading', { name: 'Política de privacidad' }).waitFor();
       assert.equal(new URL(page.url()).pathname, '/privacidad');
-      await page.getByRole('button', { name: 'Volver' }).click();
+      await page.getByRole('button', { name: 'Volver', exact: true }).click();
       await page.getByRole('heading', { name: 'Antes de empezar' }).waitFor();
       assert.equal(new URL(page.url()).pathname, '/onboarding');
     } finally {
@@ -1047,7 +1047,7 @@ describe('onboarding with country and consent (Supabase simulated)', () => {
       await page.getByText(/Estados Unidos/).first().waitFor();
 
       // Without history, Volver goes to the root and the guards pick the sign-in screen.
-      await page.getByRole('button', { name: 'Volver' }).click();
+      await page.getByRole('button', { name: 'Volver', exact: true }).click();
       await page.getByRole('button', { name: 'Continuar con Google' }).waitFor();
       assert.deepEqual(errors, []);
     } finally {
@@ -1068,7 +1068,7 @@ describe('onboarding with country and consent (Supabase simulated)', () => {
 
       await page.getByRole('link', { name: 'Política de privacidad' }).click();
       await page.getByRole('heading', { name: 'Política de privacidad' }).waitFor();
-      await page.getByRole('button', { name: 'Volver' }).click();
+      await page.getByRole('button', { name: 'Volver', exact: true }).click();
       await page.getByRole('heading', { name: 'Perfil' }).waitFor();
 
       await page.getByRole('button', { name: 'Cerrar sesión' }).click();
@@ -1753,6 +1753,9 @@ describe('main navigation and design system (Historia 2.1, Supabase simulated)',
         timeout: 600_000,
       });
       assert.equal(build.status, 0, `expo export failed:\n${build.stdout}\n${build.stderr}`);
+      // As the deploy workflow does (cp dist/index.html dist/404.html): Pages answers any missing
+      // path of the project, such as a Ficha /library/libro/<id>, with its 404.html, the app.
+      fs.copyFileSync(path.join(out, 'index.html'), path.join(root, '404.html'));
       subServer = createWebServer({ dir: root, headersFile: null });
       await new Promise((resolve) => subServer.listen(0, '127.0.0.1', resolve));
       const subUrl = `http://127.0.0.1:${subServer.address().port}`;
@@ -1783,6 +1786,12 @@ describe('main navigation and design system (Historia 2.1, Supabase simulated)',
       await page.getByRole('heading', { name: 'Lo que no tiene nombre', level: 2 }).waitFor();
       assert.equal(opened.catalogRequests.length, 1);
       await page.getByRole('button', { name: 'Cerrar' }).click();
+      await waitForPath(page, '/library/biblioteca');
+      // The Ficha's address works under the sub-path, with the bottom bar, and «Volver» stays in it.
+      await page.goto(`${subUrl}/library/libro/${CATALOG_BOOK.id}`);
+      await page.getByRole('heading', { name: 'Lo que no tiene nombre', level: 1 }).waitFor();
+      await mainNavigation(page).waitFor();
+      await page.getByRole('button', { name: 'Volver', exact: true }).click();
       await waitForPath(page, '/library/biblioteca');
       // Fonts load from the sub-path too.
       assert.ok(
@@ -2801,6 +2810,20 @@ describe('Ficha del libro (Historia 2.8, Supabase simulated)', () => {
     return page.getByRole('button', { name: `Estado: ${status}. Cambiar Estado` });
   }
 
+  /** The bottom bar (390) or the side rail (1280) stays on the Ficha, with Biblioteca marked. */
+  async function expectNavigation(page, wide) {
+    const nav = mainNavigation(page);
+    await nav.waitFor();
+    const navBox = await box(nav);
+    if (wide) {
+      assert.equal(navBox.x, 0);
+      assert.equal(Math.round(navBox.width), 240);
+    } else {
+      assert.ok(navBox.y > 700, `bottom bar at y=${navBox.y}`);
+    }
+    assert.equal(await nav.getByRole('link', { name: 'Biblioteca' }).getAttribute('aria-current'), 'page');
+  }
+
   /** The Ficha's data: title as heading level 1 and each fact with its value. */
   async function expectFicha(page) {
     await page.getByRole('heading', { name: TITLE, level: 1 }).waitFor();
@@ -2834,8 +2857,15 @@ describe('Ficha del libro (Historia 2.8, Supabase simulated)', () => {
       await waitForPath(page, `/libro/${CATALOG_BOOK.id}`);
       await expectFicha(page);
       assert.equal(await page.title(), `${TITLE} · Readi`);
-      // One column on a phone: no aside.
+      // One column on a phone: no aside; the bottom bar stays.
       assert.equal(await page.getByTestId('ficha-aside').count(), 0);
+      await expectNavigation(page, false);
+      // «Volver» goes to the Biblioteca.
+      await page.getByRole('button', { name: 'Volver', exact: true }).click();
+      await waitForPath(page, '/biblioteca');
+      await link.click();
+      await waitForPath(page, `/libro/${CATALOG_BOOK.id}`);
+      await expectFicha(page);
 
       // The Chip de Estado opens the same Hoja as the Biblioteca, with «Deshacer».
       await statusButton(page, 'Quiero').click();
@@ -2876,6 +2906,24 @@ describe('Ficha del libro (Historia 2.8, Supabase simulated)', () => {
       assert.equal(removal.row_id, rowId);
       assert.deepEqual(Object.keys(removal.columns), ['deleted_at']);
 
+      // «Deshacer» on the Toast saves it again with its Estado: a restore of the same row.
+      await page.getByRole('button', { name: 'Deshacer' }).click();
+      await libraryRow(page).filter({ hasText: `${TITLE}, de Piedad Bonnett, Estado: Quiero` }).waitFor();
+      await waitFor(() => serverRowOf(auth)?.deleted_at === null);
+      const undone = pushedEntries(syncPushRequests).filter((entry) => entry.op === 'restore').at(-1);
+      assert.equal(undone.row_id, rowId);
+      assert.deepEqual(undone.columns, { status: 'want', deleted_at: null });
+
+      // Removed again, for the direct link below.
+      await link.click();
+      await waitForPath(page, `/libro/${CATALOG_BOOK.id}`);
+      await more.click();
+      await page.getByRole('dialog', { name: TITLE }).getByRole('button', { name: 'Quitar de mi Biblioteca' }).click();
+      await page.getByRole('dialog', { name: '¿Quitar este Libro?' }).getByRole('button', { name: 'Quitar de mi Biblioteca' }).click();
+      await waitForPath(page, '/biblioteca');
+      await page.getByRole('heading', { name: 'Tu Biblioteca está vacía.' }).waitFor();
+      await waitFor(() => typeof serverRowOf(auth)?.deleted_at === 'string');
+
       // A direct link to the removed Libro: the Catálogo's data and «Agregar a mi Biblioteca».
       await page.goto(`${baseUrl}/libro/${CATALOG_BOOK.id}`);
       await expectFicha(page);
@@ -2890,10 +2938,22 @@ describe('Ficha del libro (Historia 2.8, Supabase simulated)', () => {
       await page.getByRole('status').filter({ hasText: 'Guardado en Quiero.' }).waitFor();
       await statusButton(page, 'Quiero').waitFor();
       await waitFor(() => serverRowOf(auth)?.deleted_at === null);
-      const restore = pushedEntries(syncPushRequests).find((entry) => entry.op === 'restore');
+      const restore = pushedEntries(syncPushRequests).filter((entry) => entry.op === 'restore').at(-1);
       assert.equal(restore.row_id, rowId);
       assert.deepEqual(restore.columns, { status: 'want', deleted_at: null });
       assert.equal(auth.serverRows.size, 1);
+
+      // Agregar with a Libro already in the Biblioteca: says so, with a link to its Ficha.
+      await page.goto(`${baseUrl}/agregar?libro=${CATALOG_BOOK.id}`);
+      await page.getByText('Ya está en tu Biblioteca, en Quiero.').waitFor();
+      assert.equal(await page.getByRole('button', { name: 'Guardar' }).count(), 0);
+      await page.getByRole('link', { name: 'Ver su Ficha' }).click();
+      await waitForPath(page, `/libro/${CATALOG_BOOK.id}`);
+      await statusButton(page, 'Quiero').waitFor();
+
+      // An address that is not a Libro id: «No encontramos este Libro.» without asking anything.
+      await page.goto(`${baseUrl}/libro/no-es-un-libro`);
+      await page.getByRole('heading', { name: 'No encontramos este Libro.', level: 1 }).waitFor();
 
       // A Libro the device does not know: «No encontramos este Libro.» with «Volver».
       await page.goto(`${baseUrl}/libro/00000000-0000-5000-8000-000000000000`);
@@ -2917,6 +2977,7 @@ describe('Ficha del libro (Historia 2.8, Supabase simulated)', () => {
       await page.getByRole('link', { name: `${TITLE}, de Piedad Bonnett, Estado: Tengo` }).click();
       await waitForPath(page, `/libro/${CATALOG_BOOK.id}`);
       await expectFicha(page);
+      await expectNavigation(page, true);
 
       // Two columns: Portada and Estado on the left (320), the data on the right.
       const aside = await box(page.getByTestId('ficha-aside'));
@@ -2942,9 +3003,22 @@ describe('Ficha del libro (Historia 2.8, Supabase simulated)', () => {
       // Esc closes it.
       await page.keyboard.press('Escape');
       await menu.waitFor({ state: 'detached' });
+      // Esc gave the focus back to «…».
+      assert.equal(
+        await page.evaluate(() => document.activeElement?.getAttribute('aria-label')),
+        `Más opciones de ${TITLE}`,
+      );
+      // The removal fails once (no network): the Ficha stays, says so, and «Reintentar» removes it.
+      auth.syncPush = 'offline';
       await page.getByRole('button', { name: `Más opciones de ${TITLE}` }).click();
       await page.getByRole('menuitem', { name: 'Quitar de mi Biblioteca' }).click();
       await page.getByRole('dialog', { name: '¿Quitar este Libro?' }).getByRole('button', { name: 'Quitar de mi Biblioteca' }).click();
+      await page.getByText('No hay conexión', { exact: false }).filter({ visible: true }).first().waitFor();
+      assert.equal(new URL(page.url()).pathname, `/libro/${CATALOG_BOOK.id}`);
+      assert.equal(await page.getByRole('status').filter({ hasText: 'Quitado de tu Biblioteca.' }).count(), 0);
+      assert.equal(serverRowOf(auth).deleted_at, null);
+      auth.syncPush = 'ok';
+      await page.getByRole('button', { name: 'Reintentar' }).click();
       await waitForPath(page, '/biblioteca');
       await page.getByRole('status').filter({ hasText: 'Quitado de tu Biblioteca.' }).waitFor();
       await page.getByRole('heading', { name: 'Tu Biblioteca está vacía.' }).waitFor();

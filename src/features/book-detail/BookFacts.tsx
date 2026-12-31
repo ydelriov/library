@@ -1,20 +1,15 @@
 import { useTranslation } from 'react-i18next';
-import { Platform, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import type { CatalogBook } from '@/domain/catalog';
 import { formatIsbn13 } from '@/domain/isbn';
-import { headingProps } from '@/ui/accessibility';
+import { headingProps, languageProps } from '@/ui/accessibility';
 import { Cover } from '@/ui/Cover';
 import { Text } from '@/ui/Text';
 import { spacing } from '@/ui/tokens';
 
 export interface BookBlockProps {
   book: CatalogBook;
-}
-
-function languageProps(language: string | null) {
-  if (language === null) return {};
-  return Platform.OS === 'web' ? { lang: language } : { accessibilityLanguage: language };
 }
 
 /** The Ficha's Portada (`hero`, or the text cover): hidden from screen readers, the title is next to it. */

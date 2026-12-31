@@ -12,7 +12,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { headingProps, useReducedMotion } from './accessibility';
+import { headingProps, languageProps, useReducedMotion } from './accessibility';
 import { IconButton } from './IconButton';
 import { Text } from './Text';
 import { useTheme } from './theme';
@@ -75,12 +75,7 @@ export function Sheet({
 
   const webDialog = (Platform.OS === 'web' ? { 'aria-labelledby': titleId } : {}) as object;
   const webTitle = (Platform.OS === 'web' ? { id: titleId, tabIndex: -1 } : {}) as object;
-  const lang =
-    titleLanguage === null
-      ? {}
-      : Platform.OS === 'web'
-        ? { lang: titleLanguage }
-        : { accessibilityLanguage: titleLanguage };
+  const lang = languageProps(titleLanguage);
 
   return (
     <Modal

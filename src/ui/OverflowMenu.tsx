@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState, type ComponentRef } from 'react';
-import { Modal, Platform, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { useEffect, useId, useRef, useState, type ComponentRef } from 'react';
+import { AccessibilityInfo, Modal, Platform, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import { setWebAriaDisabled } from './accessibility';
 import { IconButton } from './IconButton';
@@ -38,6 +38,20 @@ export interface OverflowMenuProps {
 type Focusable = { focus?: () => void } | null;
 type Measurable = { measureInWindow?: (callback: (x: number, y: number, width: number, height: number) => void) => void };
 
+/**
+ * The option an arrow key moves the focus to in the anchored menu (`index`: the focused one, -1
+ * when none): ArrowDown goes to the next (the first from none), ArrowUp to the previous (the last
+ * from none), Home and End to the ends; both arrows wrap. Null for any other key.
+ */
+export function nextMenuIndex(key: string, index: number, count: number): number | null {
+  if (count === 0) return null;
+  if (key === 'ArrowDown') return index < 0 ? 0 : (index + 1) % count;
+  if (key === 'ArrowUp') return index < 0 ? count - 1 : (index - 1 + count) % count;
+  if (key === 'Home') return 0;
+  if (key === 'End') return count - 1;
+  return null;
+}
+
 /** Width of the anchored menu on wide screens. */
 const MENU_WIDTH = 280;
 
@@ -56,6 +70,19 @@ export function OverflowMenu({ label, title, titleLanguage = null, closeLabel, i
   const [anchor, setAnchor] = useState<{ top: number; right: number } | null>(null);
   const trigger = useRef<ComponentRef<typeof View>>(null);
   const itemRefs = useRef<Focusable[]>([]);
+  const button = useRef<unknown>(null);
+  const menuId = `overflow-menu-${useId().replace(/[^A-Za-z0-9_-]/g, '')}`;
+
+  /** Closes without choosing (Cerrar, Esc, outside): the focus goes back to «…». */
+  const dismiss = () => {
+    setOpen(false);
+    setTimeout(() => {
+      const node = button.current as { focus?: () => void } | null;
+      if (!node) return;
+      if (Platform.OS === 'web') node.focus?.();
+      else AccessibilityInfo.sendAccessibilityEvent(node as never, 'focus');
+    }, 0);
+  };
 
   const show = () => {
     if (!wide) {
@@ -90,12 +117,8 @@ export function OverflowMenu({ label, title, titleLanguage = null, closeLabel, i
   const onKeyDown = (event: { key: string; preventDefault: () => void }) => {
     const nodes = itemRefs.current;
     const index = nodes.findIndex((node) => node === (globalThis.document?.activeElement as unknown));
-    let target: number;
-    if (event.key === 'ArrowDown') target = (index + 1) % items.length;
-    else if (event.key === 'ArrowUp') target = (index - 1 + items.length) % items.length;
-    else if (event.key === 'Home') target = 0;
-    else if (event.key === 'End') target = items.length - 1;
-    else return;
+    const target = nextMenuIndex(event.key, index, items.length);
+    if (target === null) return;
     event.preventDefault();
     nodes[target]?.focus?.();
   };
@@ -133,7 +156,17 @@ export function OverflowMenu({ label, title, titleLanguage = null, closeLabel, i
   return (
     <>
       <View ref={trigger} collapsable={false}>
-        <IconButton icon="mas" label={label} hasPopup={wide ? 'menu' : 'dialog'} onPress={show} />
+        <IconButton
+          icon="mas"
+          label={label}
+          hasPopup={wide ? 'menu' : 'dialog'}
+          expanded={open}
+          controls={open && wide ? menuId : undefined}
+          buttonRef={(node) => {
+            button.current = node;
+          }}
+          onPress={show}
+        />
       </View>
       {open && !wide ? (
         <Sheet
@@ -142,25 +175,27 @@ export function OverflowMenu({ label, title, titleLanguage = null, closeLabel, i
           titleVariant="book-title-sm"
           titleLanguage={titleLanguage}
           closeLabel={closeLabel}
-          onClose={() => setOpen(false)}
+          onClose={dismiss}
         >
           <View style={styles.list}>{options(false)}</View>
         </Sheet>
       ) : null}
       {open && wide ? (
-        <Modal visible transparent animationType="none" onRequestClose={() => setOpen(false)}>
+        <Modal visible transparent animationType="none" onRequestClose={dismiss}>
           <Pressable
             testID="overflow-menu-backdrop"
             accessible={false}
             importantForAccessibility="no-hide-descendants"
             aria-hidden
             tabIndex={-1}
-            onPress={() => setOpen(false)}
+            onPress={dismiss}
             style={StyleSheet.absoluteFill}
           />
           <View
             role="menu"
             aria-label={label}
+            nativeID={menuId}
+            {...((Platform.OS === 'web' ? { id: menuId } : {}) as object)}
             {...((Platform.OS === 'web' ? { onKeyDown } : {}) as object)}
             style={[
               styles.menu,

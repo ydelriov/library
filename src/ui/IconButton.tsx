@@ -19,23 +19,47 @@ export interface IconButtonProps {
   describedBy?: string;
   /** What it opens, said on the web (`aria-haspopup`): a menu or a dialog (Hoja). */
   hasPopup?: 'menu' | 'dialog';
+  /** Whether what it opens is open now (`aria-expanded`; `expanded` on the phone). */
+  expanded?: boolean;
+  /** Web id of what it opens (`aria-controls`). */
+  controls?: string;
+  /** The button itself (e.g. to give it the focus back when its menu closes). */
+  buttonRef?: (node: unknown) => void;
   onPress: () => void;
 }
 
 /** Botón de ícono (DESIGN.md): 48 circle in `accent-tint` with a 24 duotone icon in `accent`. */
-export function IconButton({ icon, label, hint, disabled = false, describedBy, hasPopup, onPress }: IconButtonProps) {
+export function IconButton({
+  icon,
+  label,
+  hint,
+  disabled = false,
+  describedBy,
+  hasPopup,
+  expanded,
+  controls,
+  buttonRef,
+  onPress,
+}: IconButtonProps) {
   const colors = useColors();
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityHint={hint}
-      accessibilityState={disabled ? { disabled } : undefined}
+      accessibilityState={
+        disabled || expanded !== undefined ? { ...(disabled ? { disabled } : {}), expanded } : undefined
+      }
       // The phone announces it disabled; the web marks it `aria-disabled` and keeps it a Tab stop.
       disabled={Platform.OS === 'web' ? undefined : disabled}
-      ref={(node) => setWebAriaDisabled(node, disabled)}
+      ref={(node) => {
+        setWebAriaDisabled(node, disabled);
+        buttonRef?.(node);
+      }}
       aria-describedby={describedBy}
       aria-haspopup={hasPopup}
+      aria-expanded={expanded}
+      aria-controls={controls}
       onPress={() => {
         if (!disabled) onPress();
       }}

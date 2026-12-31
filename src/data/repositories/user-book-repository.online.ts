@@ -16,6 +16,7 @@ import { markAppOutdated, reportAccountDeleted } from '../sync/status';
 import {
   catalogBookFromRow,
   USER_BOOK_CHILD_TABLES,
+  userBookIdOrNull,
   type RemoveOutcome,
   type SaveOutcome,
   type UserBookRepository,
@@ -38,11 +39,14 @@ function normalizeId(id: string): string {
 async function remoteRead<T>(
   query: (signal: AbortSignal) => PromiseLike<{ data: unknown; error: unknown; status: number }>,
   parse: (data: unknown) => T,
+  /** A value that is not a UUID (PostgREST `22P02`, a bad link) reads as nothing found. */
+  invalidIdIsNothing = false,
 ): Promise<Result<T>> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), REMOTE_READ_TIMEOUT_MS);
   try {
     const { data, error, status } = await query(controller.signal);
+    if (error && invalidIdIsNothing && isObject(error) && error.code === '22P02') return ok(parse(null));
     if (error) return err(appError(status === 0 ? 'sync_network' : 'sync_unknown', error));
     return ok(parse(data));
   } catch (cause) {
@@ -168,11 +172,11 @@ export function createOnlineUserBookRepository(
     }
     const results = entries.map((entry) => answer.results.find((item) => item.seq === entry.seq));
     if (results.some((result) => !result)) return fail('sync_unknown');
+    // Something may have landed (or `stale`: the server keeps a newer value, so this change did not
+    // land): the listeners of every table in the batch read again to show what the server has.
+    for (const table of new Set(writes.map((write) => write.table))) emitTableChange(table);
     const rejected = results.find((result) => result?.status === 'rejected');
     if (rejected && rejected.status === 'rejected') return err(appError('sync_rejected', new Error(rejected.code)));
-    // `stale`: the server keeps a newer value (or another one with the same clock), so this change
-    // did not land. The hooks read again to show what the server has.
-    emitTableChange('user_books');
     if (results.some((result) => result?.status === 'stale')) return err(appError('sync_rejected', new Error('stale')));
     return ok(undefined);
   }
@@ -181,7 +185,11 @@ export function createOnlineUserBookRepository(
     return sendAll([{ table: 'user_books', id, op, columns }], now);
   }
 
-  /** The ids of the live rows of a child table that hang from the row `id` (RLS: the Reader's own). */
+  /**
+   * The ids of the live rows of a child table that hang from the row `id` (RLS: the Reader's own).
+   * Read before the push: a child another device adds between this read and the push stays live
+   * (the next download shows it; the phone's local removal has the same window until it syncs).
+   */
   async function childIds(table: SyncedTable, id: string): Promise<Result<string[]>> {
     const supabase = getSupabase();
     if (!supabase) return err(appError('sync_unknown', new Error('Supabase is not configured')));
@@ -229,7 +237,8 @@ export function createOnlineUserBookRepository(
     saveBook: (book, status) => writeStatus(book.id, status),
     setStatus: (bookId, status) => writeStatus(bookId, status, true),
     async removeFromLibrary(rawBookId): Promise<Result<RemoveOutcome>> {
-      const id = userBookId(user, normalizeId(rawBookId));
+      const id = userBookIdOrNull(user, normalizeId(rawBookId));
+      if (!id) return err(appError('library_row_missing'));
       const row = await readRow(id);
       if (!row.ok) return row;
       if (!row.value || row.value.deleted_at !== null) return err(appError('library_row_missing'));
@@ -247,6 +256,7 @@ export function createOnlineUserBookRepository(
       return sent.ok ? ok({ userBookId: id, change: 'removed' }) : sent;
     },
     async getCatalogBook(rawBookId): Promise<Result<CatalogBook | null>> {
+      if (!normalizeId(rawBookId)) return ok(null);
       const supabase = getSupabase();
       if (!supabase) return err(appError('sync_unknown', new Error('Supabase is not configured')));
       return remoteRead(
@@ -258,9 +268,13 @@ export function createOnlineUserBookRepository(
             .abortSignal(signal)
             .maybeSingle(),
         (data) => (isObject(data) ? catalogBookFromRow(data, authorsOf(data)) : null),
+        true,
       );
     },
     async getByBookId(bookId): Promise<Result<UserBook | null>> {
+      const id = userBookIdOrNull(user, bookId);
+      // Not an id (a bad link): no such Libro, without asking the server.
+      if (!id) return ok(null);
       const supabase = getSupabase();
       if (!supabase) return err(appError('sync_unknown', new Error('Supabase is not configured')));
       return remoteRead(
@@ -268,11 +282,12 @@ export function createOnlineUserBookRepository(
           supabase
             .from('user_books')
             .select(USER_BOOK_COLUMNS)
-            .eq('id', userBookId(user, bookId))
+            .eq('id', id)
             .is('deleted_at', null)
             .abortSignal(signal)
             .maybeSingle(),
         (data) => userBookFromRow(isObject(data) ? data : null),
+        true,
       );
     },
     async listLibrary(): Promise<Result<LibraryEntry[]>> {

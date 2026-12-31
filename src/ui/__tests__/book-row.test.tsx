@@ -135,5 +135,14 @@ it('a tap opens the Ficha; on a row swiped open it only closes the row (Historia
   await act(async () => tap().props.onPress());
   expect(isOpen(0)).toBe(false);
   expect(onOpen).toHaveBeenCalledTimes(1);
+  // The screen reader's activation does the same: closes an open row first.
+  const frame = () =>
+    renderer!.root.findAll((node) => node.props.testID === 'book-row' && typeof node.props.onAccessibilityAction === 'function')[0];
+  await drag(0, -100);
+  await act(async () => frame().props.onAccessibilityAction({ nativeEvent: { actionName: 'activate' } }));
+  expect(isOpen(0)).toBe(false);
+  expect(onOpen).toHaveBeenCalledTimes(1);
+  await act(async () => frame().props.onAccessibilityAction({ nativeEvent: { actionName: 'activate' } }));
+  expect(onOpen).toHaveBeenCalledTimes(2);
   expect(onPress).not.toHaveBeenCalled();
 });

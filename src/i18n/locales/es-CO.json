@@ -301,7 +301,9 @@
     "signIn": "Volver a entrar",
     "signInHint": "Cierra la sesión vencida y te lleva a la entrada",
     "signingIn": "Saliendo…",
-    "offlineSave": "Sin conexión: no puedes guardar cambios ahora."
+    "offlineSave": "Sin conexión: no puedes guardar cambios ahora.",
+    "openFicha": "Ver su Ficha",
+    "openFichaHint": "Abre la Ficha del libro"
   },
   "status": {
     "want": "Quiero",
@@ -336,6 +338,9 @@
     "notFound": "No encontramos este Libro.",
     "retry": "Reintentar",
     "retryHint": "Vuelve a cargar este Libro",
-    "openHint": "Abre la Ficha del libro"
+    "openHint": "Abre la Ficha del libro",
+    "loading": "Cargando el Libro…",
+    "noData": "Datos no disponibles",
+    "undoRemoveHint": "Vuelve a agregar el Libro a tu Biblioteca con su Estado"
   }
 }

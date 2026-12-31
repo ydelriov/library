@@ -55,7 +55,11 @@ export default function AgregarScreen() {
         {t('agregar.title')}
       </Text>
       {libro ? (
-        <SaveCatalogBook bookId={libro} onSaved={close} />
+        <SaveCatalogBook
+          bookId={libro}
+          onSaved={close}
+          onOpenBook={(id) => router.navigate({ pathname: '/libro/[id]', params: { id } })}
+        />
       ) : (
         <>
           <Text variant="body" color="inkSecondary">

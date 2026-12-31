@@ -127,7 +127,7 @@ describe('BookMoreMenu', () => {
   }
 
   it('opens a Hoja titled with the Libro, then asks with the consequence before removing', async () => {
-    const onRemove = jest.fn();
+    const onRemove = jest.fn(async () => {});
     await render(<BookMoreMenu title="Lo que no tiene nombre" language="es" onRemove={onRemove} />);
     expect(pressable('Quitar de mi Biblioteca')).toBeUndefined();
     await openMenu();
@@ -144,8 +144,29 @@ describe('BookMoreMenu', () => {
     expect(sheetTitles()).toEqual([]);
   });
 
+  it('while removing, the confirmation stays open with «Quitando…» on its button', async () => {
+    let finish: () => void = () => {};
+    const onRemove = jest.fn(() => new Promise<void>((resolve) => (finish = resolve)));
+    await render(<BookMoreMenu title="Lo que no tiene nombre" language={null} onRemove={onRemove} />);
+    await openMenu();
+    await act(async () => pressable('Quitar de mi Biblioteca')!.props.onPress());
+    await act(async () => pressable('Quitar de mi Biblioteca')!.props.onPress());
+    await act(async () =>
+      renderer!.update(
+        <SafeAreaProvider initialMetrics={METRICS}>
+          <BookMoreMenu title="Lo que no tiene nombre" language={null} onRemove={onRemove} removing />
+        </SafeAreaProvider>,
+      ),
+    );
+    expect(sheetTitles()).toEqual(['¿Quitar este Libro?']);
+    expect(texts()).toContain('Quitando…');
+    expect(pressable('Quitar de mi Biblioteca')!.props.accessibilityState).toMatchObject({ busy: true });
+    await act(async () => finish());
+    expect(sheetTitles()).toEqual([]);
+  });
+
   it('«Cancelar» changes nothing', async () => {
-    const onRemove = jest.fn();
+    const onRemove = jest.fn(async () => {});
     await render(<BookMoreMenu title="Lo que no tiene nombre" language={null} onRemove={onRemove} />);
     await openMenu();
     await act(async () => pressable('Quitar de mi Biblioteca')!.props.onPress());
@@ -155,7 +176,7 @@ describe('BookMoreMenu', () => {
   });
 
   it('disabled (online only without connection): the option stays, says so and asks nothing', async () => {
-    const onRemove = jest.fn();
+    const onRemove = jest.fn(async () => {});
     await render(<BookMoreMenu title="Lo que no tiene nombre" language={null} onRemove={onRemove} removeDisabled />);
     await openMenu();
     const option = pressable('Quitar de mi Biblioteca')!;

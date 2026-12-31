@@ -5,6 +5,7 @@ import type { CatalogBook } from '@/domain/catalog';
 import { userBookId } from '@/domain/ids';
 
 import { onTableChange } from '../../db/change-bus';
+import type { SyncedTable } from '../../db/write-queue-core';
 import { getSyncFlags, onAccountDeleted, resetSyncFlags } from '../../sync/status';
 import { createOnlineUserBookRepository } from '../user-book-repository.online';
 import { createFakeRemote, type FakeRemote } from './fake-remote';
@@ -152,6 +153,48 @@ describe('createOnlineUserBookRepository', () => {
     expect(await repository().removeFromLibrary(BOOK.id)).toMatchObject({ ok: false, error: { code: 'sync_network' } });
     remote.offline = false;
     expect(remote.rows.get(ROW)!.deleted_at).toBeNull();
+  });
+
+  it('removes the live children in the same batch, first; a rejected entry fails the removal', async () => {
+    const CHILD = 'test_children' as SyncedTable;
+    const children = new Map<string, { id: string; field_clock: Record<string, string> } & Record<string, unknown>>();
+    remote.children.set(CHILD, children);
+    const repo = createOnlineUserBookRepository(USER, { now: () => clock, childTables: [CHILD] });
+    await repo.saveBook(BOOK, 'own');
+    children.set('child-live', { id: 'child-live', user_id: USER, user_book_id: ROW, deleted_at: null, field_clock: {} });
+    children.set('child-gone', { id: 'child-gone', user_id: USER, user_book_id: ROW, deleted_at: 'x', field_clock: {} });
+    const heard: string[] = [];
+    const offs = [
+      onTableChange('user_books', () => heard.push('user_books')),
+      onTableChange(CHILD as never, () => heard.push(CHILD)),
+    ];
+    clock += 1000;
+    remote.rejectSeq = 2;
+    try {
+      expect(await repo.removeFromLibrary(BOOK.id)).toMatchObject({ ok: false, error: { code: 'sync_rejected' } });
+    } finally {
+      for (const off of offs) off();
+    }
+    expect(remote.pushes[1].map((entry) => [entry.seq, entry.table, entry.row_id, entry.op])).toEqual([
+      [1, CHILD, 'child-live', 'delete'],
+      [2, 'user_books', ROW, 'delete'],
+    ]);
+    expect(remote.rows.get(ROW)!.deleted_at).toBeNull();
+    // The child's removal may have landed: every table of the batch is read again.
+    expect(heard.sort()).toEqual([CHILD, 'user_books']);
+
+    remote.rejectSeq = null;
+    clock += 1000;
+    expect(await repo.removeFromLibrary(BOOK.id)).toMatchObject({ ok: true, value: { change: 'removed' } });
+    // The child removed earlier was already gone: only the row goes this time.
+    expect(remote.pushes[2].map((entry) => [entry.table, entry.row_id])).toEqual([['user_books', ROW]]);
+    expect(remote.rows.get(ROW)!.deleted_at).toBe(remote.pushes[2][0].columns.deleted_at);
+  });
+
+  it('a link that is not an id reads as nothing, without asking the server', async () => {
+    expect(await repository().getByBookId('not:an-id')).toEqual({ ok: true, value: null });
+    expect(await repository().removeFromLibrary('')).toMatchObject({ ok: false, error: { code: 'library_row_missing' } });
+    expect(remote.pushes).toHaveLength(0);
   });
 
   it('reads a Libro of the Catálogo from the server, or null', async () => {

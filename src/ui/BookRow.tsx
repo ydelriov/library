@@ -58,6 +58,8 @@ export interface BookRowProps {
   onPress?: () => void;
   /** Web address of the Ficha, so the row is a real link (a modified click opens a new tab). */
   href?: string;
+  /** What touching the row does, said by screen readers on the phone («Abre la Ficha del libro»). */
+  openHint?: string;
 }
 
 /** A swipe opens the action once it passes this share of its width (or with a quick fling). */
@@ -87,6 +89,7 @@ export function BookRow({
   action,
   onPress,
   href,
+  openHint,
 }: BookRowProps) {
   const colors = useColors();
   const large = useWindowDimensions().fontScale >= 1.5;
@@ -127,7 +130,8 @@ export function BookRow({
       <View role="listitem" style={[styles.row, { backgroundColor: colors.surface, borderColor: colors.border }]}>
         {onPress ? (
           <Pressable
-            accessibilityRole="link"
+            // A link when it has an address; without one it is a button that opens the Ficha.
+            accessibilityRole={href ? 'link' : 'button'}
             {...(href ? { href } : {})}
             onPress={(event: GestureResponderEvent) => {
               // A click with a modifier (new tab, new window) is left to the browser.
@@ -162,7 +166,7 @@ export function BookRow({
   }
 
   return (
-    <SwipeRow accessibilityLabel={accessibilityLabel} action={action} onPress={onPress}>
+    <SwipeRow accessibilityLabel={accessibilityLabel} action={action} onPress={onPress} openHint={openHint}>
       {content}
     </SwipeRow>
   );
@@ -257,6 +261,7 @@ interface SwipeRowProps {
   accessibilityLabel?: string;
   action?: BookRowAction;
   onPress?: () => void;
+  openHint?: string;
   children: ReactNode;
 }
 
@@ -311,7 +316,7 @@ function createSwipe(onOpenChange: (open: boolean) => void) {
 }
 
 /** The phone's row: one accessible element whose front slides left to reveal the action. */
-function SwipeRow({ accessibilityLabel, action, onPress, children }: SwipeRowProps) {
+function SwipeRow({ accessibilityLabel, action, onPress, openHint, children }: SwipeRowProps) {
   const colors = useColors();
   const reducedMotion = useReducedMotion();
   const [open, setOpen] = useState(false);
@@ -347,15 +352,15 @@ function SwipeRow({ accessibilityLabel, action, onPress, children }: SwipeRowPro
     action.onPress();
   };
 
-  const onAccessibilityAction = (event: AccessibilityActionEvent) => {
-    if (event.nativeEvent.actionName === 'changeStatus') run();
-    else if (event.nativeEvent.actionName === 'activate') onPress?.();
-  };
-
-  // A tap opens the Ficha; on a row swiped open it only closes the row.
+  // A tap (or a screen reader's activation) opens the Ficha; on a row swiped open it only closes it.
   const tap = () => {
     if (open) snap(false);
     else onPress?.();
+  };
+
+  const onAccessibilityAction = (event: AccessibilityActionEvent) => {
+    if (event.nativeEvent.actionName === 'changeStatus') run();
+    else if (event.nativeEvent.actionName === 'activate') tap();
   };
 
   const actions = [
@@ -398,6 +403,7 @@ function SwipeRow({ accessibilityLabel, action, onPress, children }: SwipeRowPro
         accessible={Boolean(accessibilityLabel)}
         accessibilityLabel={accessibilityLabel}
         accessibilityRole={onPress ? 'button' : undefined}
+        accessibilityHint={onPress ? openHint : undefined}
         accessibilityActions={actions.length > 0 ? actions : undefined}
         onAccessibilityAction={actions.length > 0 ? onAccessibilityAction : undefined}
         style={[

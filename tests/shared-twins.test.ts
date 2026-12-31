@@ -53,6 +53,10 @@ describe('twins in src/domain and supabase/functions/_shared', () => {
       expect(fnIsbn.normalizeIsbn(input)).toBe(expected);
       expect(appIsbn.normalizeIsbn(input)).toBe(expected);
     }
+    for (const { input, expected } of isbnCases.format) {
+      expect(fnIsbn.formatIsbn13(input)).toBe(expected);
+      expect(appIsbn.formatIsbn13(input)).toBe(expected);
+    }
   });
 
   it('derive the same ids from the same namespaces (AD-4)', () => {

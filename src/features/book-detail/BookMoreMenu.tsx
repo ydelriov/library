@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Platform, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
+import { languageProps } from '@/ui/accessibility';
 import { Button } from '@/ui/Button';
 import { OverflowMenu } from '@/ui/OverflowMenu';
 import { Sheet } from '@/ui/Sheet';
@@ -13,8 +14,13 @@ export interface BookMoreMenuProps {
   title: string;
   /** BCP 47 language of the title, or null. */
   language: string | null;
-  /** Runs once the Reader confirmed «Quitar de mi Biblioteca». */
-  onRemove: () => void;
+  /**
+   * Runs once the Reader confirmed «Quitar de mi Biblioteca». The confirmation stays open, its
+   * button saying «Quitando…», until it ends (a failure is told by the screen).
+   */
+  onRemove: () => Promise<void>;
+  /** The removal is on its way: the confirmation's button shows its progress and cannot be pressed again. */
+  removing?: boolean;
   /** Online only without connection: «Quitar…» stays in the menu, disabled, pointing at its reason. */
   removeDisabled?: boolean;
   /** Web id of the reason. */
@@ -28,11 +34,24 @@ export interface BookMoreMenuProps {
  * quieras.»), with the destructive «Quitar de mi Biblioteca» and «Cancelar» (which changes nothing).
  * «Reportar» comes with the community Libros.
  */
-export function BookMoreMenu({ title, language, onRemove, removeDisabled = false, removeDescribedBy }: BookMoreMenuProps) {
+export function BookMoreMenu({
+  title,
+  language,
+  onRemove,
+  removing = false,
+  removeDisabled = false,
+  removeDescribedBy,
+}: BookMoreMenuProps) {
   const { t } = useTranslation();
   const [confirming, setConfirming] = useState(false);
-  const lang =
-    language === null ? {} : Platform.OS === 'web' ? { lang: language } : { accessibilityLanguage: language };
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+  const lang = languageProps(language);
   return (
     <>
       <OverflowMenu
@@ -54,7 +73,14 @@ export function BookMoreMenu({ title, language, onRemove, removeDisabled = false
       />
       {/* Mounted only while open, like the Hoja de Estado: closing removes it at once. */}
       {confirming ? (
-        <Sheet visible title={t('ficha.removeTitle')} closeLabel={t('agregar.close')} onClose={() => setConfirming(false)}>
+        <Sheet
+          visible
+          title={t('ficha.removeTitle')}
+          closeLabel={t('agregar.close')}
+          onClose={() => {
+            if (!removing) setConfirming(false);
+          }}
+        >
           <Text variant="body" {...lang}>
             {t('ficha.removeBody', { title })}
           </Text>
@@ -64,9 +90,12 @@ export function BookMoreMenu({ title, language, onRemove, removeDisabled = false
               align="stretch"
               label={t('ficha.remove')}
               hint={t('ficha.removeConfirmHint')}
+              loading={removing}
+              loadingLabel={t('ficha.removing')}
               onPress={() => {
-                setConfirming(false);
-                onRemove();
+                void onRemove().finally(() => {
+                  if (mounted.current) setConfirming(false);
+                });
               }}
             />
             <Button
@@ -74,6 +103,7 @@ export function BookMoreMenu({ title, language, onRemove, removeDisabled = false
               align="stretch"
               label={t('ficha.cancel')}
               hint={t('ficha.cancelHint')}
+              disabled={removing}
               onPress={() => setConfirming(false)}
             />
           </View>

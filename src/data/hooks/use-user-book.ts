@@ -49,6 +49,18 @@ async function writableRepository() {
 }
 
 /**
+ * Reads the signed-in Reader's row for a Libro once, now (e.g. before «Deshacer» when the screen
+ * that showed it is gone). `db_unavailable` without a Reader or in a locked tab.
+ */
+export function useReadUserBook(): (bookId: string) => Promise<Result<UserBook | null>> {
+  return useCallback(async (bookId) => {
+    const repository = await writableRepository();
+    if (!repository) return err(appError('db_unavailable'));
+    return repository.getByBookId(bookId);
+  }, []);
+}
+
+/**
  * Removes a Libro from the signed-in Reader's Biblioteca (Historia 2.8): op `delete` with
  * `deleted_at` on its row and its children, through the write queue (works without connection) or
  * `sync_push` at once in online mode. Saving it again from Agregar restores the same row. Same

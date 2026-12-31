@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 
 import { useOnline } from '@/data/hooks/use-connectivity';
 import { useDatabaseState } from '@/data/hooks/use-database-mode';
-import { useSetStatus } from '@/data/hooks/use-user-book';
+import { useReadUserBook, useSetStatus } from '@/data/hooks/use-user-book';
 import { READING_STATUSES, type ReadingStatus } from '@/domain/reading-status';
 import type { AppErrorCode } from '@/domain/result';
 import type { StatusSheetProps } from '@/ui/StatusSheet';
@@ -52,7 +52,7 @@ export interface ChangeStatus {
 }
 
 /** Failures worth trying again as they are (the rest would fail the same way). */
-const RETRIABLE: readonly AppErrorCode[] = ['db_write_failed', 'db_unavailable', 'sync_network', 'sync_unknown'];
+export const RETRIABLE: readonly AppErrorCode[] = ['db_write_failed', 'db_unavailable', 'sync_network', 'sync_unknown'];
 
 /**
  * «Cambiar Estado» (Historia 2.7), shared by the Biblioteca and the Ficha del libro (2.8): the Hoja
@@ -71,6 +71,7 @@ export function useChangeStatus({ scope, targets, onChanged }: UseChangeStatusOp
   const userId = database.userId;
   const offlineId = `change-status-offline-${useId().replace(/[^A-Za-z0-9_-]/g, '')}`;
   const setStatus = useSetStatus();
+  const readUserBook = useReadUserBook();
   const [sheetTarget, setSheetTarget] = useState<StatusTarget | null>(null);
   const [failure, setFailure] = useState<(ChangeFailure & { owner: string | null }) | null>(null);
   useToastScope(scope);
@@ -143,18 +144,28 @@ export function useChangeStatus({ scope, targets, onChanged }: UseChangeStatusOp
             available: shortcut
               ? t('biblioteca.undoAvailableShortcut', { shortcut })
               : t('biblioteca.undoAvailable'),
-            onPress: () => undo(bookId, next, undoTo, owner),
+            onPress: () => void undo(bookId, next, undoTo, owner),
           }
         : undefined,
     });
   }
 
-  /** «Deshacer»: only if the Libro is still in `announced`, for the same Reader. */
-  function undo(bookId: string, announced: ReadingStatus, previous: ReadingStatus, owner: string | null) {
+  /**
+   * «Deshacer»: only if the Libro is still in `announced`, for the same Reader. With the screen
+   * gone (its list no longer follows the changes) the row is read again first.
+   */
+  async function undo(bookId: string, announced: ReadingStatus, previous: ReadingStatus, owner: string | null) {
     const state = live.current;
     if (state.userId !== owner) return;
-    const target = state.targets.find((item) => item.bookId === bookId);
-    if (!target || target.status !== announced) {
+    let current: ReadingStatus | null;
+    if (state.mounted) {
+      current = state.targets.find((item) => item.bookId === bookId)?.status ?? null;
+    } else {
+      const read = await readUserBook(bookId);
+      if (state.userId !== owner) return;
+      current = read.ok ? (read.value?.status ?? null) : null;
+    }
+    if (current !== announced) {
       state.toastId = showToast(t('biblioteca.undoSkipped'), undefined, { scope });
       return;
     }

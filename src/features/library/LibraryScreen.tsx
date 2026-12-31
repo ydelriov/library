@@ -291,6 +291,7 @@ export function LibraryScreen({ onAdd, onOpen, bookHref }: LibraryScreenProps) {
                 }}
                 onPress={onOpen ? () => onOpen(entry.userBook.bookId) : undefined}
                 href={bookHref?.(entry.userBook.bookId)}
+                openHint={t('ficha.openHint')}
               />
             );
           })}

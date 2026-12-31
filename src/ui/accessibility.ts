@@ -95,3 +95,12 @@ export function setWebInert(node: unknown, inert: boolean): void {
     element.removeAttribute('aria-hidden');
   }
 }
+
+/**
+ * The language of a text in another language than the app's (a Libro's title): `lang` on the web,
+ * `accessibilityLanguage` on the phone, so screen readers pronounce it right. Nothing for null.
+ */
+export function languageProps(language: string | null | undefined): AriaProps {
+  if (!language) return {};
+  return Platform.OS === 'web' ? { lang: language } : { accessibilityLanguage: language };
+}
