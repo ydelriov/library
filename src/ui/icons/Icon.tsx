@@ -10,7 +10,8 @@ export type IconName =
   | 'descubrir'
   | 'perfil'
   | 'cerrar'
-  | 'check';
+  | 'check'
+  | 'alerta';
 
 export interface IconProps {
   name: IconName;
@@ -94,4 +95,11 @@ const SHAPES: Record<IconName, (fill: Paint, stroke: Paint) => ReactNode> = {
   ),
   cerrar: (_fill, stroke) => <Path d="M6.5 6.5l11 11M17.5 6.5l-11 11" {...NONE} {...stroke} />,
   check: (_fill, stroke) => <Path d="M5 12.5l4.5 4.5L19 7.5" {...NONE} {...stroke} />,
+  // Circle with an exclamation mark: errors and notices (never color alone).
+  alerta: (fill, stroke) => (
+    <>
+      <Circle cx="12" cy="12" r="9" {...fill} {...stroke} />
+      <Path d="M12 7.5v5.5M12 16.5v.01" {...NONE} {...stroke} />
+    </>
+  ),
 };

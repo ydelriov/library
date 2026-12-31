@@ -1,0 +1,175 @@
+{
+  "description": "Casos compartidos de normalización de ISBN (AD-6). Los corren src/domain/__tests__/isbn.test.ts (Jest) y supabase/functions/_shared/isbn.test.ts (Deno). expected = ISBN-13 normalizado, o null si no es válido.",
+  "cases": [
+    {
+      "input": "9780306406157",
+      "expected": "9780306406157",
+      "why": "ISBN-13 válido"
+    },
+    {
+      "input": "978-0-306-40615-7",
+      "expected": "9780306406157",
+      "why": "ISBN-13 con guiones"
+    },
+    {
+      "input": "978 958 42 7113 6",
+      "expected": "9789584271136",
+      "why": "ISBN-13 con espacios"
+    },
+    {
+      "input": "  9789584271136\n",
+      "expected": "9789584271136",
+      "why": "espacios y salto de línea alrededor"
+    },
+    {
+      "input": "978‑958‑42‑7113‑6",
+      "expected": "9789584271136",
+      "why": "guiones no ASCII (U+2011)"
+    },
+    {
+      "input": "978–958–42–7113–6",
+      "expected": "9789584271136",
+      "why": "rayas (U+2013)"
+    },
+    {
+      "input": "ISBN 978-958-42-7113-6",
+      "expected": "9789584271136",
+      "why": "con la etiqueta ISBN"
+    },
+    {
+      "input": "ISBN-13: 9789584271136",
+      "expected": "9789584271136",
+      "why": "con la etiqueta ISBN-13:"
+    },
+    {
+      "input": "9791000000008",
+      "expected": "9791000000008",
+      "why": "prefijo 979"
+    },
+    {
+      "input": "ISBN 1302345672",
+      "expected": "9781302345679",
+      "why": "ISBN-10 que empieza por 13 tras la etiqueta ISBN"
+    },
+    {
+      "input": "ISBN1302345672",
+      "expected": "9781302345679",
+      "why": "ISBN-10 que empieza por 13 pegado a la etiqueta"
+    },
+    {
+      "input": "ISBN 100000001X",
+      "expected": "9781000000016",
+      "why": "ISBN-10 que empieza por 10 tras la etiqueta ISBN"
+    },
+    {
+      "input": "ISBN-10 100000001X",
+      "expected": "9781000000016",
+      "why": "etiqueta ISBN-10 seguida de un ISBN-10 que empieza por 10"
+    },
+    {
+      "input": "ISBN 13: 978-0-306-40615-7",
+      "expected": "9780306406157",
+      "why": "etiqueta ISBN 13: con espacio"
+    },
+    {
+      "input": "isbn: 0306406152",
+      "expected": "9780306406157",
+      "why": "etiqueta en minúsculas con dos puntos"
+    },
+    {
+      "input": "0306406152",
+      "expected": "9780306406157",
+      "why": "ISBN-10 convertido a ISBN-13"
+    },
+    {
+      "input": "0-306-40615-2",
+      "expected": "9780306406157",
+      "why": "ISBN-10 con guiones"
+    },
+    {
+      "input": "958-04-2010-6",
+      "expected": "9789580420101",
+      "why": "ISBN-10 colombiano con guiones"
+    },
+    {
+      "input": "843760494X",
+      "expected": "9788437604947",
+      "why": "ISBN-10 con X como dígito de control"
+    },
+    {
+      "input": "84-376-0494-x",
+      "expected": "9788437604947",
+      "why": "x minúscula"
+    },
+    {
+      "input": "ISBN-10: 958-04-2010-6",
+      "expected": "9789580420101",
+      "why": "ISBN-10 con etiqueta"
+    },
+    {
+      "input": "9780306406158",
+      "expected": null,
+      "why": "dígito de control de ISBN-13 inválido"
+    },
+    {
+      "input": "958-04-2010-X",
+      "expected": null,
+      "why": "dígito de control de ISBN-10 inválido"
+    },
+    {
+      "input": "0306406153",
+      "expected": null,
+      "why": "ISBN-10 con dígito de control inválido"
+    },
+    {
+      "input": "9770306406156",
+      "expected": null,
+      "why": "EAN-13 que no es ISBN (prefijo 977)"
+    },
+    {
+      "input": "X306406152",
+      "expected": null,
+      "why": "X fuera de la última posición"
+    },
+    {
+      "input": "97803064061577",
+      "expected": null,
+      "why": "14 dígitos"
+    },
+    {
+      "input": "978030640615",
+      "expected": null,
+      "why": "12 dígitos"
+    },
+    {
+      "input": "030640615",
+      "expected": null,
+      "why": "9 dígitos"
+    },
+    {
+      "input": "978O306406157",
+      "expected": null,
+      "why": "letra O en vez de cero"
+    },
+    {
+      "input": "978.0306.406157",
+      "expected": null,
+      "why": "puntos no son separadores"
+    },
+    {
+      "input": "",
+      "expected": null,
+      "why": "vacío"
+    },
+    {
+      "input": "   ",
+      "expected": null,
+      "why": "solo espacios"
+    },
+    {
+      "input": "cien años de soledad",
+      "expected": null,
+      "why": "texto"
+    }
+  ]
+}

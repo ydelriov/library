@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Platform, StyleSheet, View } from 'react-native';
 
+import { IsbnLookup } from '@/features/add-book/IsbnLookup';
 import { headingProps } from '@/ui/accessibility';
 import { IconButton } from '@/ui/IconButton';
 import { Screen } from '@/ui/Screen';
@@ -10,8 +11,9 @@ import { Text } from '@/ui/Text';
 import { useDocumentTitle } from '@/ui/useDocumentTitle';
 
 /**
- * Agregar: a modal flow over the tabs (app/_layout.tsx). Provisional until the Catálogo, the
- * search and the scanner exist (Historias 2.2 onwards). Closing returns to the tab it came from;
+ * Agregar: a modal flow over the tabs (app/_layout.tsx). For now, the ISBN written by hand, its
+ * Libro in the Catálogo (Historia 2.2) and saving it with a Estado (Historia 2.3); the scanner and
+ * the search come in Historias 2.10 and 2.11. Closing (or saving) returns to the tab it came from;
  * opened directly (no history), it goes to Leyendo.
  */
 export default function AgregarScreen() {
@@ -51,6 +53,7 @@ export default function AgregarScreen() {
       <Text variant="body" color="inkSecondary">
         {t('agregar.body')}
       </Text>
+      <IsbnLookup onSaved={close} />
     </Screen>
   );
 }

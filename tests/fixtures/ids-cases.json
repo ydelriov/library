@@ -1,0 +1,21 @@
+{
+  "description": "Casos compartidos de ids deterministas (AD-4): Libros, autores y user_books. Valores fijos: si cambian, cambió el namespace o el algoritmo y todos los ids guardados quedarían huérfanos. Los corren src/domain/__tests__/ids.test.ts (Jest) y supabase/functions/_shared/ids.test.ts (Deno); verificados también con uuid.uuid5 de Python.",
+  "books": [
+    { "isbn13": "9780306406157", "id": "4d2de942-0197-58c2-86cb-32585e3e96f4" },
+    { "isbn13": "9789584271136", "id": "41149475-6937-55d4-8678-44aaea2d66b2" },
+    { "isbn13": "9788437604947", "id": "ca47ee66-e3d3-585a-b0b8-62f642b9fa46" }
+  ],
+  "authors": [
+    { "name": "Gabriel García Márquez", "id": "729d6bab-e6a5-5887-b0f2-cb54fcdd091c" },
+    { "name": "  gabriel   GARCÍA márquez ", "id": "729d6bab-e6a5-5887-b0f2-cb54fcdd091c" },
+    { "name": "Gabriel Garci\u0301a Ma\u0301rquez", "id": "729d6bab-e6a5-5887-b0f2-cb54fcdd091c" },
+    { "name": "Piedad Bonnett", "id": "cf305995-3f10-521f-a163-4f766705c5df" },
+    { "name": "Héctor Abad Faciolince", "id": "d206082f-533b-54fb-b7ea-d2626042eefc" }
+  ],
+  "userBooks": [
+    { "userId": "8d3c2f1e-5b6a-4c7d-9e8f-0a1b2c3d4e5f", "bookId": "41149475-6937-55d4-8678-44aaea2d66b2", "id": "623ea0ab-d171-51f2-87ee-34fb3da4c8a7" },
+    { "userId": "8D3C2F1E-5B6A-4C7D-9E8F-0A1B2C3D4E5F", "bookId": "41149475-6937-55D4-8678-44AAEA2D66B2", "id": "623ea0ab-d171-51f2-87ee-34fb3da4c8a7" },
+    { "userId": "8d3c2f1e-5b6a-4c7d-9e8f-0a1b2c3d4e5f", "bookId": "4d2de942-0197-58c2-86cb-32585e3e96f4", "id": "0ebbb41f-2c30-5579-9f88-7ab33314e9b9" },
+    { "userId": "0f9e8d7c-6b5a-4938-8271-605f4e3d2c1b", "bookId": "41149475-6937-55d4-8678-44aaea2d66b2", "id": "b772a921-05cf-5a80-8ed6-d51a559e8241" }
+  ]
+}

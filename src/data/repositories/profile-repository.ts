@@ -2,8 +2,8 @@ import type { Profile } from '@/domain/profile';
 import { appError, err, ok, type Result } from '@/domain/result';
 
 import { profileFromRow, profileToRow } from '../db/case';
-import { emitTableChange } from '../db/change-bus';
 import type { Database } from '../db/database';
+import { enqueueWrite as defaultEnqueueWrite } from '../db/write-queue';
 import { getSupabase } from '../supabase/client';
 import { isNetworkFailure, REMOTE_READ_TIMEOUT_MS } from '../supabase/network';
 
@@ -24,8 +24,15 @@ export interface ProfileRepository {
 
 const PROFILE_COLUMNS = 'id, country, created_at, client_updated_at, field_clock, server_seq, deleted_at';
 
-/** Local repository over the Reader's SQLite database. Errors are `db_unavailable`. */
-export function createLocalProfileRepository(db: Database): ProfileRepository {
+/**
+ * Local repository over the Reader's SQLite database. Errors are `db_unavailable`. Saving goes
+ * through the write queue (without an outbox entry: the profile is the server's copy), so it never
+ * lands inside another write's transaction on the web's single connection.
+ */
+export function createLocalProfileRepository(
+  db: Database,
+  enqueueWrite: typeof defaultEnqueueWrite = defaultEnqueueWrite,
+): ProfileRepository {
   return {
     async get(userId) {
       try {
@@ -40,8 +47,8 @@ export function createLocalProfileRepository(db: Database): ProfileRepository {
     },
     async save(profile) {
       const row = profileToRow(profile);
-      try {
-        await db.runAsync(
+      const saved = await enqueueWrite(db, async (tx) => {
+        await tx.db.runAsync(
           `INSERT INTO profiles (${PROFILE_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?)
            ON CONFLICT (id) DO UPDATE SET
              country = excluded.country,
@@ -61,11 +68,10 @@ export function createLocalProfileRepository(db: Database): ProfileRepository {
             row.deleted_at,
           ],
         );
-      } catch (cause) {
-        return err(appError('db_unavailable', cause));
-      }
-      emitTableChange('profiles');
-      return ok(undefined);
+        // Told after COMMIT by the queue.
+        tx.touch('profiles');
+      });
+      return saved.ok ? ok(undefined) : err(appError('db_unavailable', saved.error.cause));
     },
   };
 }

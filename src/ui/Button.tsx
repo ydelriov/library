@@ -19,6 +19,8 @@ export interface ButtonProps {
   /** Full width (`stretch`, default for primary) or as wide as its content (`start`). */
   align?: 'stretch' | 'start';
   style?: StyleProp<ViewStyle>;
+  /** Web id of the text that says why the button is disabled (`aria-describedby`). */
+  describedBy?: string;
   onPress: () => void;
 }
 
@@ -36,6 +38,7 @@ export function Button({
   icon,
   align,
   style,
+  describedBy,
   onPress,
 }: ButtonProps) {
   const { colors, elevation } = useTheme();
@@ -50,6 +53,7 @@ export function Button({
       accessibilityLabel={label}
       accessibilityHint={hint}
       accessibilityState={{ disabled: inactive, busy: loading }}
+      aria-describedby={describedBy}
       disabled={inactive}
       onPress={onPress}
       style={({ pressed, focused }: FocusableState) => [

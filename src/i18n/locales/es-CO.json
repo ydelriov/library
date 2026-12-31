@@ -147,17 +147,44 @@
     "auth_play_services": "Este teléfono no tiene los servicios de Google Play actualizados. Actualízalos para entrar con Google.",
     "auth_not_configured": "La app todavía no está configurada para iniciar sesión. Falta agregar las claves de Supabase y Google.",
     "auth_unknown": "No pudimos iniciar sesión. Inténtalo de nuevo.",
+    "catalog_invalid_isbn": "Este ISBN no es válido. Revisa que tenga 10 o 13 dígitos, como aparece en la contraportada.",
+    "catalog_not_found": "No encontramos este ISBN en el Catálogo.",
+    "catalog_network": "No hay conexión. Revisa tu internet e inténtalo de nuevo.",
+    "catalog_session": "Tu sesión venció. Vuelve a entrar para buscar libros.",
+    "catalog_unknown": "No pudimos consultar el Catálogo. Inténtalo de nuevo.",
     "consent_network": "Necesitas conexión a internet para aceptar. Revisa tu conexión e inténtalo de nuevo.",
     "consent_unknown": "No pudimos registrar tu aceptación. Inténtalo de nuevo.",
     "db_unavailable": "No pudimos abrir los datos guardados en este dispositivo. La app seguirá funcionando con conexión a internet.",
+    "db_write_failed": "No pudimos guardar el cambio en este dispositivo. Inténtalo de nuevo.",
     "profile_network": "No hay conexión para cargar tu perfil. Revisa tu internet e inténtalo de nuevo.",
-    "profile_unknown": "No pudimos cargar tu perfil. Inténtalo de nuevo."
+    "profile_unknown": "No pudimos cargar tu perfil. Inténtalo de nuevo.",
+    "sync_network": "No hay conexión. Revisa tu internet e inténtalo de nuevo.",
+    "sync_session": "Tu sesión venció. Vuelve a entrar para subir tus cambios.",
+    "sync_unknown": "No pudimos guardar el cambio en tu cuenta. Inténtalo de nuevo.",
+    "sync_rejected": "No pudimos guardar este cambio en tu cuenta.",
+    "app_outdated": "Necesitas una versión más nueva de Readi para seguir guardando cambios.",
+    "account_deleted": "Tu cuenta ya no existe. Cerramos la sesión en este dispositivo."
   },
   "tabLocked": {
     "title": "Readi ya está abierta en otra pestaña",
     "body": "Para cuidar tus datos, Readi solo puede usarse en una pestaña a la vez. Cierra la otra pestaña y toca Recargar.",
     "reload": "Recargar",
     "reloadHint": "Vuelve a cargar esta pestaña"
+  },
+  "updateRequired": {
+    "title": "Actualiza Readi",
+    "body": "Esta versión ya no puede guardar tus cambios. Actualiza Readi desde la tienda de apps para seguir: lo que guardaste en este teléfono te espera.",
+    "bodyWeb": "Esta versión ya no puede guardar tus cambios. Recarga la página para usar la versión más nueva.",
+    "reload": "Recargar",
+    "reloadHint": "Carga la versión más nueva de Readi"
+  },
+  "sync": {
+    "deadNotice": "Algunos cambios no se pudieron guardar en tu cuenta y quedaron solo en este dispositivo.",
+    "sessionExpired": "Tu sesión venció. Vuelve a entrar para subir tus cambios.",
+    "signIn": "Volver a entrar",
+    "signInHint": "Cierra la sesión vencida y te lleva a la entrada",
+    "pending_one": "{{count}} cambio por subir",
+    "pending_other": "{{count}} cambios por subir"
   },
   "leyendo": {
     "title": "Leyendo",
@@ -171,7 +198,10 @@
     "emptyTitle": "Tu Biblioteca está vacía.",
     "emptyBody": "Los libros que agregues aparecen aquí, con su Estado.",
     "add": "Agregar un libro",
-    "addHint": "Abre Agregar"
+    "addHint": "Abre Agregar",
+    "listLabel": "Tus libros",
+    "retry": "Reintentar",
+    "retryHint": "Vuelve a cargar tu Biblioteca"
   },
   "descubrir": {
     "title": "Descubrir",
@@ -180,8 +210,42 @@
   },
   "agregar": {
     "title": "Agregar un libro",
-    "body": "Muy pronto podrás escanear el código, buscar o crear un libro aquí.",
+    "body": "Escribe el ISBN del libro: lo buscamos en el Catálogo.",
     "close": "Cerrar",
-    "closeHint": "Vuelve a donde estabas"
+    "closeHint": "Vuelve a donde estabas",
+    "isbnLabel": "ISBN",
+    "isbnHelp": "Está en la contraportada, junto al código de barras. Puedes escribirlo con o sin guiones.",
+    "isbnPlaceholder": "978 958 42 7113 6",
+    "isbnRequired": "Escribe el ISBN del libro.",
+    "isbnValue": "ISBN {{isbn}}",
+    "search": "Buscar",
+    "searchHint": "Busca este ISBN en el Catálogo",
+    "searching": "Buscando…",
+    "found": "Encontramos «{{title}}».",
+    "unknownAuthor": "Autor desconocido",
+    "statusLabel": "Estado",
+    "save": "Guardar",
+    "saveHint": "Guarda el libro en tu Biblioteca con el Estado elegido",
+    "saving": "Guardando…",
+    "savedIn": "Guardado en {{status}}.",
+    "alreadyIn": "Ya estaba en {{status}}.",
+    "inLibrary": "Ya está en tu Biblioteca, en {{status}}.",
+    "retrySaveHint": "Vuelve a guardar el libro",
+    "retryReadHint": "Vuelve a ver si el libro está en tu Biblioteca",
+    "createManually": "Créalo a mano",
+    "createManuallySoon": "Muy pronto podrás crear un libro a mano.",
+    "retry": "Reintentar",
+    "retryHint": "Vuelve a buscar este ISBN",
+    "signIn": "Volver a entrar",
+    "signInHint": "Cierra la sesión vencida y te lleva a la entrada",
+    "signingIn": "Saliendo…",
+    "offlineSave": "Sin conexión: no puedes guardar cambios ahora."
+  },
+  "status": {
+    "want": "Quiero",
+    "own": "Tengo",
+    "reading": "Leyendo",
+    "read": "Leído",
+    "abandoned": "Abandonado"
   }
 }

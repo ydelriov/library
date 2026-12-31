@@ -1,5 +1,7 @@
 import { isCountryCode } from '@/domain/countries';
 import type { Profile } from '@/domain/profile';
+import { isReadingStatus } from '@/domain/reading-status';
+import type { UserBook } from '@/domain/user-book';
 
 /** `client_updated_at` → `clientUpdatedAt`. */
 export function snakeToCamel(name: string): string {
@@ -82,4 +84,39 @@ export function profileFromRow(row: Record<string, unknown> | null | undefined):
 export function profileToRow(profile: Profile): ProfileRow {
   const row = keysToSnake({ ...profile, fieldClock: JSON.stringify(profile.fieldClock) });
   return row as unknown as ProfileRow;
+}
+
+/**
+ * A Libro of the Biblioteca from a `snake_case` `user_books` row (`field_clock` as JSON text or as
+ * an object). Null when the row is not valid.
+ */
+export function userBookFromRow(row: Record<string, unknown> | null | undefined): UserBook | null {
+  if (!row) return null;
+  const value = keysToCamel(row);
+  const fieldClock = parseFieldClock(value.fieldClock ?? '{}');
+  const serverSeq = Number(value.serverSeq ?? 0);
+  if (
+    typeof value.id !== 'string' ||
+    typeof value.userId !== 'string' ||
+    typeof value.bookId !== 'string' ||
+    !isReadingStatus(value.status) ||
+    typeof value.createdAt !== 'string' ||
+    typeof value.clientUpdatedAt !== 'string' ||
+    fieldClock === null ||
+    !Number.isSafeInteger(serverSeq) ||
+    (value.deletedAt !== null && value.deletedAt !== undefined && typeof value.deletedAt !== 'string')
+  ) {
+    return null;
+  }
+  return {
+    id: value.id,
+    userId: value.userId,
+    bookId: value.bookId,
+    status: value.status,
+    createdAt: value.createdAt,
+    clientUpdatedAt: value.clientUpdatedAt,
+    fieldClock,
+    serverSeq,
+    deletedAt: (value.deletedAt as string | null | undefined) ?? null,
+  };
 }

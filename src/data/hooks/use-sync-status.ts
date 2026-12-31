@@ -1,0 +1,59 @@
+import { useCallback, useRef, useSyncExternalStore } from 'react';
+
+import { signOut } from '../auth/google';
+
+import { readOutboxCounts } from '../db/session-database';
+import { getSyncFlags, subscribeSyncFlags } from '../sync/status';
+import { useLocalQuery } from './use-local-query';
+
+export interface SyncStatus {
+  /** Changes on this device not uploaded yet. */
+  pending: number;
+  /** Changes the server refused for good (`outbox_dead`): Perfil and Biblioteca tell the Reader. */
+  dead: number;
+  /** The server needs a newer app: the root layout shows the mandatory update screen. */
+  appOutdated: boolean;
+  /** The upload's session expired (`sync_session`): the Reader has to sign in again. */
+  sessionExpired: boolean;
+}
+
+const TABLES = ['outbox'] as const;
+
+/**
+ * The state of the signed-in Reader's uploads: pending and refused changes (read again whenever
+ * the outbox changes) and whether the app must be updated. Counts are 0 while loading, in online
+ * mode (changes go up at once) and when they cannot be read.
+ */
+export function useSyncStatus(): SyncStatus {
+  const counts = useLocalQuery(TABLES, 'outbox', readOutboxCounts);
+  const flags = useSyncExternalStore(subscribeSyncFlags, getSyncFlags, getSyncFlags);
+  const value = counts.status === 'ready' ? counts.value : { pending: 0, dead: 0 };
+  return {
+    pending: value.pending,
+    dead: value.dead,
+    appOutdated: flags.appOutdated,
+    sessionExpired: flags.sessionExpired,
+  };
+}
+
+/**
+ * «Volver a entrar» after `sync_session`: signs out (the session guard then shows the entry), the
+ * same way as an expired session in Agregar. A second press while signing out does nothing.
+ */
+export function useSignInAgain(): () => Promise<void> {
+  const busy = useRef(false);
+  return useCallback(async () => {
+    if (busy.current) return;
+    busy.current = true;
+    try {
+      await signOut();
+    } finally {
+      busy.current = false;
+    }
+  }, []);
+}
+
+/** Whether the server said this app is too old (`app_outdated`). */
+export function useAppOutdated(): boolean {
+  return useSyncExternalStore(subscribeSyncFlags, getSyncFlags, getSyncFlags).appOutdated;
+}

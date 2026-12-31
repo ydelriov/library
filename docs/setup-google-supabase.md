@@ -1,4 +1,4 @@
-# Conectar Google, Apple y Supabase (Historias 1.2, 1.3, 1.5 y 1.6)
+# Conectar Google, Apple y Supabase (Historias 1.2, 1.3, 1.5, 1.6, 2.2 y 2.4)
 
 La app ya trae el código de "Continuar con Google". Para que funcione de verdad hay que crear el
 proyecto Supabase `dev` y los IDs de cliente OAuth de Google, y poner los valores en `.env.local`.
@@ -227,3 +227,142 @@ política lo cita; sin él, ambos dicen "Correo de contacto por definir".
 5. **Perfil** muestra la política, el correo de contacto y **Cerrar sesión**.
 6. Opcional, en el Mac con Docker: `supabase test db` ejecuta también
    `supabase/tests/profiles_consents.test.sql`.
+
+## 8. Catálogo: consultar un Libro por ISBN (Historia 2.2)
+
+En **Agregar**, el Lector escribe un ISBN (10 o 13 dígitos, con o sin guiones). La app lo valida
+y lo normaliza a ISBN-13 sin llamar a la red si no es válido; si lo es, llama a la Edge Function
+`catalog-lookup`. La función valida el JWT, busca el ISBN en `books` y, si no está, pregunta en
+paralelo a Google Books y a Open Library (cada una con un límite de 4 s), guarda el Libro en
+`books`, `authors` y `book_authors` (`source = 'external'`, `moderation_status = 'approved'`) y lo
+devuelve. Los clientes solo leen el Catálogo (RLS); nunca lo escriben.
+
+### 8.1 Base de datos y Edge Function
+
+Con la CLI enlazada al proyecto `dev` (nunca a una organización institucional):
+
+La migración del Catálogo (`*_catalog.sql`) usa la secuencia `server_seq` y el trigger
+`assign_server_seq` que crea la de la Historia 1.6 (`*_profiles_consents.sql`): esa debe estar
+aplicada antes (`supabase db push` las aplica en orden).
+
+```sh
+# Tablas books, authors y book_authors con RLS, y la función catalog_store_external_book
+supabase db push
+
+# La misma clave secret de la sección 6.3 (si ya la configuraste, este paso sobra).
+supabase secrets set SB_SECRET_KEY=<sb_secret_…>
+
+# Opcional: clave de Google Books (Google Cloud → APIs y servicios → Books API → Credenciales).
+# Sin ella la función funciona igual, con la cuota sin clave de Google.
+supabase secrets set GOOGLE_BOOKS_API_KEY=<clave>
+
+# La función valida el JWT en su código, por eso se despliega sin la verificación del gateway.
+supabase functions deploy catalog-lookup --no-verify-jwt
+```
+
+`--no-verify-jwt` solo es seguro porque la función valida el JWT en su código antes de leer o
+guardar nada (`verifyUser` con `auth.getUser`): sin un token válido responde 401. No quites esa
+comprobación.
+
+La función responde 200 con `{ book, source }` (`source`: `cache`, `google` u `openlibrary`) o
+con `{ book: null, source: 'none', code: 'catalog_not_found' }` si todas las fuentes dicen que no
+conocen el ISBN o si ese Libro fue retirado; 400 con un ISBN inválido, 401 sin un JWT válido (la
+app pide volver a entrar), 405 con otro método, 500 si no pudo leer o guardar `books` y 502 si
+ninguna fuente lo encontró y al menos una falló o tardó demasiado (la app ofrece «Reintentar»).
+Si existe un Libro comunitario pendiente con ese ISBN y una fuente externa lo conoce, la función lo
+aprueba con los datos externos (mismo id). Sus logs solo registran
+códigos y duraciones (sin ISBN, títulos, ids ni tokens).
+
+### 8.2 Retirar un Libro equivocado
+
+Los Libros no se borran: se retiran con borrado lógico. En **SQL Editor** (corre como `postgres`,
+con los mismos permisos que la clave secret; ningún cliente puede hacerlo):
+
+```sql
+update public.books set deleted_at = now() where isbn13 = '9789584271136';
+```
+
+Desde ese momento ningún Lector lo lee (RLS), `catalog-lookup` responde «no encontrado» para ese
+ISBN sin consultar fuentes externas y no lo vuelve a crear. Para deshacerlo,
+`update public.books set deleted_at = null where isbn13 = '…';`.
+
+### 8.3 Analítica
+
+La app registra `catalog_lookup_completed` (`source` y `duration_ms`, sin ISBN ni título) desde
+`src/data/analytics/events.ts`. Sin `EXPO_PUBLIC_POSTHOG_KEY` no se envía nada; el envío a PostHog
+se conecta cuando exista la clave.
+
+### 8.4 Verificar
+
+1. En **Agregar**, escribe el ISBN de un libro que tengas a mano (con o sin guiones) y pulsa Enter: ves la portada (o la portada de
+   texto), el título y el autor. En **Table Editor**, `books` tiene la fila con `source = external`
+   y `authors` / `book_authors` sus autores.
+2. Repite el mismo ISBN: responde desde `books` (en los logs de la función, `source: cache`).
+3. Escribe un ISBN con un dígito de control equivocado: el campo lo dice y no hay llamada a la
+   función.
+4. Un ISBN que nadie conoce muestra «No encontramos este ISBN en el Catálogo.» y «Créalo a mano»
+   (deshabilitado hasta la Historia 2.9). En modo avión, el aviso de sin conexión con «Reintentar».
+5. Opcional, en el Mac con Docker: `supabase test db` ejecuta también
+   `supabase/tests/catalog.test.sql`.
+
+## 9. Subir mis cambios al servidor (Historia 2.4)
+
+Lo que el Lector guarda en el teléfono (outbox de la Historia 2.3) sube solo a Postgres por la
+función `sync_push`. Esta migración crea:
+
+- `user_books`: la Biblioteca de cada Lector (RLS: cada uno lee solo las suyas; nadie escribe directo,
+  solo por `sync_push`). Borrar el usuario borra sus filas.
+- `app_config`: una fila con `min_supported_version` (solo lectura para clientes).
+- `sync_push(p_schema_version, p_entries)`: aplica cada entrada con LWW por columna (`field_clock`),
+  fija `user_id = auth.uid()` (una fila nueva debe tener como id el UUID v5 de `user_id` + `book_id`,
+  con la extensión `uuid-ossp`; los relojes se limitan a 5 minutos en el futuro y en un empate gana el
+  valor guardado), es idempotente y responde por entrada `applied` / `stale` o
+  `rejected` con un código estable (`invalid_value`, `book_not_found`, `row_not_found`,
+  `unknown_column`, `invalid_entry`, `unknown_table`, `forbidden`); para todo el lote,
+  `app_outdated` o `account_deleted`.
+- Una política más en `books`: el Lector lee también los Libros referenciados por sus `user_books`.
+
+### 9.1 Aplicar la migración
+
+Requiere las migraciones de las secciones 7 y 8 (usa `server_seq`, su trigger y `books`):
+
+```bash
+# user_books, app_config, sync_push y la política de books
+supabase db push
+```
+
+No hay Edge Function nueva: la app llama la RPC con la sesión del Lector.
+
+### 9.2 Fijar `min_supported_version`
+
+`min_supported_version` es la versión del protocolo de subida (`SYNC_SCHEMA_VERSION` en
+`src/data/sync/schema-version.ts`, hoy `1`), no la versión de la app en la tienda. La migración deja
+`1`. Cuando una versión nueva de la app cambie ese protocolo y ya esté publicada, sube el mínimo en
+**SQL Editor**:
+
+```sql
+update public.app_config set min_supported_version = 2, updated_at = now() where id = 1;
+```
+
+Las apps con una versión menor muestran la pantalla «Actualiza Readi» (la consultan al abrir y
+`sync_push` responde `app_outdated`) y no suben nada hasta actualizarse; sus cambios siguen en el
+teléfono. Para deshacerlo, vuelve a poner el valor anterior.
+
+### 9.3 Analítica
+
+`sync_failed` (`error_code`) cuando una subida falla por red o servidor (se reintenta con espera
+creciente, máximo un minuto) y `outbox_dead_added` (`table`, `error_code`) cuando el servidor rechaza
+un cambio para siempre: pasa a `outbox_dead` y Perfil y Biblioteca muestran un aviso. Sin ids ni
+datos del Lector.
+
+### 9.4 Verificar
+
+1. En el teléfono (o en la web con aislamiento), guarda un Libro: en **Table Editor**, `user_books`
+   tiene la fila con tu `user_id` y su `status`, `field_clock` con el reloj de cada columna y
+   `server_seq` > 0.
+2. En modo avión cambia su Estado; al recuperar la conexión o volver a la app, la fila cambia sola.
+3. En Safari o en GitHub Pages (solo con conexión), guarda un Libro: aparece en Biblioteca, leído del
+   servidor. Sin conexión, «Guardar» se deshabilita con «Sin conexión: no puedes guardar cambios
+   ahora.».
+4. Opcional, en el Mac con Docker: `supabase test db` ejecuta también
+   `supabase/tests/user_books_sync.test.sql`.

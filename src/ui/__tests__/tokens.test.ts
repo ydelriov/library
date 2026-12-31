@@ -146,7 +146,7 @@ const PAIRS: [keyof typeof palette.light, keyof typeof palette.light, number][] 
   ['onSelectedFill', 'selectedFill', TEXT],
   ['selectedFill', 'tabBarBg', UI],
   ['onRacha', 'racha', TEXT],
-  ['wordmarkI', 'background', TEXT],
+  ['onWordmarkPill', 'wordmarkPill', TEXT],
   ['success', 'surface', TEXT],
   ['success', 'surfaceRaised', TEXT],
   ['success', 'surfaceLifted', TEXT],

@@ -9,11 +9,23 @@ export const APP_ERROR_CODES = [
   'auth_play_services',
   'auth_not_configured',
   'auth_unknown',
+  'catalog_invalid_isbn',
+  'catalog_not_found',
+  'catalog_network',
+  'catalog_session',
+  'catalog_unknown',
   'consent_network',
   'consent_unknown',
   'db_unavailable',
+  'db_write_failed',
   'profile_network',
   'profile_unknown',
+  'sync_network',
+  'sync_session',
+  'sync_unknown',
+  'sync_rejected',
+  'app_outdated',
+  'account_deleted',
 ] as const;
 
 export type AppErrorCode = (typeof APP_ERROR_CODES)[number];
