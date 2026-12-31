@@ -2,7 +2,8 @@
 title: 'Historia 2.6: Cerrar sesión sin perder cambios'
 type: 'feature'
 created: '2026-12-31'
-status: 'draft'
+status: 'in-progress'
+baseline_revision: 'ea1ec99c7f6784421fcc8c817a254c0255d13b4c'
 review_loop_iteration: 0
 followup_review_recommended: false
 context:
