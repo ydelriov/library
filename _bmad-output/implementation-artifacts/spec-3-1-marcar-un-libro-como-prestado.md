@@ -1,15 +1,23 @@
 ---
 title: 'Historia 3.1: Marcar un Libro como Prestado'
-type: 'feature'
+type: feature
 created: '2026-12-31'
-status: 'in-review'
-baseline_revision: '3dcea15fc1cea59a982ea35fb19fe5f8e3b963c7'
+status: done
+baseline_revision: 3dcea15fc1cea59a982ea35fb19fe5f8e3b963c7
 review_loop_iteration: 0
 followup_review_recommended: false
 context:
-  - '{project-root}/_bmad-output/implementation-artifacts/epic-3-context.md'
-  - '{project-root}/_bmad-output/planning-artifacts/ux-designs/ux-library-2026-12-29/EXPERIENCE.md'
-deferred: []
+- '{project-root}/_bmad-output/implementation-artifacts/epic-3-context.md'
+- '{project-root}/_bmad-output/planning-artifacts/ux-designs/ux-library-2026-12-29/EXPERIENCE.md'
+deferred:
+- summary: Probar el selector de fecha nativo en iPhone y Android reales.
+  evidence: Solo compilado y probado con el selector simulado.
+  location: src/features/loan/LoanDateField.tsx
+  severity: medium
+- summary: Línea «Prestado oculto» de EXPERIENCE.
+  evidence: La historia quita la marca al pasar a Quiero/Abandonado; el servidor lo asegura.
+  location: src/features/loan
+  severity: low
 ---
 
 <intent-contract>
@@ -76,6 +84,23 @@ deferred: []
 
 ## Review Triage Log
 
+### 2026-12-31 — Review pass
+- verdicts: 35 findings — high 2, medium 13, low 9, false 0, descriptive 11 (+2 deferred)
+- findings:
+  - `[high]` `[patch]` Préstamo viejo reaparecía al volver a agregar o al volver a Tengo (BH, EC, VG) — se borra al quitar y al restaurar; invariante en el servidor para Quiero/Abandonado.
+  - `[high]` `[patch]` Deshacer sobrescribía un préstamo más nuevo de otro teléfono (EC) — se salta con aviso.
+  - `[medium]` `[patch]` Fechas con husos horarios y fecha sin cambios rechazadas (EC) — margen +1 y fecha guardada aceptada.
+  - `[medium]` `[patch]` Servidor aceptaba nombres con espacios dobles (BH) — misma regla que la app; sin limpiar al leer.
+  - `[medium]` `[patch]` Estado de la Hoja (errores tardíos, Hoja que reaparece, otro Libro) (BH, EC) — sesión por apertura, key por bookId.
+  - `[medium]` `[patch]` Deshacer de «Ya me lo devolvieron» sin guardas ni reintento (BH) — corregido.
+  - `[medium]` `[patch]` Selector de fecha nativo: crash sin Date, accesibilidad, locale (EC, BH) — corregidos con prueba.
+  - `[medium]` `[patch]` SQLite sin restricciones del par (BH) — triggers.
+  - `[medium]` `[patch]` Pruebas de privacidad incompletas (BH) — analítica, outbox_dead, peticiones web.
+  - `[medium]` `[patch]` Restauración con préstamo y Reintentar del Deshacer sin pruebas (VG) — agregadas.
+  - `[low]` `[patch]` Formateador duplicado, límite 100 repetido, corte de emojis, API de restoreLoan, «hoy» sin refrescar (BH) — corregidos.
+  - `[low]` `[defer]` Selector nativo en dispositivo; línea «Prestado oculto».
+  - descriptivos de alineación (IA, 11): sin acción adicional.
+
 ## Design Notes
 
 Decisión: la historia manda sobre el [ASSUMPTION] de UX — al pasar a Quiero o Abandonado la marca se quita (no se oculta), con Deshacer. La línea «Prestado oculto» de EXPERIENCE no se implementa.
@@ -89,3 +114,9 @@ Decisión: la historia manda sobre el [ASSUMPTION] de UX — al pasar a Quiero o
 - `npm run test:functions` -- expected: verdes
 - `npm run test:web` -- expected: verdes
 - `EXPO_OFFLINE=1 npx expo export --platform android` y `--platform ios`, y `npm run web:build` -- expected: compilan
+
+## Auto Run Result
+
+- **Cambio:** columnas `loaned_to`/`loaned_since` en Postgres y SQLite con LWW por columna (protocolo 2), invariante del servidor que quita el préstamo en Quiero/Abandonado, Fila y Hoja Prestado en la Ficha, «Ya me lo devolvieron» con Deshacer, filtro Prestados, privacidad verificada.
+- **Revisión:** 2 high, 13 medium y 9 low corregidos; 2 diferidos.
+- **Verificación:** lint, typecheck, `npm test` (1169), `test:functions` (204), `test:web` (93), export Android, iOS y web: verdes. Migración aplicada en dev.

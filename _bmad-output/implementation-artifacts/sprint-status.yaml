@@ -60,7 +60,7 @@ development_status:
   epic-2-retrospective: optional
 
   epic-3: in-progress
-  3-1-marcar-un-libro-como-prestado: in-progress
+  3-1-marcar-un-libro-como-prestado: review
   3-2-crear-renombrar-y-borrar-listas: backlog
   3-3-agregar-y-quitar-libros-de-listas: backlog
   3-4-ver-una-lista: backlog
