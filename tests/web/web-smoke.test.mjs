@@ -37,9 +37,11 @@ const FORBIDDEN_IN_BUNDLE = [
   'ExpoSecureStore',
   'RNGoogleSignin',
   'ExpoAppleAuthentication',
-  // Historia 2.10: no Escáner on the web, so neither the camera nor haptics reach its bundle.
-  'ExpoCamera',
-  'ExpoHaptics',
+  // Historia 2.10: no Escáner on the web, so neither the camera nor haptics reach its bundle
+  // (messages and method names of their web code, which survive minification).
+  'launchModernScanner is not supported on web.',
+  'MediaStream is not ready yet.',
+  'impactAsync',
 ];
 
 let server;

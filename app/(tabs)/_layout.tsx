@@ -1,9 +1,8 @@
 import { useRouter } from 'expo-router';
 import { Tabs, type BottomTabBarProps } from 'expo-router/js-tabs';
 import { useTranslation } from 'react-i18next';
-import { Platform } from 'react-native';
 
-import { DESTINATIONS, webHref, type NavItem } from '@/ui/navigation/destinations';
+import { addFlowPath, DESTINATIONS, webHref, type NavItem } from '@/ui/navigation/destinations';
 import { SideRail } from '@/ui/navigation/SideRail';
 import { TabBar } from '@/ui/navigation/TabBar';
 import { useWideLayout } from '@/ui/layout';
@@ -46,7 +45,7 @@ function Navigation({ state, emitter, navigateToTab, insets }: BottomTabBarProps
     label: t('nav.agregar'),
     hint: t('nav.agregarHint'),
     // iPhone and Android: the Escáner (Historia 2.10); the web keeps the ISBN field.
-    onPress: () => router.push(Platform.OS === 'web' ? '/agregar' : '/escaner'),
+    onPress: () => router.push(addFlowPath()),
   };
 
   return wide ? (

@@ -1,6 +1,6 @@
 // The Escáner with its camera simulated (ScannerCamera is the only piece that touches expo-camera):
 // a valid read, a code that is not an ISBN, a Libro already in the Biblioteca, not found (with the
-// event), without connection and without the camera permission.
+// events), without connection, an expired session, errors and without the camera permission.
 import '@/i18n';
 
 import { act } from 'react';
@@ -14,13 +14,17 @@ import { appError, err, ok } from '@/domain/result';
 import { ScannerScreen } from '../ScannerScreen';
 
 type CameraProps = {
+  focused: boolean;
   paused: boolean;
   torch: boolean;
   onScanned: (data: string) => void;
-  onPermissionChange: (permission: 'checking' | 'granted' | 'denied') => void;
+  onMountError: () => void;
 };
+type Permission = 'checking' | 'granted' | 'askable' | 'blocked';
 
 const mockCamera: { props: CameraProps | null } = { props: null };
+const mockPermission: { value: Permission } = { value: 'granted' };
+const mockRequestPermission = jest.fn();
 const mockLookup = jest.fn();
 const mockReadUserBook = jest.fn();
 const mockTrack = jest.fn();
@@ -33,6 +37,7 @@ jest.mock('../ScannerCamera', () => ({
     mockCamera.props = props;
     return null;
   },
+  useScannerPermission: () => ({ permission: mockPermission.value, request: mockRequestPermission }),
 }));
 jest.mock('../scan-feedback', () => ({ scanFeedback: () => mockFeedback() }));
 jest.mock('@/data/catalog/catalog', () => ({ lookupIsbn: (...args: unknown[]) => mockLookup(...args) }));
@@ -69,23 +74,28 @@ const onCreate = jest.fn();
 const onOpenBook = jest.fn();
 let renderer: ReactTestRenderer | null = null;
 
-async function render(permission: 'checking' | 'granted' | 'denied' = 'granted') {
+function screen(focused = true) {
+  return (
+    <SafeAreaProvider initialMetrics={METRICS}>
+      <ScannerScreen
+        focused={focused}
+        onClose={onClose}
+        onTypeIsbn={onTypeIsbn}
+        onCreate={onCreate}
+        onOpenBook={onOpenBook}
+        renderBook={(book, onSaved) => (
+          <Text accessibilityLabel="Guardar" onPress={onSaved}>{`Resultado: ${book.title}`}</Text>
+        )}
+      />
+    </SafeAreaProvider>
+  );
+}
+
+async function render(permission: Permission = 'granted') {
+  mockPermission.value = permission;
   await act(async () => {
-    renderer = create(
-      <SafeAreaProvider initialMetrics={METRICS}>
-        <ScannerScreen
-          onClose={onClose}
-          onTypeIsbn={onTypeIsbn}
-          onCreate={onCreate}
-          onOpenBook={onOpenBook}
-          renderBook={(book, onSaved) => (
-            <Text accessibilityLabel="Guardar" onPress={onSaved}>{`Resultado: ${book.title}`}</Text>
-          )}
-        />
-      </SafeAreaProvider>,
-    );
+    renderer = create(screen());
   });
-  await act(async () => mockCamera.props!.onPermissionChange(permission));
 }
 
 async function scan(data: string) {
@@ -104,6 +114,7 @@ function texts(): string[] {
 
 beforeEach(() => {
   jest.clearAllMocks();
+  jest.useRealTimers();
   mockCamera.props = null;
   mockReadUserBook.mockResolvedValue(ok(null));
 });
@@ -129,7 +140,7 @@ describe('ScannerScreen', () => {
     mockLookup.mockResolvedValue(ok({ book: BOOK, source: 'cache' }));
     await render();
     await scan(ISBN);
-    expect(mockLookup).toHaveBeenCalledWith(ISBN);
+    expect(mockLookup).toHaveBeenCalledWith(ISBN, { trigger: 'scan' });
     expect(mockFeedback).toHaveBeenCalledTimes(1);
     expect(mockReadUserBook).toHaveBeenCalledWith(BOOK.id);
     expect(mockCamera.props!.paused).toBe(true);
@@ -151,11 +162,7 @@ describe('ScannerScreen', () => {
     mockLookup.mockResolvedValue(ok({ book: BOOK, source: 'cache' }));
     await render();
     await scan(ISBN);
-    const closes = renderer!.root.findAll(
-      (node) => node.props.accessibilityLabel === 'Cerrar' && typeof node.props.onPress === 'function',
-    );
-    // The last «Cerrar» is the Hoja's.
-    await act(async () => closes[closes.length - 1].props.onPress());
+    await act(async () => pressable('Seguir escaneando')!.props.onPress());
     expect(mockCamera.props!.paused).toBe(false);
     await scan(ISBN);
     expect(mockLookup).toHaveBeenCalledTimes(1);
@@ -179,6 +186,15 @@ describe('ScannerScreen', () => {
     expect(mockShowToast).toHaveBeenCalledWith('Ya está en tu Biblioteca');
     expect(onOpenBook).toHaveBeenCalledWith(BOOK.id);
     expect(texts()).not.toContain(`Resultado: ${BOOK.title}`);
+    // Announced, and counted as resolved.
+    expect(texts()).toContain('Ya está en tu Biblioteca');
+    expect(mockTrack).toHaveBeenCalledWith('scan_completed', { resolved: true });
+    expect(mockCamera.props!.paused).toBe(true);
+    // Safety net: back on the Escáner (if it ever stays underneath), it scans again.
+    await act(async () => renderer!.update(screen(false)));
+    await act(async () => renderer!.update(screen(true)));
+    expect(mockCamera.props!.paused).toBe(false);
+    expect(mockCamera.props!.focused).toBe(true);
   });
 
   it('not found: offers «Crearlo a mano» with the ISBN and records scan_unresolved without it', async () => {
@@ -187,8 +203,25 @@ describe('ScannerScreen', () => {
     await scan(ISBN);
     expect(texts()).toContain('No encontramos este ISBN');
     expect(mockTrack).toHaveBeenCalledWith('scan_unresolved', {});
+    expect(mockTrack).toHaveBeenCalledWith('scan_completed', { resolved: false });
+    expect(JSON.stringify(mockTrack.mock.calls)).not.toContain(ISBN);
     await act(async () => pressable('Crearlo a mano')!.props.onPress());
     expect(onCreate).toHaveBeenCalledWith(ISBN);
+  });
+
+  it('counts the same ISBN once per visit', async () => {
+    mockLookup.mockResolvedValue(err(appError('catalog_not_found')));
+    await render();
+    await scan(ISBN);
+    await act(async () => pressable('Seguir escaneando')!.props.onPress());
+    await act(async () => {
+      jest.spyOn(Date, 'now').mockReturnValue(Date.now() + 10_000);
+    });
+    await scan(ISBN);
+    expect(mockLookup).toHaveBeenCalledTimes(2);
+    expect(mockTrack.mock.calls.filter(([name]) => name === 'scan_unresolved')).toHaveLength(1);
+    expect(mockTrack.mock.calls.filter(([name]) => name === 'scan_completed')).toHaveLength(1);
+    jest.restoreAllMocks();
   });
 
   it('without connection: says so and offers «Crearlo a mano» with the ISBN read', async () => {
@@ -197,14 +230,102 @@ describe('ScannerScreen', () => {
     await scan(ISBN);
     expect(texts()).toContain('Sin conexión');
     expect(mockTrack).not.toHaveBeenCalled();
-    expect(pressable('Reintentar')).toBeDefined();
+    // «Reintentar» looks it up again.
+    mockLookup.mockResolvedValue(ok({ book: BOOK, source: 'google' }));
+    await act(async () => pressable('Reintentar')!.props.onPress());
+    expect(mockLookup).toHaveBeenCalledTimes(2);
+    expect(texts()).toContain(`Resultado: ${BOOK.title}`);
+  });
+
+  it('without connection, «Crearlo a mano» keeps the ISBN read', async () => {
+    mockLookup.mockResolvedValue(err(appError('catalog_network')));
+    await render();
+    await scan(ISBN);
     await act(async () => pressable('Crearlo a mano')!.props.onPress());
     expect(onCreate).toHaveBeenCalledWith(ISBN);
   });
 
+  it('expired session: says so with the ISBN and offers «Volver a entrar»', async () => {
+    mockLookup.mockResolvedValue(err(appError('catalog_session')));
+    await render();
+    await scan(ISBN);
+    expect(texts()).toContain('Tu sesión venció');
+    expect(texts()).toContain('Tu sesión venció. Vuelve a entrar y escanea de nuevo el ISBN 978-9584271136.');
+    await act(async () => pressable('Volver a entrar')!.props.onPress());
+    expect(mockSignInAgain).toHaveBeenCalledTimes(1);
+  });
+
+  it('another error: says it, with «Reintentar»', async () => {
+    mockLookup.mockResolvedValue(err(appError('catalog_unknown')));
+    await render();
+    await scan(ISBN);
+    expect(texts()).toContain('No pudimos buscarlo');
+    await act(async () => pressable('Reintentar')!.props.onPress());
+    expect(mockLookup).toHaveBeenCalledTimes(2);
+  });
+
+  it('never offers «Guardar» when the Biblioteca cannot be read', async () => {
+    mockLookup.mockResolvedValue(ok({ book: BOOK, source: 'cache' }));
+    mockReadUserBook.mockRejectedValue(new Error('closed'));
+    await render();
+    await scan(ISBN);
+    expect(texts()).toContain('No pudimos buscarlo');
+    expect(texts()).not.toContain(`Resultado: ${BOOK.title}`);
+    mockReadUserBook.mockResolvedValue(err(appError('db_unavailable')));
+    await act(async () => pressable('Reintentar')!.props.onPress());
+    expect(texts()).not.toContain(`Resultado: ${BOOK.title}`);
+  });
+
+  it('ignores an answer that arrives after the Hoja was closed', async () => {
+    let resolve: (value: unknown) => void = () => {};
+    mockLookup.mockReturnValue(new Promise((done) => (resolve = done)));
+    await render();
+    await scan(ISBN);
+    await act(async () => pressable('Seguir escaneando')!.props.onPress());
+    await act(async () => resolve(ok({ book: BOOK, source: 'cache' })));
+    expect(texts()).not.toContain(`Resultado: ${BOOK.title}`);
+    expect(mockCamera.props!.paused).toBe(false);
+  });
+
+  it('turns the torch off when the Hoja opens', async () => {
+    mockLookup.mockResolvedValue(ok({ book: BOOK, source: 'cache' }));
+    await render();
+    await act(async () => pressable('Linterna')!.props.onPress());
+    expect(mockCamera.props!.torch).toBe(true);
+    await scan(ISBN);
+    expect(mockCamera.props!.torch).toBe(false);
+    await act(async () => pressable('Seguir escaneando')!.props.onPress());
+    expect(mockCamera.props!.torch).toBe(false);
+  });
+
+  it('hides «Linterna» when the camera cannot start', async () => {
+    await render();
+    await act(async () => mockCamera.props!.onMountError());
+    expect(pressable('Linterna')).toBeUndefined();
+  });
+
+  it('the «no es un ISBN» notice goes away after a while', async () => {
+    jest.useFakeTimers();
+    await render();
+    await scan('7702004003508');
+    expect(texts()).toContain('Ese código no es un ISBN.');
+    await act(async () => jest.advanceTimersByTime(3000));
+    expect(texts().filter((text) => text === 'Ese código no es un ISBN.')).toHaveLength(1);
+    jest.useRealTimers();
+  });
+
+  it('refused but askable (Android): «Permitir cámara» asks again', async () => {
+    await render('askable');
+    expect(texts()).toContain('Readi no puede usar la cámara');
+    expect(pressable('Abrir ajustes')).toBeUndefined();
+    await act(async () => pressable('Permitir cámara')!.props.onPress());
+    expect(mockRequestPermission).toHaveBeenCalledTimes(1);
+    expect(pressable('Escribir ISBN')).toBeDefined();
+  });
+
   it('without the camera permission: explains, «Abrir ajustes» and «Escribir ISBN»', async () => {
     const openSettings = jest.spyOn(Linking, 'openSettings').mockResolvedValue(undefined);
-    await render('denied');
+    await render('blocked');
     expect(texts()).toContain('Readi no puede usar la cámara');
     expect(pressable('Linterna')).toBeUndefined();
     await act(async () => pressable('Abrir ajustes')!.props.onPress());

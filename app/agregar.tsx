@@ -14,14 +14,15 @@ import { TextLink } from '@/ui/TextLink';
 import { useDocumentTitle } from '@/ui/useDocumentTitle';
 
 /**
- * Agregar: a modal flow over the tabs (app/_layout.tsx). For now, the ISBN written by hand, its
- * Libro in the Catálogo (Historia 2.2) and saving it with a Estado (Historia 2.3). On iPhone and
- * Android the Botón Agregar opens the Escáner first (app/escaner.tsx, Historia 2.10), whose
- * «Escribir ISBN» comes here; the search comes in Historia 2.11. Closing (or saving) returns to the tab it came from;
- * opened directly (no history), it goes to Leyendo. With `?libro=<book_id>` (the Ficha's «Agregar a
- * mi Biblioteca», Historia 2.8) it shows that Libro ready to save instead of the ISBN field. With
- * `?crear=1` (and `&isbn=…`), «Crear Libro» (Historia 2.9): from «Créalo a mano» when the ISBN was
- * not found (filled in), from the «Crear a mano» link, or from the Escáner (2.10).
+ * Agregar: a modal flow over the tabs (app/_layout.tsx). The ISBN written by hand, its Libro in the
+ * Catálogo (Historia 2.2) and saving it with a Estado (Historia 2.3); the search comes in Historia
+ * 2.11. On the web the Botón Agregar opens this screen; on iPhone and Android it opens the Escáner
+ * (app/escaner.tsx, Historia 2.10), whose «Escribir ISBN» and «Crearlo a mano» come here in its
+ * place. Closing (or saving) returns to the tab it came from; opened directly (no history), it goes
+ * to Leyendo. With `?libro=<book_id>` (the Ficha's «Agregar a mi Biblioteca», Historia 2.8) it shows
+ * that Libro ready to save instead of the ISBN field. With `?crear=1` (and `&isbn=…`), «Crear Libro»
+ * (Historia 2.9): from «Créalo a mano» when the ISBN was not found (filled in), from the «Crear a
+ * mano» link, or from the Escáner's «Crearlo a mano» (2.10).
  */
 export default function AgregarScreen() {
   const { t } = useTranslation();

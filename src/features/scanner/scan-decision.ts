@@ -55,19 +55,28 @@ export type ScanOutcome =
   | { kind: 'not_found'; isbn13: string }
   /** No connection: notice + «Crearlo a mano» with the ISBN read. */
   | { kind: 'offline'; isbn13: string }
-  /** The session expired: «Volver a entrar». */
-  | { kind: 'session' }
+  /** The session expired: «Volver a entrar» (the ISBN read stays on screen). */
+  | { kind: 'session'; isbn13: string }
   /** Anything else: the error and «Reintentar». */
   | { kind: 'error'; code: AppErrorCode; isbn13: string };
 
 /**
- * What to show for the answer of `lookupIsbn` to `isbn13`. `inLibrary`: whether the Libro found is
- * a live Libro of the Reader's Biblioteca (checked by `book_id`, AD-6); not asked when nothing was
- * found.
+ * What to show for the answer of `lookupIsbn` to `isbn13`. `library`: whether the Libro found is a
+ * live Libro of the Reader's Biblioteca (checked by `book_id`, AD-6), or why that could not be read;
+ * null when it was not asked. A Libro found whose place in the Biblioteca is unknown is an error,
+ * never «Guardar» (it may be saved already).
  */
-export function decideScanOutcome(isbn13: string, result: Result<CatalogLookup>, inLibrary: boolean): ScanOutcome {
+export function decideScanOutcome(
+  isbn13: string,
+  result: Result<CatalogLookup>,
+  library: Result<boolean> | null,
+): ScanOutcome {
   if (result.ok) {
-    return inLibrary ? { kind: 'in_library', bookId: result.value.book.id } : { kind: 'show', lookup: result.value };
+    if (!library) return { kind: 'error', code: 'db_unavailable', isbn13 };
+    if (!library.ok) return { kind: 'error', code: library.error.code, isbn13 };
+    return library.value
+      ? { kind: 'in_library', bookId: result.value.book.id }
+      : { kind: 'show', lookup: result.value };
   }
   switch (result.error.code) {
     case 'catalog_not_found':
@@ -75,8 +84,25 @@ export function decideScanOutcome(isbn13: string, result: Result<CatalogLookup>,
     case 'catalog_network':
       return { kind: 'offline', isbn13 };
     case 'catalog_session':
-      return { kind: 'session' };
+      return { kind: 'session', isbn13 };
     default:
       return { kind: 'error', code: result.error.code, isbn13 };
+  }
+}
+
+/**
+ * Whether an outcome counts for the coverage of scanned Libros (`scan_completed`): found (in the
+ * Biblioteca or not) is resolved, not found is not; no connection or an error says nothing about
+ * the Catálogo (null).
+ */
+export function scanCompletion(outcome: ScanOutcome): { resolved: boolean } | null {
+  switch (outcome.kind) {
+    case 'show':
+    case 'in_library':
+      return { resolved: true };
+    case 'not_found':
+      return { resolved: false };
+    default:
+      return null;
   }
 }

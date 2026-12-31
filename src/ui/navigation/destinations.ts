@@ -1,3 +1,5 @@
+import { Platform } from 'react-native';
+
 import type { IconName } from '../icons/Icon';
 
 export type DestinationKey = 'leyendo' | 'biblioteca' | 'descubrir' | 'perfil';
@@ -22,6 +24,14 @@ export const DESTINATIONS: readonly Destination[] = [
   { key: 'descubrir', route: 'descubrir', path: '/descubrir', icon: 'descubrir' },
   { key: 'perfil', route: 'perfil', path: '/perfil', icon: 'perfil' },
 ];
+
+/**
+ * Where Agregar starts: the Escáner on iPhone and Android (Historia 2.10), the ISBN field on the
+ * web (no Escáner there).
+ */
+export function addFlowPath(os: string = Platform.OS): '/agregar' | '/escaner' {
+  return os === 'web' ? '/agregar' : '/escaner';
+}
 
 /** Position of Agregar in the bottom bar: Leyendo · Biblioteca · Agregar · Descubrir · Perfil. */
 export const ADD_INDEX = 2;

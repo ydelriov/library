@@ -52,6 +52,7 @@ describe('lookupIsbn', () => {
     expect(mockTrack).toHaveBeenCalledWith('catalog_lookup_completed', {
       source: 'cache',
       duration_ms: expect.any(Number),
+      trigger: 'typed',
     });
     const sent = JSON.stringify(mockTrack.mock.calls);
     expect(sent).not.toContain('9789584271136');
@@ -79,6 +80,7 @@ describe('lookupIsbn', () => {
       source: 'none',
       duration_ms: expect.any(Number),
       error_code: 'catalog_not_found',
+      trigger: 'typed',
     });
   });
 
@@ -108,6 +110,17 @@ describe('lookupIsbn', () => {
       source: 'none',
       duration_ms: expect.any(Number),
       error_code: 'catalog_session',
+      trigger: 'typed',
+    });
+  });
+
+  it('says the Escáner started the lookup when it did', async () => {
+    mockInvoke.mockResolvedValue({ data: { book: BOOK, source: 'cache' }, error: null });
+    await lookupIsbn('9789584271136', { trigger: 'scan' });
+    expect(mockTrack).toHaveBeenCalledWith('catalog_lookup_completed', {
+      source: 'cache',
+      duration_ms: expect.any(Number),
+      trigger: 'scan',
     });
   });
 

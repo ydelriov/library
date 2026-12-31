@@ -225,7 +225,9 @@
     "emptyTitle": "Aún no estás leyendo nada.",
     "emptyBody": "Elige tu próximo libro y agrégalo a tu Biblioteca.",
     "add": "Agregar un libro",
-    "addHint": "Abre Agregar"
+    "addHint": "Abre Agregar",
+    "scan": "Escanear código ISBN",
+    "scanHint": "Abre la cámara para escanear el código de barras del libro"
   },
   "biblioteca": {
     "title": "Biblioteca",
@@ -420,10 +422,15 @@
     "createManuallyHint": "Abre el formulario para crear el libro, con este ISBN ya escrito",
     "retry": "Reintentar",
     "retryHint": "Vuelve a buscar este ISBN",
-    "resultClose": "Cerrar",
+    "resultClose": "Seguir escaneando",
     "deniedTitle": "Readi no puede usar la cámara",
     "denied": "Para escanear el ISBN, permite el uso de la cámara en Ajustes. También puedes escribir el ISBN.",
     "openSettings": "Abrir ajustes",
-    "openSettingsHint": "Abre los ajustes de Readi en el teléfono"
+    "openSettingsHint": "Abre los ajustes de Readi en el teléfono",
+    "sessionTitle": "Tu sesión venció",
+    "session": "Tu sesión venció. Vuelve a entrar y escanea de nuevo el ISBN {{isbn}}.",
+    "deniedAskable": "Para escanear el ISBN, Readi necesita usar la cámara. También puedes escribir el ISBN.",
+    "allowCamera": "Permitir cámara",
+    "allowCameraHint": "Vuelve a pedir el permiso para usar la cámara"
   }
 }

@@ -4,6 +4,7 @@ import { appError, err, ok } from '@/domain/result';
 import {
   decideScanOutcome,
   readScannedCode,
+  scanCompletion,
   SAME_CODE_COOLDOWN_MS,
   shouldHandleScan,
 } from '../scan-decision';
@@ -68,33 +69,56 @@ describe('decideScanOutcome', () => {
   const isbn13 = '9789584271136';
 
   it('shows the Libro found', () => {
-    expect(decideScanOutcome(isbn13, ok(LOOKUP), false)).toEqual({ kind: 'show', lookup: LOOKUP });
+    expect(decideScanOutcome(isbn13, ok(LOOKUP), ok(false))).toEqual({ kind: 'show', lookup: LOOKUP });
   });
 
   it('opens the Ficha of a Libro already in the Biblioteca', () => {
-    expect(decideScanOutcome(isbn13, ok(LOOKUP), true)).toEqual({ kind: 'in_library', bookId: LOOKUP.book.id });
+    expect(decideScanOutcome(isbn13, ok(LOOKUP), ok(true))).toEqual({ kind: 'in_library', bookId: LOOKUP.book.id });
   });
 
   it('offers to create it by hand when no source knows it', () => {
-    expect(decideScanOutcome(isbn13, err(appError('catalog_not_found')), false)).toEqual({
+    expect(decideScanOutcome(isbn13, err(appError('catalog_not_found')), null)).toEqual({
       kind: 'not_found',
       isbn13,
     });
   });
 
   it('says there is no connection, with the ISBN read', () => {
-    expect(decideScanOutcome(isbn13, err(appError('catalog_network')), false)).toEqual({ kind: 'offline', isbn13 });
+    expect(decideScanOutcome(isbn13, err(appError('catalog_network')), null)).toEqual({ kind: 'offline', isbn13 });
   });
 
   it('asks to sign in again when the session expired', () => {
-    expect(decideScanOutcome(isbn13, err(appError('catalog_session')), false)).toEqual({ kind: 'session' });
+    expect(decideScanOutcome(isbn13, err(appError('catalog_session')), null)).toEqual({ kind: 'session', isbn13 });
+  });
+
+  it('never offers «Guardar» when the Biblioteca cannot be read', () => {
+    expect(decideScanOutcome(isbn13, ok(LOOKUP), err(appError('db_unavailable')))).toEqual({
+      kind: 'error',
+      code: 'db_unavailable',
+      isbn13,
+    });
+    expect(decideScanOutcome(isbn13, ok(LOOKUP), null)).toEqual({ kind: 'error', code: 'db_unavailable', isbn13 });
   });
 
   it('shows any other error with its code', () => {
-    expect(decideScanOutcome(isbn13, err(appError('catalog_unknown')), false)).toEqual({
+    expect(decideScanOutcome(isbn13, err(appError('catalog_unknown')), null)).toEqual({
       kind: 'error',
       code: 'catalog_unknown',
       isbn13,
     });
+  });
+});
+
+describe('scanCompletion', () => {
+  it('counts found (also already in the Biblioteca) as resolved and not found as not', () => {
+    expect(scanCompletion({ kind: 'show', lookup: LOOKUP })).toEqual({ resolved: true });
+    expect(scanCompletion({ kind: 'in_library', bookId: LOOKUP.book.id })).toEqual({ resolved: true });
+    expect(scanCompletion({ kind: 'not_found', isbn13: '9789584271136' })).toEqual({ resolved: false });
+  });
+
+  it('does not count no connection, an expired session or an error', () => {
+    expect(scanCompletion({ kind: 'offline', isbn13: '9789584271136' })).toBeNull();
+    expect(scanCompletion({ kind: 'session', isbn13: '9789584271136' })).toBeNull();
+    expect(scanCompletion({ kind: 'error', code: 'catalog_unknown', isbn13: '9789584271136' })).toBeNull();
   });
 });

@@ -10,6 +10,9 @@
 import type { CatalogSource } from '@/domain/catalog';
 import type { AppErrorCode } from '@/domain/result';
 
+/** What started a Catálogo lookup by ISBN: the Escáner (Historia 2.10) or the ISBN written (2.2). */
+export type LookupTrigger = 'scan' | 'typed';
+
 export interface AnalyticsEvents {
   /**
    * A Catálogo lookup by ISBN finished: found (`source` says where), not found (`none`) or failed
@@ -19,12 +22,21 @@ export interface AnalyticsEvents {
     source: CatalogSource | 'none';
     duration_ms: number;
     error_code?: AppErrorCode;
+    trigger: LookupTrigger;
   };
   /**
    * The Escáner read an ISBN that no source of the Catálogo knows (Historia 2.10): measures the
    * Catálogo's coverage of scanned Libros (goal 80 %). No properties: never the ISBN.
    */
   scan_unresolved: Record<string, never>;
+  /**
+   * The Escáner got the Catálogo's answer for an ISBN it read (Historia 2.10): found (`resolved`,
+   * also when it was already in the Biblioteca) or not. Once per ISBN per visit to the Escáner; the
+   * denominator of the coverage of scanned Libros (SM-5). Never the ISBN.
+   */
+  scan_completed: {
+    resolved: boolean;
+  };
   /**
    * An upload of pending changes failed for a transient reason (no network, server error); the
    * changes stay on the phone and are retried. Only the code.
@@ -56,6 +68,7 @@ export type AnalyticsEventName = keyof AnalyticsEvents;
 export const ANALYTICS_EVENT_NAMES = [
   'catalog_lookup_completed',
   'scan_unresolved',
+  'scan_completed',
   'sync_failed',
   'outbox_dead_added',
   'sign_out_with_pending',

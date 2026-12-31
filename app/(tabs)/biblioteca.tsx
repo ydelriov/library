@@ -4,7 +4,7 @@ import { StyleSheet, View } from 'react-native';
 
 import { LibraryScreen } from '@/features/library/LibraryScreen';
 import { headingProps, setWebInert } from '@/ui/accessibility';
-import { webHref } from '@/ui/navigation/destinations';
+import { addFlowPath, webHref } from '@/ui/navigation/destinations';
 import { Screen } from '@/ui/Screen';
 import { Text } from '@/ui/Text';
 import { spacing } from '@/ui/tokens';
@@ -27,7 +27,8 @@ export default function BibliotecaScreen() {
           {t('biblioteca.title')}
         </Text>
         <LibraryScreen
-          onAdd={() => router.push('/agregar')}
+          // iPhone and Android: the Escáner (Historia 2.10); the web: the ISBN field.
+          onAdd={() => router.push(addFlowPath())}
           onOpen={(bookId) => router.push({ pathname: '/libro/[id]', params: { id: bookId } })}
           bookHref={(bookId) => webHref(`/libro/${bookId}`)}
         />

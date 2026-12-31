@@ -4,7 +4,7 @@ import { isCatalogSource, type CatalogBook, type CatalogSource } from '@/domain/
 import { isIsbn13, normalizeIsbn } from '@/domain/isbn';
 import { appError, err, ok, type AppError, type AppErrorCode, type Result } from '@/domain/result';
 
-import { track } from '../analytics/events';
+import { track, type LookupTrigger } from '../analytics/events';
 import { getSupabase } from '../supabase/client';
 import { isNetworkFailure } from '../supabase/network';
 
@@ -67,9 +67,14 @@ function bookFrom(value: unknown): CatalogBook | null {
  * `catalog_network` (no connection or no answer in time), `catalog_session` (the function says the
  * session is not valid: 401; the Reader has to sign in again), `catalog_unknown` (anything else;
  * the Reader can retry). Every lookup that reaches the function records `catalog_lookup_completed`
- * with its source and duration (no ISBN, no title).
+ * with its source, duration and what started it (`trigger`: the Escáner or the ISBN written; no
+ * ISBN, no title).
  */
-export async function lookupIsbn(raw: string): Promise<Result<CatalogLookup>> {
+export async function lookupIsbn(
+  raw: string,
+  options: { trigger?: LookupTrigger } = {},
+): Promise<Result<CatalogLookup>> {
+  const trigger = options.trigger ?? 'typed';
   const isbn13 = normalizeIsbn(raw);
   if (!isbn13) return err(appError('catalog_invalid_isbn'));
   const supabase = getSupabase();
@@ -79,9 +84,9 @@ export async function lookupIsbn(raw: string): Promise<Result<CatalogLookup>> {
   const finish = (result: Result<CatalogLookup>): Result<CatalogLookup> => {
     const duration_ms = Math.max(0, Date.now() - started);
     if (result.ok) {
-      track('catalog_lookup_completed', { source: result.value.source, duration_ms });
+      track('catalog_lookup_completed', { source: result.value.source, duration_ms, trigger });
     } else {
-      track('catalog_lookup_completed', { source: 'none', duration_ms, error_code: result.error.code });
+      track('catalog_lookup_completed', { source: 'none', duration_ms, error_code: result.error.code, trigger });
     }
     return result;
   };
