@@ -2,7 +2,8 @@
 title: 'Historia 2.5: Ver mi Biblioteca en otro teléfono'
 type: 'feature'
 created: '2026-12-31'
-status: 'draft'
+status: 'in-progress'
+baseline_revision: '51488299b7e83599875222d14669d4006d98398c'
 review_loop_iteration: 0
 followup_review_recommended: false
 context:
