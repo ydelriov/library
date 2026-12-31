@@ -9,6 +9,7 @@
  *   same row, and a removed one comes back with a `restore`.
  * - A Libro without ISBN (created by hand, Historia 2.9): a random, time-ordered UUID v7
  *   (newBookId), chosen once by the phone that creates it and kept for ever.
+ * - A Lista (Historia 3.2): also a UUID v7 (newListId), chosen by the phone that creates it.
  *
  * The namespaces are fixed for the life of the project: changing one changes every id already
  * stored. Twin of supabase/functions/_shared/ids.ts (catalog-lookup computes the ids it stores);
@@ -71,7 +72,12 @@ export function newBookId(): string {
   return uuidv7();
 }
 
-/** Whether `value` is a lowercase UUID v7 (the id of a Libro without ISBN). */
+/** A new id for a Lista (UUID v7, lowercase): chosen once, by the phone that creates it. */
+export function newListId(): string {
+  return uuidv7();
+}
+
+/** Whether `value` is a lowercase UUID v7 (the id of a Libro without ISBN, or of a Lista). */
 export function isUuidV7(value: unknown): value is string {
   return typeof value === 'string' && UUID_V7.test(value);
 }

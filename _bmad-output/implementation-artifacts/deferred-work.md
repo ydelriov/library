@@ -42,3 +42,11 @@
 - source_spec: `_bmad-output/implementation-artifacts/spec-1-3-iniciar-sesion-con-apple.md`
   summary: Botón de Apple con estilo de marca en Android.
   evidence: Android usa el botón genérico de la app; solo iOS usa el oficial.
+
+## Idea del fundador (2026-12-31): sugerencias de Libros parecidos
+
+El fundador preguntó por una función que sugiera Libros parecidos a los de su Biblioteca. Hoy está fuera del alcance (PRD §4.8 y §8: «sin recomendaciones con IA»). Opciones evaluadas, de menor a mayor esfuerzo:
+1. Por autor y tema (mismo autor o categorías de Google Books), sin IA.
+2. Colaborativa anónima («quienes guardaron este, también guardaron»); necesita volumen de Lectores.
+3. Con IA (costo por uso y revisión de privacidad).
+Siguiente paso cuando el fundador lo decida: correct-course para ubicarla (probablemente junto a Descubrir, Épica 11) empezando por la opción 1.
