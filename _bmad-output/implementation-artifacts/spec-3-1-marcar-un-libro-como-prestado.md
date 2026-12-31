@@ -2,7 +2,8 @@
 title: 'Historia 3.1: Marcar un Libro como Prestado'
 type: 'feature'
 created: '2026-12-31'
-status: 'draft'
+status: 'in-progress'
+baseline_revision: '3dcea15fc1cea59a982ea35fb19fe5f8e3b963c7'
 review_loop_iteration: 0
 followup_review_recommended: false
 context:

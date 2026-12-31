@@ -45,7 +45,7 @@ development_status:
   1-7-base-local-por-lector: review
   epic-1-retrospective: optional
 
-  epic-2: in-progress
+  epic-2: done
   2-1-navegación-principal-y-design-system: review
   2-2-consultar-un-libro-por-isbn-en-el-catálogo: review
   2-3-guardar-un-libro-en-mi-biblioteca-con-un-estado: review
@@ -59,8 +59,8 @@ development_status:
   2-11-buscar-libros-por-título-o-autor: review
   epic-2-retrospective: optional
 
-  epic-3: backlog
-  3-1-marcar-un-libro-como-prestado: backlog
+  epic-3: in-progress
+  3-1-marcar-un-libro-como-prestado: in-progress
   3-2-crear-renombrar-y-borrar-listas: backlog
   3-3-agregar-y-quitar-libros-de-listas: backlog
   3-4-ver-una-lista: backlog
