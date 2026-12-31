@@ -34,6 +34,8 @@ export const APP_ERROR_CODES = [
   'book_rate_limited',
   'cover_permission',
   'cover_failed',
+  'loan_invalid',
+  'loan_not_allowed',
 ] as const;
 
 export type AppErrorCode = (typeof APP_ERROR_CODES)[number];

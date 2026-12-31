@@ -1,4 +1,5 @@
 import { isCountryCode } from '@/domain/countries';
+import { loanFromColumns } from '@/domain/loan';
 import type { Profile } from '@/domain/profile';
 import { isReadingStatus } from '@/domain/reading-status';
 import type { UserBook } from '@/domain/user-book';
@@ -118,5 +119,6 @@ export function userBookFromRow(row: Record<string, unknown> | null | undefined)
     fieldClock,
     serverSeq,
     deletedAt: (value.deletedAt as string | null | undefined) ?? null,
+    loan: loanFromColumns(value.loanedTo, value.loanedSince),
   };
 }

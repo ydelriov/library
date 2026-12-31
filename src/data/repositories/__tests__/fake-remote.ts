@@ -4,6 +4,7 @@
 import type { PushEntry } from '../../sync/entry';
 import type { PullSource } from '../../sync/pull';
 import { parsePushResponse, type PushBatch } from '../../sync/push';
+import { SYNC_SCHEMA_VERSION } from '../../sync/schema-version';
 
 export interface RemoteBook {
   id: string;
@@ -188,11 +189,13 @@ export function createFakeRemote(userId: string): FakeRemote {
         field_clock: { ...entry.field_clock },
         server_seq: ++remote.seq,
         deleted_at: entry.columns.deleted_at ?? null,
+        loaned_to: entry.columns.loaned_to ?? null,
+        loaned_since: entry.columns.loaned_since ?? null,
       });
       return { seq: entry.seq, status: 'applied' };
     }
     let applied = false;
-    for (const name of ['status', 'deleted_at']) {
+    for (const name of ['status', 'deleted_at', 'loaned_to', 'loaned_since']) {
       if (!(name in entry.columns)) continue;
       const stored = existing.field_clock[name];
       if (!stored || entry.field_clock[name] > stored) {
@@ -270,7 +273,7 @@ export function createFakeRemote(userId: string): FakeRemote {
     const answer = await (remote.client as {
       rpc: (name: string, args: unknown) => { abortSignal: () => PromiseLike<Answer> };
     })
-      .rpc('sync_push', { p_schema_version: 1, p_entries: entries })
+      .rpc('sync_push', { p_schema_version: SYNC_SCHEMA_VERSION, p_entries: entries })
       .abortSignal();
     if (answer.error) return { ok: false, error: { code: answer.status === 0 ? 'sync_network' : 'sync_unknown' } };
     const response = parsePushResponse(answer.data);

@@ -1,20 +1,21 @@
 -- pgTAP: `supabase test db` (proyecto local). Gemelo de tests/sql/user-books-sync.test.ts (PGlite):
 -- user_books, RLS, app_config, sync_push (LWW por columna, idempotencia, user_id forzado, borrado
--- pegajoso, versión vieja, cuenta borrada, errores permanentes) y la lectura de books por
+-- pegajoso, versión vieja, cuenta borrada, errores permanentes), Prestado (Historia 3.1:
+-- loaned_to y loaned_since, migración 20270103000000_loans.sql) y la lectura de books por
 -- user_books.
 -- Ids: UUID v5 de tests/fixtures/ids-cases.json y src/domain/ids.ts (userBookId).
 --   Libro 9789584271136 = 41149475-6937-55d4-8678-44aaea2d66b2
 --   Libro 9780306406157 = 4d2de942-0197-58c2-86cb-32585e3e96f4
 --   Libro 9788437604947 = ca47ee66-e3d3-585a-b0b8-62f642b9fa46
 begin;
-select plan(47);
+select plan(52);
 
 select has_table('public', 'user_books', 'user_books existe');
 select has_table('public', 'app_config', 'app_config existe');
 select columns_are('public', 'user_books',
   array['id', 'user_id', 'book_id', 'status', 'created_at', 'client_updated_at', 'field_clock',
-        'server_seq', 'deleted_at'],
-  'user_books tiene las columnas comunes, book_id y status');
+        'server_seq', 'deleted_at', 'loaned_to', 'loaned_since'],
+  'user_books tiene las columnas comunes, book_id, status y Prestado');
 select has_trigger('public', 'user_books', 'user_books_assign_server_seq', 'trigger de server_seq en user_books');
 select has_function('public', 'sync_push', array['integer', 'jsonb'], 'sync_push existe');
 select ok(
@@ -111,7 +112,24 @@ insert into entries values
      "columns":{"status":"reading"},"field_clock":{"status":"2099-01-01T00:00:00.000Z"}}'),
   ('other_book_ok', '{"seq":15,"table":"user_books","row_id":"0ebbb41f-2c30-5579-9f88-7ab33314e9b9","op":"upsert",
      "columns":{"book_id":"4d2de942-0197-58c2-86cb-32585e3e96f4","status":"own"},
-     "field_clock":{"book_id":"2026-06-01T10:00:00.000Z","status":"2026-06-01T10:00:00.000Z"}}');
+     "field_clock":{"book_id":"2026-06-01T10:00:00.000Z","status":"2026-06-01T10:00:00.000Z"}}'),
+  ('loan_ana', '{"seq":20,"table":"user_books","row_id":"0ebbb41f-2c30-5579-9f88-7ab33314e9b9","op":"upsert",
+     "columns":{"loaned_to":"Ana","loaned_since":"2026-05-30"},
+     "field_clock":{"loaned_to":"2026-06-01T11:00:00.000Z","loaned_since":"2026-06-01T11:00:00.000Z"}}'),
+  ('loan_empty', '{"seq":21,"table":"user_books","row_id":"0ebbb41f-2c30-5579-9f88-7ab33314e9b9","op":"upsert",
+     "columns":{"loaned_to":"","loaned_since":"2026-05-30"},
+     "field_clock":{"loaned_to":"2026-06-01T11:01:00.000Z","loaned_since":"2026-06-01T11:01:00.000Z"}}'),
+  ('loan_half', '{"seq":22,"table":"user_books","row_id":"0ebbb41f-2c30-5579-9f88-7ab33314e9b9","op":"upsert",
+     "columns":{"loaned_to":"Ana","loaned_since":null},
+     "field_clock":{"loaned_to":"2026-06-01T11:01:00.000Z","loaned_since":"2026-06-01T11:01:00.000Z"}}'),
+  ('loan_alone', '{"seq":23,"table":"user_books","row_id":"0ebbb41f-2c30-5579-9f88-7ab33314e9b9","op":"upsert",
+     "columns":{"loaned_to":"Ana"},"field_clock":{"loaned_to":"2026-06-01T11:01:00.000Z"}}'),
+  ('loan_future', '{"seq":24,"table":"user_books","row_id":"0ebbb41f-2c30-5579-9f88-7ab33314e9b9","op":"upsert",
+     "columns":{"loaned_to":"Ana","loaned_since":"2999-01-01"},
+     "field_clock":{"loaned_to":"2026-06-01T11:01:00.000Z","loaned_since":"2026-06-01T11:01:00.000Z"}}'),
+  ('want_clears_loan', '{"seq":25,"table":"user_books","row_id":"0ebbb41f-2c30-5579-9f88-7ab33314e9b9","op":"upsert",
+     "columns":{"status":"want","loaned_to":null,"loaned_since":null},
+     "field_clock":{"status":"2026-06-01T11:05:00.000Z","loaned_to":"2026-06-01T11:05:00.000Z","loaned_since":"2026-06-01T11:05:00.000Z"}}');
 grant select on entries to authenticated;
 
 -- Como el Lector 1.
@@ -232,6 +250,38 @@ select is(
   'errores permanentes por entrada; el resto se aplica'
 );
 select is((select count(*)::int from public.user_books), 2, 'solo las entradas válidas crean filas');
+
+-- Prestado (Historia 3.1): las dos columnas juntas, con su reloj; quitarlo al pasar a Quiero.
+select is(
+  public.sync_push(2, (select jsonb_build_array(entry) from entries where name = 'loan_ana')),
+  '{"results":[{"seq":20,"status":"applied"}]}'::jsonb,
+  'marca el Prestado'
+);
+select results_eq(
+  $$ select loaned_to, loaned_since from public.user_books where id = '0ebbb41f-2c30-5579-9f88-7ab33314e9b9' $$,
+  $$ values ('Ana'::text, '2026-05-30'::date) $$,
+  'guarda a quién y desde cuándo'
+);
+select is(
+  public.sync_push(2, (select jsonb_agg(entry) from entries
+    where name in ('loan_empty', 'loan_half', 'loan_alone', 'loan_future'))),
+  '{"results":[
+     {"seq":21,"status":"rejected","code":"invalid_value"},
+     {"seq":22,"status":"rejected","code":"invalid_value"},
+     {"seq":23,"status":"rejected","code":"invalid_entry"},
+     {"seq":24,"status":"rejected","code":"invalid_value"}]}'::jsonb,
+  'un Prestado inválido se rechaza: nombre vacío, una columna sin la otra, fecha futura'
+);
+select is(
+  public.sync_push(2, (select jsonb_build_array(entry) from entries where name = 'want_clears_loan')),
+  '{"results":[{"seq":25,"status":"applied"}]}'::jsonb,
+  'Estado y Prestado en una sola entrada'
+);
+select results_eq(
+  $$ select status, loaned_to, loaned_since from public.user_books where id = '0ebbb41f-2c30-5579-9f88-7ab33314e9b9' $$,
+  $$ values ('want'::text, null::text, null::date) $$,
+  'pasar a Quiero quita el Prestado'
+);
 
 -- Escritura directa: nunca.
 select throws_ok(

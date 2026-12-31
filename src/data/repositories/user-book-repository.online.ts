@@ -1,5 +1,6 @@
 import type { CatalogBook } from '@/domain/catalog';
 import { bookIdFromIsbn13, newBookId, userBookId } from '@/domain/ids';
+import { canBeLoaned, loanFromColumns, type Loan } from '@/domain/loan';
 import type { ReadingStatus } from '@/domain/reading-status';
 import { appError, err, ok, type AppErrorCode, type Result } from '@/domain/result';
 import type { LibraryEntry, UserBook } from '@/domain/user-book';
@@ -17,16 +18,21 @@ import { markAppOutdated, reportAccountDeleted } from '../sync/status';
 import { submitBook as defaultSubmitBook, type SubmitBook } from '../sync/submit';
 import {
   catalogBookFromRow,
+  checkedLoan,
+  loanChangeFor,
+  loanColumns,
+  sameLoan,
   USER_BOOK_CHILD_TABLES,
   userBookIdOrNull,
   type CreateOutcome,
+  type LoanOutcome,
   type RemoveOutcome,
   type SaveOutcome,
   type UserBookRepository,
 } from './user-book-repository';
 
 const USER_BOOK_COLUMNS =
-  'id, user_id, book_id, status, created_at, client_updated_at, field_clock, server_seq, deleted_at';
+  'id, user_id, book_id, status, created_at, client_updated_at, field_clock, server_seq, deleted_at, loaned_to, loaned_since';
 
 /** The Libro and its authors, embedded by PostgREST through the foreign keys (RLS applies). */
 const LIBRARY_SELECT = `${USER_BOOK_COLUMNS}, books(title, published_year, cover_url, language, book_authors(position, authors(name)))`;
@@ -148,13 +154,26 @@ export function createOnlineUserBookRepository(
     return new Date(time).toISOString();
   };
 
-  async function readRow(id: string): Promise<Result<{ status: string; deleted_at: string | null } | null>> {
+  type ServerRow = { status: string; deleted_at: string | null; loan: Loan | null; hasLoan: boolean };
+
+  async function readRow(id: string): Promise<Result<ServerRow | null>> {
     const supabase = getSupabase();
     if (!supabase) return err(appError('sync_unknown', new Error('Supabase is not configured')));
     return remoteRead(
-      (signal) => supabase.from('user_books').select('status, deleted_at').eq('id', id).abortSignal(signal).maybeSingle(),
+      (signal) =>
+        supabase
+          .from('user_books')
+          .select('status, deleted_at, loaned_to, loaned_since')
+          .eq('id', id)
+          .abortSignal(signal)
+          .maybeSingle(),
       (data) => (isObject(data) && typeof data.status === 'string'
-        ? { status: data.status, deleted_at: typeof data.deleted_at === 'string' ? data.deleted_at : null }
+        ? {
+            status: data.status,
+            deleted_at: typeof data.deleted_at === 'string' ? data.deleted_at : null,
+            loan: loanFromColumns(data.loaned_to, data.loaned_since),
+            hasLoan: (data.loaned_to ?? null) !== null || (data.loaned_since ?? null) !== null,
+          }
         : null),
     );
   }
@@ -213,6 +232,7 @@ export function createOnlineUserBookRepository(
     rawBookId: string,
     status: ReadingStatus,
     existingOnly = false,
+    restoreLoan?: Loan | null,
   ): Promise<Result<SaveOutcome>> {
     const bookId = normalizeId(rawBookId);
     const id = userBookId(user, bookId);
@@ -221,7 +241,10 @@ export function createOnlineUserBookRepository(
     const current = row.value;
     // setStatus: only an existing row changes (never created nor restored from here).
     if (existingOnly && (!current || current.deleted_at !== null)) return err(appError('library_row_missing'));
-    if (current && current.deleted_at === null && current.status === status) {
+    // The same Prestado columns as on the phone (user-book-repository.ts `loanChangeFor`).
+    const loan = current ? loanChangeFor(current.loan, status, restoreLoan) : { columns: {}, cleared: null };
+    const cleared = loan.cleared ? { clearedLoan: loan.cleared } : {};
+    if (current && current.deleted_at === null && current.status === status && Object.keys(loan.columns).length === 0) {
       return ok({ userBookId: id, change: 'unchanged' });
     }
     const now = nextNow();
@@ -232,19 +255,47 @@ export function createOnlineUserBookRepository(
       change = 'created';
     } else if (current.deleted_at !== null) {
       // Only a restore brings a removed row back (AD-3).
-      sent = await send(id, 'restore', { status, deleted_at: null }, now);
+      sent = await send(id, 'restore', { status, deleted_at: null, ...loan.columns }, now);
       change = 'restored';
     } else {
-      sent = await send(id, 'upsert', { status }, now);
+      // One entry with the Estado and, when it changes, the Prestado.
+      sent = await send(id, 'upsert', { status, ...loan.columns }, now);
       change = 'status';
     }
-    return sent.ok ? ok({ userBookId: id, change }) : sent;
+    return sent.ok ? ok({ userBookId: id, change, ...cleared }) : sent;
+  }
+
+  /** The Prestado of an existing row (or null to clear it) through `sync_push`, as on the phone. */
+  async function writeLoan(rawBookId: string, loan: Loan | null): Promise<Result<LoanOutcome>> {
+    const id = userBookIdOrNull(user, normalizeId(rawBookId));
+    if (!id) return err(appError('library_row_missing'));
+    const checked = loan ? checkedLoan(loan) : null;
+    if (loan && !checked) return err(appError('loan_invalid'));
+    const row = await readRow(id);
+    if (!row.ok) return row;
+    const current = row.value;
+    if (!current || current.deleted_at !== null) return err(appError('library_row_missing'));
+    const previous = current.loan;
+    if (checked === null) {
+      if (!current.hasLoan) return ok({ userBookId: id, change: 'unchanged', previous });
+    } else {
+      if (!canBeLoaned(current.status as ReadingStatus)) return err(appError('loan_not_allowed'));
+      if (sameLoan(previous, checked)) return ok({ userBookId: id, change: 'unchanged', previous });
+    }
+    const now = nextNow();
+    const sent = await send(id, 'upsert', loanColumns(checked), now);
+    return sent.ok ? ok({ userBookId: id, change: checked ? 'loaned' : 'returned', previous }) : sent;
   }
 
   return {
     // The Libro is already in the server's Catálogo (catalog-lookup stored it): nothing to copy.
     saveBook: (book, status) => writeStatus(book.id, status),
-    setStatus: (bookId, status) => writeStatus(bookId, status, true),
+    setStatus: (bookId, status, loan) => {
+      if (loan && !checkedLoan(loan)) return Promise.resolve(err(appError('loan_invalid')));
+      return writeStatus(bookId, status, true, loan ? checkedLoan(loan) : null);
+    },
+    setLoan: (bookId, loan) => writeLoan(bookId, loan),
+    clearLoan: (bookId) => writeLoan(bookId, null),
     async createCommunityBook(input, status, cover): Promise<Result<CreateOutcome>> {
       // Without ISBN, the form's id: trying again never creates a second Libro.
       const id = input.isbn13 ? bookIdFromIsbn13(input.isbn13) : normalizeId(input.id ?? newBookId());

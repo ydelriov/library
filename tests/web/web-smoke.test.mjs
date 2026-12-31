@@ -2160,7 +2160,8 @@ describe('Guardar un Libro en mi Biblioteca (Historia 2.3, catalog-lookup simula
       await waitFor(() => syncPushRequests.length >= 1);
       const [first] = syncPushRequests;
       assert.equal(first.authorization, 'Bearer smoke-access-token');
-      assert.equal(first.body.p_schema_version, 1);
+      // Historia 3.1 raised the protocol to 2 (Prestado).
+      assert.equal(first.body.p_schema_version, 2);
       assert.equal(first.body.p_entries.length, 1);
       const created = first.body.p_entries[0];
       assert.equal(created.seq, 1);
@@ -2327,7 +2328,8 @@ describe('Subir mis cambios al servidor (Historia 2.4, Supabase simulated)', () 
   });
 
   it('shows the mandatory update screen when app_config asks for a newer version (online only)', async () => {
-    const { context, page } = await newPage(390, { minVersion: 2 });
+    // Newer than this app's protocol (2 since Historia 3.1).
+    const { context, page } = await newPage(390, { minVersion: 3 });
     try {
       await seedSession(page);
       await page.goto(`${plainUrl}/biblioteca`);
@@ -2761,8 +2763,9 @@ describe('Filtrar mi Biblioteca y cambiar Estados (Historia 2.7, Supabase simula
       await libraryRow(page).filter({ hasText: 'Delirio' }).waitFor();
       assert.equal(await libraryRow(page).count(), 2);
 
-      // «Todos» by default; a chip per Estado with its count, 0 too; no Prestado yet.
-      assert.equal(await chips(page).getByRole('radio').count(), 6);
+      // «Todos» by default; a chip per Estado with its count, 0 too; «Prestados» last (Historia 3.1).
+      assert.equal(await chips(page).getByRole('radio').count(), 7);
+      await chip(page, 'Prestados, 0 Libros').waitFor();
       assert.equal(await chip(page, 'Todos, 2 Libros').getAttribute('aria-checked'), 'true');
       assert.equal(await chip(page, 'Quiero, 1 Libro').getAttribute('aria-checked'), 'false');
       await chip(page, 'Leído, 1 Libro').waitFor();
@@ -3748,6 +3751,272 @@ describe('Buscar Libros por título o autor (Historia 2.11, catalog-lookup simul
       await page.getByRole('button', { name: 'Reintentar' }).click();
       await results(page).first().waitFor();
       assert.deepEqual(searches(catalogRequests), ['Piedad', 'Piedad']);
+    } finally {
+      await context.close();
+    }
+  });
+});
+
+describe('Marcar un Libro como Prestado (Historia 3.1, Supabase simulated)', () => {
+  const TITLE = 'Lo que no tiene nombre';
+  const YEAR = new Date().getFullYear();
+  // 1 January of this year: never in the future, and said without the year.
+  const SINCE = `${YEAR}-01-01`;
+
+  function userBookId(userId, bookId) {
+    return uuidv5(`${userId}:${bookId}`, '5951e64e-367e-40eb-ac52-dedc480f62be');
+  }
+
+  function serverRow(auth, book, status, clock) {
+    auth.serverSeq += 1;
+    const id = userBookId(auth.userId, book.id);
+    auth.serverRows.set(id, {
+      id,
+      user_id: auth.userId,
+      book_id: book.id,
+      status,
+      created_at: clock.replace('Z', '+00:00'),
+      client_updated_at: clock.replace('Z', '+00:00'),
+      field_clock: { book_id: clock, created_at: clock, status: clock },
+      server_seq: auth.serverSeq,
+      deleted_at: null,
+      loaned_to: null,
+      loaned_since: null,
+    });
+    return id;
+  }
+
+  function serverRowOf(auth) {
+    return auth.serverRows.get(userBookId(auth.userId, CATALOG_BOOK.id));
+  }
+
+  function pushedEntries(syncPushRequests) {
+    return syncPushRequests.flatMap((request) => request.body.p_entries);
+  }
+
+  function libraryRow(page) {
+    return page.getByRole('list', { name: 'Tus libros' }).getByRole('listitem');
+  }
+
+  function chip(page, name) {
+    return page.getByRole('radiogroup', { name: 'Filtrar por Estado' }).getByRole('radio', { name, exact: true });
+  }
+
+  function loanRow(page, name) {
+    return page.getByRole('button', { name, exact: true });
+  }
+
+  function loanSheet(page) {
+    return page.getByRole('dialog', { name: 'Prestado', exact: true });
+  }
+
+  function statusButton(page, status) {
+    return page.getByRole('button', { name: `Estado: ${status}. Cambiar Estado` });
+  }
+
+  async function openFicha(page, url, status) {
+    await page.goto(`${url}/libro/${CATALOG_BOOK.id}`);
+    await page.getByRole('heading', { name: TITLE, level: 1 }).waitFor();
+    await statusButton(page, status).waitFor();
+  }
+
+  it('marks, edits, filters, returns with «Deshacer», and moving to Quiero removes it with «Deshacer» (OPFS)', async () => {
+    const { context, page, auth, errors, syncPushRequests } = await newPage(390);
+    serverRow(auth, CATALOG_BOOK, 'read', '2026-12-30T10:00:00.000Z');
+    try {
+      await seedSession(page);
+      await page.goto(`${baseUrl}/biblioteca`);
+      await page.getByRole('heading', { name: 'Biblioteca', level: 1 }).waitFor();
+      assert.equal(await page.evaluate(() => globalThis.crossOriginIsolated), true);
+      await chip(page, 'Prestados, 0 Libros').waitFor();
+      await openFicha(page, baseUrl, 'Leído');
+
+      // The Fila Prestado under the Estado: a button named «Prestado: no».
+      const none = loanRow(page, 'Prestado: no');
+      await none.waitFor();
+      assert.equal(await none.textContent(), 'Prestado · No');
+      await none.click();
+      const sheet = loanSheet(page);
+      await sheet.waitFor();
+      assert.equal(await sheet.getByRole('button', { name: 'Ya me lo devolvieron' }).count(), 0);
+      // «Desde» is today (the phone's date) by default.
+      const date = sheet.locator('input[type="date"]');
+      const today = await page.evaluate(() => {
+        const now = new Date();
+        const pad = (value) => String(value).padStart(2, '0');
+        return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+      });
+      assert.equal(await date.inputValue(), today);
+      assert.equal(await date.getAttribute('max'), today);
+
+      // «¿A quién?» is required: the error is said under the field; nothing is written.
+      const pushes = syncPushRequests.length;
+      await sheet.getByRole('button', { name: 'Guardar' }).click();
+      await sheet.getByText('Escribe a quién se lo prestaste.').waitFor();
+      const name = sheet.getByRole('textbox', { name: '¿A quién?' });
+      assert.equal(await name.getAttribute('aria-invalid'), 'true');
+      // A date after today is refused in its field.
+      const tomorrow = await page.evaluate(() => {
+        const next = new Date(Date.now() + 86_400_000);
+        const pad = (value) => String(value).padStart(2, '0');
+        return `${next.getFullYear()}-${pad(next.getMonth() + 1)}-${pad(next.getDate())}`;
+      });
+      await date.fill(tomorrow);
+      await sheet.getByText('La fecha no puede ser después de hoy.').waitFor();
+      assert.equal(syncPushRequests.length, pushes);
+
+      await name.fill('Ana');
+      await date.fill(SINCE);
+      await sheet.getByRole('button', { name: 'Guardar' }).click();
+      await sheet.waitFor({ state: 'detached' });
+      const marked = loanRow(page, 'Prestado a Ana desde el 1 de enero');
+      await marked.waitFor();
+      await waitFor(() => serverRowOf(auth)?.loaned_to === 'Ana');
+      assert.equal(serverRowOf(auth).loaned_since, SINCE);
+      // One entry with both columns and their clock.
+      const loanEntry = pushedEntries(syncPushRequests).find((entry) => 'loaned_to' in entry.columns);
+      assert.deepEqual(loanEntry.columns, { loaned_to: 'Ana', loaned_since: SINCE });
+      assert.deepEqual(Object.keys(loanEntry.field_clock).sort(), ['loaned_since', 'loaned_to']);
+      assert.equal(loanEntry.op, 'upsert');
+
+      // Edit: the Hoja comes filled.
+      await marked.click();
+      assert.equal(await loanSheet(page).getByRole('textbox', { name: '¿A quién?' }).inputValue(), 'Ana');
+      await loanSheet(page).getByRole('textbox', { name: '¿A quién?' }).fill('Ana María');
+      await loanSheet(page).getByRole('button', { name: 'Guardar' }).click();
+      await loanRow(page, 'Prestado a Ana María desde el 1 de enero').waitFor();
+      await waitFor(() => serverRowOf(auth)?.loaned_to === 'Ana María');
+
+      // The Biblioteca: «Prestados» lists it with who and since when.
+      await page.getByRole('button', { name: 'Volver', exact: true }).click();
+      await waitForPath(page, '/biblioteca');
+      await chip(page, 'Prestados, 1 Libro').click();
+      await page.getByRole('status').filter({ hasText: '1 Libro prestado' }).waitFor();
+      await libraryRow(page).getByText('Prestado a Ana María desde el 1 de enero', { exact: true }).waitFor();
+      assert.equal(await libraryRow(page).count(), 1);
+      // Said with the row, too.
+      await page
+        .getByRole('link', { name: `${TITLE}, de Piedad Bonnett, Estado: Leído, Prestado a Ana María desde el 1 de enero` })
+        .waitFor();
+
+      // «Ya me lo devolvieron»: cleared, with a Toast and «Deshacer».
+      await openFicha(page, baseUrl, 'Leído');
+      await loanRow(page, 'Prestado a Ana María desde el 1 de enero').click();
+      await loanSheet(page).getByRole('button', { name: 'Ya me lo devolvieron' }).click();
+      await loanSheet(page).waitFor({ state: 'detached' });
+      await page.getByRole('status').filter({ hasText: 'Se quitó el préstamo. Deshacer disponible' }).waitFor();
+      await loanRow(page, 'Prestado: no').waitFor();
+      await waitFor(() => serverRowOf(auth)?.loaned_to === null);
+      assert.deepEqual(pushedEntries(syncPushRequests).at(-1).columns, { loaned_to: null, loaned_since: null });
+      await page.getByRole('button', { name: 'Deshacer' }).click();
+      await loanRow(page, 'Prestado a Ana María desde el 1 de enero').waitFor();
+      await waitFor(() => serverRowOf(auth)?.loaned_to === 'Ana María');
+
+      // To Quiero: the Estado and the Prestado go in one entry; the Fila Prestado is gone.
+      await statusButton(page, 'Leído').click();
+      await page.getByRole('dialog', { name: 'Cambiar Estado' }).getByRole('button', { name: 'Quiero', exact: true }).click();
+      await page.getByRole('status').filter({ hasText: 'Guardado en Quiero. Se quitó el préstamo.' }).waitFor();
+      await statusButton(page, 'Quiero').waitFor();
+      assert.equal(await page.getByTestId('prestado-row').count(), 0);
+      await waitFor(() => serverRowOf(auth)?.status === 'want');
+      assert.deepEqual(pushedEntries(syncPushRequests).at(-1).columns, {
+        status: 'want',
+        loaned_to: null,
+        loaned_since: null,
+      });
+      assert.equal(serverRowOf(auth).loaned_to, null);
+      // «Deshacer» gives both back, in one entry.
+      await page.getByRole('button', { name: 'Deshacer' }).click();
+      await statusButton(page, 'Leído').waitFor();
+      await loanRow(page, 'Prestado a Ana María desde el 1 de enero').waitFor();
+      await waitFor(() => serverRowOf(auth)?.status === 'read');
+      assert.deepEqual(pushedEntries(syncPushRequests).at(-1).columns, {
+        status: 'read',
+        loaned_to: 'Ana María',
+        loaned_since: SINCE,
+      });
+
+      // Without connection it works the same (SQLite + outbox) and goes up later.
+      await context.setOffline(true);
+      await loanRow(page, 'Prestado a Ana María desde el 1 de enero').click();
+      await loanSheet(page).getByRole('button', { name: 'Ya me lo devolvieron' }).click();
+      await loanRow(page, 'Prestado: no').waitFor();
+      await context.setOffline(false);
+      await waitFor(() => serverRowOf(auth)?.loaned_to === null);
+
+      // Another phone marks it: this one gets it with the download.
+      const row = serverRowOf(auth);
+      const clock = new Date(Date.now() + 60_000).toISOString();
+      row.loaned_to = 'Luis';
+      row.loaned_since = SINCE;
+      row.field_clock = { ...row.field_clock, loaned_to: clock, loaned_since: clock };
+      auth.serverSeq += 1;
+      row.server_seq = auth.serverSeq;
+      await page.reload();
+      await loanRow(page, 'Prestado a Luis desde el 1 de enero').waitFor();
+
+      // The name never leaves for anything but sync_push.
+      assert.deepEqual(errors, []);
+    } finally {
+      await context.close();
+    }
+  });
+
+  it('online only at 1280 px: marks through sync_push in the left column, filters, returns; offline it is disabled', async () => {
+    const { context, page, auth, errors, syncPushRequests } = await newPage(1280);
+    serverRow(auth, CATALOG_BOOK, 'own', '2026-12-30T10:00:00.000Z');
+    try {
+      await seedSession(page);
+      await page.goto(`${plainUrl}/biblioteca`);
+      await page.getByRole('heading', { name: 'Biblioteca', level: 1 }).waitFor();
+      assert.equal(await page.evaluate(() => globalThis.crossOriginIsolated), false);
+      await openFicha(page, plainUrl, 'Tengo');
+
+      // Under the Estado, in the left column.
+      const row = loanRow(page, 'Prestado: no');
+      const aside = await box(page.getByTestId('ficha-aside'));
+      const rowBox = await box(row);
+      assert.ok(rowBox.x >= aside.x && rowBox.x + rowBox.width <= aside.x + aside.width + 1, 'in the aside');
+      assert.ok(rowBox.y > (await box(statusButton(page, 'Tengo'))).y, 'under the Estado');
+
+      await row.click();
+      await loanSheet(page).getByRole('textbox', { name: '¿A quién?' }).fill('Ana');
+      await loanSheet(page).locator('input[type="date"]').fill(SINCE);
+      await loanSheet(page).getByRole('textbox', { name: '¿A quién?' }).press('Enter');
+      await loanRow(page, 'Prestado a Ana desde el 1 de enero').waitFor();
+      assert.equal(serverRowOf(auth).loaned_to, 'Ana');
+      assert.deepEqual(syncPushRequests.at(-1).body.p_entries[0].columns, { loaned_to: 'Ana', loaned_since: SINCE });
+      assert.deepEqual(await opfsEntries(page), []);
+
+      await page.goto(`${plainUrl}/biblioteca`);
+      await chip(page, 'Prestados, 1 Libro').click();
+      await libraryRow(page).getByText('Prestado a Ana desde el 1 de enero', { exact: true }).waitFor();
+
+      await openFicha(page, plainUrl, 'Tengo');
+      await loanRow(page, 'Prestado a Ana desde el 1 de enero').click();
+      await loanSheet(page).getByRole('button', { name: 'Ya me lo devolvieron' }).click();
+      await page.getByRole('status').filter({ hasText: 'Se quitó el préstamo.' }).waitFor();
+      await loanRow(page, 'Prestado: no').waitFor();
+      assert.equal(serverRowOf(auth).loaned_to, null);
+      // Ctrl+Z undoes while the Toast is there.
+      await page.keyboard.press('Control+z');
+      await loanRow(page, 'Prestado a Ana desde el 1 de enero').waitFor();
+      assert.equal(serverRowOf(auth).loaned_to, 'Ana');
+
+      // Without connection nothing can be saved: the Fila is disabled with the reason.
+      const pushes = syncPushRequests.length;
+      await context.setOffline(true);
+      const reason = 'Sin conexión: no puedes guardar cambios ahora.';
+      await page.getByText(reason).filter({ visible: true }).first().waitFor();
+      const disabled = loanRow(page, 'Prestado a Ana desde el 1 de enero');
+      assert.equal(await disabled.getAttribute('aria-disabled'), 'true');
+      const describedBy = await disabled.getAttribute('aria-describedby');
+      assert.equal(await page.locator(`[id="${describedBy}"]`).textContent(), reason);
+      await disabled.click({ force: true });
+      assert.equal(await loanSheet(page).count(), 0);
+      await context.setOffline(false);
+      assert.equal(syncPushRequests.length, pushes);
+      assert.deepEqual(errors, []);
     } finally {
       await context.close();
     }

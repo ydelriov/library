@@ -2,15 +2,22 @@ import { useCallback } from 'react';
 
 import type { CatalogBook } from '@/domain/catalog';
 import type { CommunityBookInput } from '@/domain/community-book';
+import type { Loan } from '@/domain/loan';
 import type { ReadingStatus } from '@/domain/reading-status';
 import { appError, err, type Result } from '@/domain/result';
 import type { UserBook } from '@/domain/user-book';
 
 import { getDatabaseState, getLibraryRepository } from '../db/session-database';
-import type { CreateOutcome, RemoveOutcome, SaveOutcome } from '../repositories/user-book-repository';
+import type { CreateOutcome, LoanOutcome, RemoveOutcome, SaveOutcome } from '../repositories/user-book-repository';
 import { useLocalQuery, type LocalQueryState } from './use-local-query';
 
-export type { CreateOutcome, RemoveOutcome, SaveChange, SaveOutcome } from '../repositories/user-book-repository';
+export type {
+  CreateOutcome,
+  LoanOutcome,
+  RemoveOutcome,
+  SaveChange,
+  SaveOutcome,
+} from '../repositories/user-book-repository';
 
 export type UserBookState = LocalQueryState<UserBook | null>;
 export type CatalogBookState = LocalQueryState<CatalogBook | null>;
@@ -94,13 +101,19 @@ export function useSaveBook(): (book: CatalogBook, status: ReadingStatus) => Pro
  * Sets the Estado of a Libro already in the signed-in Reader's Biblioteca (its Catálogo copy is on
  * the device, or on the server in online mode), through the repository: the write queue and the
  * outbox with a local database (works without connection), or `sync_push` at once in online mode.
- * Same errors as `useSaveBook`. Undoing is just another call with the previous Estado.
+ * Same errors as `useSaveBook`. Undoing is just another call with the previous Estado. Leaving
+ * Tengo, Leyendo and Leído removes the Prestado in the same write (`clearedLoan`, Historia 3.1);
+ * `loan` writes it back with the Estado (the «Deshacer» of that).
  */
-export function useSetStatus(): (bookId: string, status: ReadingStatus) => Promise<Result<SaveOutcome>> {
-  return useCallback(async (bookId, status) => {
+export function useSetStatus(): (
+  bookId: string,
+  status: ReadingStatus,
+  loan?: Loan | null,
+) => Promise<Result<SaveOutcome>> {
+  return useCallback(async (bookId, status, loan) => {
     const repository = await writableRepository();
     if (!repository) return err(appError('db_unavailable'));
-    return repository.setStatus(bookId, status);
+    return repository.setStatus(bookId, status, loan);
   }, []);
 }
 
@@ -121,5 +134,28 @@ export function useCreateBook(): (
     const repository = await writableRepository();
     if (!repository) return err(appError('db_unavailable'));
     return repository.createCommunityBook(input, status, cover);
+  }, []);
+}
+
+/**
+ * Marks a Libro as Prestado, or changes who has it or since when (Historia 3.1): one write with
+ * both columns, through the write queue (works without connection) or `sync_push` at once in online
+ * mode. Also the «Deshacer» of «Ya me lo devolvieron» (`previous` back). Errors as `useSaveBook`,
+ * plus `loan_invalid`, `loan_not_allowed` (Quiero or Abandonado) and `library_row_missing`.
+ */
+export function useSetLoan(): (bookId: string, loan: Loan) => Promise<Result<LoanOutcome>> {
+  return useCallback(async (bookId, loan) => {
+    const repository = await writableRepository();
+    if (!repository) return err(appError('db_unavailable'));
+    return repository.setLoan(bookId, loan);
+  }, []);
+}
+
+/** «Ya me lo devolvieron»: both Prestado columns to null in one write; `previous` for «Deshacer». */
+export function useClearLoan(): (bookId: string) => Promise<Result<LoanOutcome>> {
+  return useCallback(async (bookId) => {
+    const repository = await writableRepository();
+    if (!repository) return err(appError('db_unavailable'));
+    return repository.clearLoan(bookId);
   }, []);
 }

@@ -51,6 +51,8 @@ describe('migrations', () => {
       'field_clock',
       'server_seq',
       'deleted_at',
+      'loaned_to',
+      'loaned_since',
     ]);
     expect(await columns(db, 'outbox')).toEqual(['seq', 'table', 'row_id', 'op', 'columns', 'created_at']);
     expect(await columns(db, 'outbox_dead')).toEqual([
@@ -95,6 +97,25 @@ describe('migrations', () => {
     await expect(
       db.runAsync("INSERT INTO sync_cursors (table_name, cursor, schema_version) VALUES ('user_books', 4, 1)", []),
     ).rejects.toThrow();
+  });
+
+  it('add Prestado to user_books (0005): rows of version 4 keep their data, without a Prestado', async () => {
+    const db = openNodeDatabase();
+    await migrate(db, MIGRATIONS.slice(0, 4));
+    await db.runAsync(
+      `INSERT INTO user_books (id, user_id, book_id, status, created_at, client_updated_at)
+       VALUES ('r', 'u', 'b', 'read', 'x', 'y')`,
+      [],
+    );
+    expect(await migrate(db)).toEqual({ ok: true, value: { from: 4, to: LATEST_VERSION } });
+    expect(await db.getAllAsync('SELECT id, status, loaned_to, loaned_since FROM user_books', [])).toEqual([
+      { id: 'r', status: 'read', loaned_to: null, loaned_since: null },
+    ]);
+    await db.runAsync("UPDATE user_books SET loaned_to = 'Ana', loaned_since = '2026-12-31' WHERE id = 'r'", []);
+    expect(await db.getFirstAsync('SELECT loaned_to, loaned_since FROM user_books', [])).toEqual({
+      loaned_to: 'Ana',
+      loaned_since: '2026-12-31',
+    });
   });
 
   it('bring a database of version 1 to the latest, keeping its profile', async () => {

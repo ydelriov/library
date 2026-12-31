@@ -273,6 +273,69 @@ describe('createOnlineUserBookRepository', () => {
   });
 });
 
+describe('Prestado online (Historia 3.1)', () => {
+  const ANA = { to: 'Ana', since: '2026-12-30' };
+  const lastColumns = () => remote.pushes.at(-1)?.[0].columns;
+
+  it('marks, changes and returns through sync_push with both columns in one entry', async () => {
+    await repository().saveBook(BOOK, 'read');
+    clock += 1000;
+    expect(await repository().setLoan(BOOK_ID, ANA)).toEqual({
+      ok: true,
+      value: { userBookId: ROW, change: 'loaned', previous: null },
+    });
+    expect(lastColumns()).toEqual({ loaned_to: 'Ana', loaned_since: '2026-12-30' });
+    expect(remote.pushes.at(-1)?.[0].field_clock).toEqual({
+      loaned_to: '2026-12-31T10:00:01.000Z',
+      loaned_since: '2026-12-31T10:00:01.000Z',
+    });
+    expect(await repository().getByBookId(BOOK_ID)).toMatchObject({ ok: true, value: { loan: ANA } });
+    const pushes = remote.pushes.length;
+    expect(await repository().setLoan(BOOK_ID, ANA)).toMatchObject({ ok: true, value: { change: 'unchanged' } });
+    expect(remote.pushes.length).toBe(pushes);
+    clock += 1000;
+    expect(await repository().clearLoan(BOOK_ID)).toMatchObject({ ok: true, value: { change: 'returned', previous: ANA } });
+    expect(lastColumns()).toEqual({ loaned_to: null, loaned_since: null });
+    const library = await repository().listLibrary();
+    expect(library.ok && library.value[0].userBook.loan).toBeNull();
+  });
+
+  it('refuses in Quiero (loan_not_allowed) or an invalid one (loan_invalid), without a call', async () => {
+    await repository().saveBook(BOOK, 'want');
+    const pushes = remote.pushes.length;
+    expect(await repository().setLoan(BOOK_ID, ANA)).toMatchObject({ ok: false, error: { code: 'loan_not_allowed' } });
+    expect(await repository().setLoan(BOOK_ID, { to: '', since: ANA.since })).toMatchObject({
+      ok: false,
+      error: { code: 'loan_invalid' },
+    });
+    expect(remote.pushes.length).toBe(pushes);
+  });
+
+  it('moving to Abandonado clears the Prestado in the same entry, and the undo writes both back', async () => {
+    await repository().saveBook(BOOK, 'own');
+    clock += 1000;
+    await repository().setLoan(BOOK_ID, ANA);
+    clock += 1000;
+    expect(await repository().setStatus(BOOK_ID, 'abandoned')).toEqual({
+      ok: true,
+      value: { userBookId: ROW, change: 'status', clearedLoan: ANA },
+    });
+    expect(lastColumns()).toEqual({ status: 'abandoned', loaned_to: null, loaned_since: null });
+    clock += 1000;
+    expect(await repository().setStatus(BOOK_ID, 'own', ANA)).toEqual({ ok: true, value: { userBookId: ROW, change: 'status' } });
+    expect(lastColumns()).toEqual({ status: 'own', loaned_to: 'Ana', loaned_since: '2026-12-30' });
+    expect(await repository().getByBookId(BOOK_ID)).toMatchObject({ ok: true, value: { status: 'own', loan: ANA } });
+  });
+
+  it('fails with sync_network without connection, and the Prestado stays', async () => {
+    await repository().saveBook(BOOK, 'own');
+    remote.offline = true;
+    expect(await repository().setLoan(BOOK_ID, ANA)).toMatchObject({ ok: false, error: { code: 'sync_network' } });
+    remote.offline = false;
+    expect(await repository().getByBookId(BOOK_ID)).toMatchObject({ ok: true, value: { loan: null } });
+  });
+});
+
 describe('creating a Libro by hand online (Historia 2.9)', () => {
   const INPUT = { title: 'Cartas', authors: ['Ana Pérez'], publisher: null, isbn13: '9786287641013', pageCount: null };
   const PHOTO = 'data:image/jpeg;base64,/9j/';

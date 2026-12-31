@@ -1,3 +1,4 @@
+import type { Loan } from './loan';
 import type { ReadingStatus } from './reading-status';
 
 /**
@@ -16,6 +17,11 @@ export interface UserBook {
   fieldClock: Record<string, string>;
   serverSeq: number;
   deletedAt: string | null;
+  /**
+   * Prestado (Historia 3.1): who has it and since when, or null. Kept as it was written; shown
+   * only while the Estado is Tengo, Leyendo or Leído (src/domain/loan.ts `canBeLoaned`).
+   */
+  loan: Loan | null;
 }
 
 /** A row of the Biblioteca: the Reader's Libro and what the Fila de libro shows of it. */

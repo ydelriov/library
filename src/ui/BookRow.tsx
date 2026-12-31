@@ -43,6 +43,8 @@ export interface BookRowProps {
   title: string;
   /** Authors (and year) as one line («Piedad Bonnett · 2013»), or null. */
   meta: string | null;
+  /** One more line under it, in `ink-secondary` («Prestado a Ana desde el 3 de enero»), or none. */
+  note?: string | null;
   /** First author, for the cover. */
   author: string | null;
   coverUrl: string | null;
@@ -81,6 +83,7 @@ const FLING_VELOCITY = 0.5;
 export function BookRow({
   title,
   meta,
+  note,
   author,
   coverUrl,
   language,
@@ -109,6 +112,11 @@ export function BookRow({
           {meta ? (
             <Text variant="meta" color="inkSecondary">
               {meta}
+            </Text>
+          ) : null}
+          {note ? (
+            <Text variant="meta" color="inkSecondary">
+              {note}
             </Text>
           ) : null}
         </View>

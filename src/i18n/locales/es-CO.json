@@ -199,7 +199,9 @@
     "cover_permission": "Readi no tiene permiso para usar tus fotos o la cámara. Puedes darlo en los Ajustes del teléfono.",
     "cover_failed": "No pudimos usar esa foto. Prueba con otra.",
     "book_in_review": "Otro Lector ya creó este Libro y lo estamos revisando. Cuando lo aprobemos, se sincronizará.",
-    "book_rate_limited": "Ya creaste muchos Libros hoy. Inténtalo de nuevo mañana."
+    "book_rate_limited": "Ya creaste muchos Libros hoy. Inténtalo de nuevo mañana.",
+    "loan_invalid": "Revisa a quién se lo prestaste y desde cuándo.",
+    "loan_not_allowed": "Solo puedes marcar como Prestado un Libro en Tengo, Leyendo o Leído."
   },
   "tabLocked": {
     "title": "Readi ya está abierta en otra pestaña",
@@ -252,13 +254,17 @@
     "pullRetryHint": "Vuelve a traer tu Biblioteca de tu cuenta",
     "filterLabel": "Filtrar por Estado",
     "filterAll": "Todos",
+    "filterLoaned": "Prestados",
     "filterChip_one": "{{label}}, {{count}} Libro",
     "filterChip_other": "{{label}}, {{count}} Libros",
     "filterResult_one": "{{count}} Libro en {{label}}",
     "filterResult_other": "{{count}} Libros en {{label}}",
     "filterResultAll_one": "{{count}} Libro en tu Biblioteca",
     "filterResultAll_other": "{{count}} Libros en tu Biblioteca",
+    "filterResultLoaned_one": "{{count}} Libro prestado",
+    "filterResultLoaned_other": "{{count}} Libros prestados",
     "filterEmpty": "No tienes Libros en {{status}}.",
+    "filterEmptyLoaned": "No tienes Libros prestados.",
     "showAll": "Ver todos",
     "showAllHint": "Muestra todos los Libros de tu Biblioteca",
     "rowLabel": "{{title}}, de {{author}}, Estado: {{status}}",
@@ -451,5 +457,49 @@
     "deniedAskable": "Para escanear el ISBN, Readi necesita usar la cámara. También puedes escribir el ISBN.",
     "allowCamera": "Permitir cámara",
     "allowCameraHint": "Vuelve a pedir el permiso para usar la cámara"
+  },
+  "loan": {
+    "rowNo": "Prestado · No",
+    "rowValue": "Prestado a {{name}} desde el {{date}}",
+    "labelNo": "Prestado: no",
+    "rowHint": "Abre la hoja Prestado",
+    "sheetTitle": "Prestado",
+    "who": "¿A quién?",
+    "since": "Desde",
+    "sinceHint": "Elige el día en que lo prestaste",
+    "save": "Guardar",
+    "saveHint": "Guarda a quién se lo prestaste y desde cuándo",
+    "saving": "Guardando…",
+    "returned": "Ya me lo devolvieron",
+    "returnedHint": "Quita la marca de Prestado",
+    "close": "Cerrar",
+    "cleared": "Se quitó el préstamo.",
+    "savedInCleared": "Guardado en {{status}}. Se quitó el préstamo.",
+    "undoStatusHint": "Vuelve al Estado anterior y lo marca otra vez como Prestado",
+    "undoReturnedHint": "Lo marca otra vez como Prestado",
+    "undoSkipped": "Ese Libro cambió; no se deshizo.",
+    "retryHint": "Vuelve a guardar el préstamo",
+    "problem": {
+      "name_required": "Escribe a quién se lo prestaste.",
+      "name_too_long": "Escribe máximo 100 caracteres.",
+      "date_invalid": "Elige una fecha válida.",
+      "date_future": "La fecha no puede ser después de hoy."
+    },
+    "date": "{{day}} de {{month}}",
+    "dateWithYear": "{{day}} de {{month}} de {{year}}",
+    "months": {
+      "1": "enero",
+      "2": "febrero",
+      "3": "marzo",
+      "4": "abril",
+      "5": "mayo",
+      "6": "junio",
+      "7": "julio",
+      "8": "agosto",
+      "9": "septiembre",
+      "10": "octubre",
+      "11": "noviembre",
+      "12": "diciembre"
+    }
   }
 }

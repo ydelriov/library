@@ -1,12 +1,13 @@
 import { isModerationStatus, isSubmitState, type CatalogBook } from '@/domain/catalog';
 import type { CommunityBookInput } from '@/domain/community-book';
 import { authorIdFromName, bookIdFromIsbn13, newBookId, userBookId } from '@/domain/ids';
+import { canBeLoaned, loanFromColumns, localDate, validateLoan, type Loan } from '@/domain/loan';
 import type { ReadingStatus } from '@/domain/reading-status';
 import { appError, err, ok, type Result } from '@/domain/result';
 import type { LibraryEntry, UserBook } from '@/domain/user-book';
 
 import { userBookFromRow } from '../db/case';
-import type { Database } from '../db/database';
+import type { Database, SqlValue } from '../db/database';
 import { reviveDeadChain } from '../db/outbox';
 import { enqueueWrite as defaultEnqueueWrite, type WriteTransaction } from '../db/write-queue';
 import type { SyncedTable } from '../db/write-queue-core';
@@ -21,6 +22,22 @@ export type SaveChange = 'created' | 'status' | 'restored' | 'unchanged';
 export interface SaveOutcome {
   userBookId: string;
   change: SaveChange;
+  /**
+   * The Prestado this write removed because the Estado left Tengo, Leyendo and Leído (Historia
+   * 3.1): «Deshacer» gives it back with the previous Estado. Absent when there was none.
+   */
+  clearedLoan?: Loan;
+}
+
+/**
+ * What a Prestado write did (Historia 3.1): `loaned` (marked or changed), `returned` («Ya me lo
+ * devolvieron») or `unchanged` (already so: nothing written). `previous`: the Prestado before, for
+ * «Deshacer».
+ */
+export interface LoanOutcome {
+  userBookId: string;
+  change: 'loaned' | 'returned' | 'unchanged';
+  previous: Loan | null;
 }
 
 /**
@@ -71,9 +88,20 @@ export interface UserBookRepository {
   createCommunityBook(input: CommunityBookInput, status: ReadingStatus, cover: string | null): Promise<Result<CreateOutcome>>;
   /**
    * Sets the Estado of a Libro already in the Biblioteca (its row exists and is not removed). Never
-   * creates nor restores a row: a missing or removed one fails with `library_row_missing`.
+   * creates nor restores a row: a missing or removed one fails with `library_row_missing`. Leaving
+   * Tengo, Leyendo and Leído removes its Prestado in the same write (`clearedLoan`); `loan` (the
+   * «Deshacer» of that) writes the Prestado back with the Estado, also in one write.
    */
-  setStatus(bookId: string, status: ReadingStatus): Promise<Result<SaveOutcome>>;
+  setStatus(bookId: string, status: ReadingStatus, loan?: Loan | null): Promise<Result<SaveOutcome>>;
+  /**
+   * Marks a Libro of the Biblioteca as Prestado (or changes who has it, or since when): one write
+   * with `loaned_to` and `loaned_since`. Only in Tengo, Leyendo or Leído (`loan_not_allowed`), with a
+   * valid Prestado (`loan_invalid`: src/domain/loan.ts `validateLoan`); a missing or removed row
+   * fails with `library_row_missing`.
+   */
+  setLoan(bookId: string, loan: Loan): Promise<Result<LoanOutcome>>;
+  /** «Ya me lo devolvieron»: both columns to null in one write. Without a Prestado, `unchanged`. */
+  clearLoan(bookId: string): Promise<Result<LoanOutcome>>;
   /**
    * Removes a Libro from the Biblioteca: op `delete` with `deleted_at` on its row and on every child
    * row (USER_BOOK_CHILD_TABLES), in one transaction. The row stays (soft delete): saving the Libro
@@ -95,7 +123,7 @@ export interface UserBookRepository {
 type EnqueueWrite = typeof defaultEnqueueWrite;
 
 const USER_BOOK_COLUMNS =
-  'id, user_id, book_id, status, created_at, client_updated_at, field_clock, server_seq, deleted_at';
+  'id, user_id, book_id, status, created_at, client_updated_at, field_clock, server_seq, deleted_at, loaned_to, loaned_since';
 
 /**
  * Copies the Libro and its authors (in order) to the local Catálogo. Not synced: read-only data.
@@ -171,11 +199,16 @@ function normalizeId(id: string): string {
   return id.trim().toLowerCase();
 }
 
-type CurrentRow = { status: string; deleted_at: string | null } | null;
+type CurrentRow = {
+  status: string;
+  deleted_at: string | null;
+  loaned_to: string | null;
+  loaned_since: string | null;
+} | null;
 
 function readRow(tx: WriteTransaction, id: string): Promise<CurrentRow> {
-  return tx.db.getFirstAsync<{ status: string; deleted_at: string | null }>(
-    'SELECT status, deleted_at FROM user_books WHERE id = ?',
+  return tx.db.getFirstAsync<NonNullable<CurrentRow>>(
+    'SELECT status, deleted_at, loaned_to, loaned_since FROM user_books WHERE id = ?',
     [id],
   );
 }
@@ -183,6 +216,33 @@ function readRow(tx: WriteTransaction, id: string): Promise<CurrentRow> {
 /** Already in the Biblioteca with this Estado: nothing to write. */
 function isUnchanged(row: CurrentRow, status: ReadingStatus): boolean {
   return row !== null && row.deleted_at === null && row.status === status;
+}
+
+/** Both Prestado columns, set or null (they always travel together). */
+export function loanColumns(loan: Loan | null): Record<'loaned_to' | 'loaned_since', SqlValue> {
+  return { loaned_to: loan?.to ?? null, loaned_since: loan?.since ?? null };
+}
+
+/** Whether two Prestados are the same (or both none). */
+export function sameLoan(a: Loan | null, b: Loan | null): boolean {
+  return a === null || b === null ? a === b : a.to === b.to && a.since === b.since;
+}
+
+/**
+ * The Prestado columns a change of Estado writes along with `status` (Historia 3.1): leaving Tengo,
+ * Leyendo and Leído with a Prestado clears it (`cleared`); `restore` (a «Deshacer») writes it back
+ * when the new Estado allows it. Empty when the Prestado stays as it is.
+ */
+export function loanChangeFor(
+  current: Loan | null,
+  status: ReadingStatus,
+  restore: Loan | null | undefined,
+): { columns: Record<string, SqlValue>; cleared: Loan | null } {
+  if (!canBeLoaned(status)) {
+    return current ? { columns: loanColumns(null), cleared: current } : { columns: {}, cleared: null };
+  }
+  if (restore && !sameLoan(current, restore)) return { columns: loanColumns(restore), cleared: null };
+  return { columns: {}, cleared: null };
 }
 
 /**
@@ -196,6 +256,7 @@ async function writeStatus(
   id: string,
   row: CurrentRow,
   status: ReadingStatus,
+  restoreLoan?: Loan | null,
 ): Promise<SaveOutcome> {
   if (!row) {
     await tx.writeRow({
@@ -207,14 +268,53 @@ async function writeStatus(
     });
     return { userBookId: id, change: 'created' };
   }
+  const loan = loanChangeFor(loanFromColumns(row.loaned_to, row.loaned_since), status, restoreLoan);
+  const cleared = loan.cleared ? { clearedLoan: loan.cleared } : {};
   if (row.deleted_at !== null) {
     // Only a restore brings a removed row back (AD-3: the soft delete is sticky).
-    await tx.writeRow({ table: 'user_books', id, op: 'restore', changes: { status, deleted_at: null } });
-    return { userBookId: id, change: 'restored' };
+    await tx.writeRow({
+      table: 'user_books',
+      id,
+      op: 'restore',
+      changes: { status, deleted_at: null, ...loan.columns },
+    });
+    return { userBookId: id, change: 'restored', ...cleared };
   }
-  if (row.status === status) return { userBookId: id, change: 'unchanged' };
-  await tx.writeRow({ table: 'user_books', id, op: 'upsert', changes: { status } });
-  return { userBookId: id, change: 'status' };
+  if (row.status === status && Object.keys(loan.columns).length === 0) return { userBookId: id, change: 'unchanged' };
+  // One write (one outbox entry) with the Estado and, when it changes, the Prestado.
+  await tx.writeRow({ table: 'user_books', id, op: 'upsert', changes: { status, ...loan.columns } });
+  return { userBookId: id, change: 'status', ...cleared };
+}
+
+/**
+ * Writes the Prestado of the Reader's row `id` (`loan`, or null to clear it), inside the caller's
+ * transaction. Null when the row is missing or removed; `loan_not_allowed` / `loan_invalid` as
+ * codes.
+ */
+async function writeLoan(
+  tx: WriteTransaction,
+  id: string,
+  loan: Loan | null,
+): Promise<LoanOutcome | null | 'loan_not_allowed' | 'loan_invalid'> {
+  const row = await readRow(tx, id);
+  if (!row || row.deleted_at !== null) return null;
+  const previous = loanFromColumns(row.loaned_to, row.loaned_since);
+  if (loan === null) {
+    // Nothing to clear (also a half pair: it is written whole, to null).
+    if (row.loaned_to === null && row.loaned_since === null) return { userBookId: id, change: 'unchanged', previous };
+    await tx.writeRow({ table: 'user_books', id, op: 'upsert', changes: loanColumns(null) });
+    return { userBookId: id, change: 'returned', previous };
+  }
+  if (!canBeLoaned(row.status as ReadingStatus)) return 'loan_not_allowed';
+  if (sameLoan(previous, loan)) return { userBookId: id, change: 'unchanged', previous };
+  await tx.writeRow({ table: 'user_books', id, op: 'upsert', changes: loanColumns(loan) });
+  return { userBookId: id, change: 'loaned', previous };
+}
+
+/** A Prestado as the repositories accept it: checked again (the screens check it first). */
+export function checkedLoan(loan: Loan, now: Date = new Date()): Loan | null {
+  const checked = validateLoan(loan, localDate(now));
+  return checked.ok ? checked.loan : null;
 }
 
 /**
@@ -295,6 +395,19 @@ export function createLocalUserBookRepository(
   childTables: readonly SyncedTable[] = USER_BOOK_CHILD_TABLES,
 ): UserBookRepository {
   const user = normalizeId(userId);
+
+  async function loanWrite(rawBookId: string, loan: Loan | null): Promise<Result<LoanOutcome>> {
+    const target = userBookIdOrNull(user, normalizeId(rawBookId));
+    if (!target) return err(appError('library_row_missing'));
+    const checked = loan ? checkedLoan(loan) : null;
+    if (loan && !checked) return err(appError('loan_invalid'));
+    const written = await enqueueWrite(db, (tx) => writeLoan(tx, target, checked));
+    if (!written.ok) return written;
+    if (written.value === null) return err(appError('library_row_missing'));
+    if (typeof written.value === 'string') return err(appError(written.value));
+    return ok(written.value);
+  }
+
   return {
     saveBook(book, status) {
       return enqueueWrite(db, async (tx) => {
@@ -376,17 +489,25 @@ export function createLocalUserBookRepository(
         return { ...outcome, bookId, coverFailed: false };
       });
     },
-    async setStatus(rawBookId, status) {
+    async setStatus(rawBookId, status, loan) {
+      const restore = loan ? checkedLoan(loan) : null;
+      if (loan && !restore) return err(appError('loan_invalid'));
       const written = await enqueueWrite(db, async (tx) => {
         const bookId = normalizeId(rawBookId);
         const id = userBookId(user, bookId);
         const row = await readRow(tx, id);
         // Only an existing row changes: never brought back from removed, nor created, from here.
         if (!row || row.deleted_at !== null) return null;
-        return writeStatus(tx, user, bookId, id, row, status);
+        return writeStatus(tx, user, bookId, id, row, status, restore);
       });
       if (written.ok && written.value === null) return err(appError('library_row_missing'));
       return written as Result<SaveOutcome>;
+    },
+    setLoan(rawBookId, loan) {
+      return loanWrite(rawBookId, loan);
+    },
+    clearLoan(rawBookId) {
+      return loanWrite(rawBookId, null);
     },
     async removeFromLibrary(rawBookId) {
       const target = userBookIdOrNull(user, normalizeId(rawBookId));

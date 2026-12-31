@@ -77,6 +77,18 @@ function parseClock(value: unknown): Record<string, string> {
   }
 }
 
+/**
+ * The columns a write may set, per synced table (the same list as `writable` in the server's
+ * `sync_apply_user_book`): any other is refused before it reaches the outbox. Prestado (Historia
+ * 3.1) is `loaned_to` and `loaned_since`, always written together.
+ */
+export const WRITABLE_COLUMNS: Partial<Record<string, readonly string[]>> = {
+  user_books: ['user_id', 'book_id', 'status', 'created_at', 'deleted_at', 'loaned_to', 'loaned_since'],
+};
+
+/** Columns written only together (one entry, one clock), so the server never keeps one without the other. */
+const COLUMN_PAIRS: readonly (readonly [string, string])[] = [['loaned_to', 'loaned_since']];
+
 /** Columns set once, when the row is created: a later write may never change them. */
 const IMMUTABLE_COLUMNS = ['user_id', 'book_id', 'created_at'];
 
@@ -113,10 +125,18 @@ async function writeRow(
   const written: Record<string, SqlValue> = existing ? { ...write.changes } : { ...write.insert, ...write.changes };
   const names = Object.keys(written);
   if (names.length === 0) throw new Error('A row write must change at least one column');
+  const allowed = WRITABLE_COLUMNS[write.table];
   for (const name of names) {
-    if (!COLUMN.test(name) || ['id', 'client_updated_at', 'field_clock', 'server_seq'].includes(name)) {
+    if (
+      !COLUMN.test(name) ||
+      ['id', 'client_updated_at', 'field_clock', 'server_seq'].includes(name) ||
+      (allowed !== undefined && !allowed.includes(name))
+    ) {
       throw new Error(`Column not writable: ${name}`);
     }
+  }
+  for (const [first, second] of COLUMN_PAIRS) {
+    if (names.includes(first) !== names.includes(second)) throw new Error(`Columns written together: ${first}, ${second}`);
   }
   const clock = { ...parseClock(existing?.field_clock), ...Object.fromEntries(names.map((name) => [name, now])) };
   const values = names.map((name) => written[name]);

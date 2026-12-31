@@ -68,6 +68,7 @@ const ENTRY: LibraryEntry = {
     fieldClock: {},
     serverSeq: 1,
     deletedAt: null,
+    loan: null,
   },
   title: 'Delirio',
   authors: ['Laura Restrepo'],
@@ -253,7 +254,8 @@ describe('LibraryScreen: Chips de filtro and «Cambiar Estado» (Historia 2.7)',
     expect(chip('Leído')!.props.accessibilityLabel).toBe('Leído, 1 Libro');
     expect(chip('Tengo')!.props.accessibilityLabel).toBe('Tengo, 0 Libros');
     expect(chip('Abandonado')!.props.accessibilityLabel).toBe('Abandonado, 0 Libros');
-    expect(chip('Prestado')).toBeUndefined();
+    // Historia 3.1: «Prestados» last, a chip like the others.
+    expect(chip('Prestados')!.props.accessibilityLabel).toBe('Prestados, 0 Libros');
     expect(rowLabels()).toEqual([
       'Delirio, de Laura Restrepo, Estado: Quiero',
       'La perra, de Pilar Quintana, Estado: Leído',
@@ -345,6 +347,63 @@ describe('LibraryScreen: Chips de filtro and «Cambiar Estado» (Historia 2.7)',
     mockReadUserBook.mockResolvedValueOnce(ok({ ...ENTRY.userBook, bookId: 'b-1', status: 'reading' }));
     await act(async () => undo());
     expect(mockSetStatus).toHaveBeenLastCalledWith('b-1', 'want');
+  });
+
+  it('«Prestados» lists the Libros Prestados with who has them and since when (Historia 3.1)', async () => {
+    const thisYear = new Date().getFullYear();
+    const loaned = (item: LibraryEntry, since: string) => ({ ...item, userBook: { ...item.userBook, loan: { to: 'Ana', since } } });
+    mockState.library = {
+      status: 'ready',
+      value: [
+        loaned(entry('1', 'Delirio', 'read'), `${thisYear}-01-03`),
+        entry('2', 'La perra', 'read', ['Pilar Quintana']),
+        // A Prestado kept in Quiero (another phone): never shown.
+        loaned(entry('3', 'Mandíbula', 'want', []), `${thisYear}-01-03`),
+        loaned(entry('4', 'Los ejércitos', 'own'), '2025-12-24'),
+      ],
+    };
+    const announce = jest.spyOn(AccessibilityInfo, 'announceForAccessibility');
+    await render();
+    expect(chip('Prestados')!.props.accessibilityLabel).toBe('Prestados, 2 Libros');
+    // Outside «Prestados» the rows say nothing of it.
+    expect(has('Prestado a Ana')).toBe(false);
+    await act(async () => chip('Prestados')!.props.onPress());
+    expect(announce).toHaveBeenCalledWith('2 Libros prestados');
+    announce.mockRestore();
+    expect(rowLabels()).toEqual([
+      'Delirio, de Laura Restrepo, Estado: Leído, Prestado a Ana desde el 3 de enero',
+      'Los ejércitos, de Laura Restrepo, Estado: Tengo, Prestado a Ana desde el 24 de diciembre de 2025',
+    ]);
+    expect(has('Prestado a Ana desde el 3 de enero')).toBe(true);
+  });
+
+  it('«Prestados» without Libros says so', async () => {
+    await render();
+    await act(async () => chip('Prestados')!.props.onPress());
+    expect(has('No tienes Libros prestados.')).toBe(true);
+  });
+
+  it('moving a Libro Prestado to Quiero says the Prestado went, and «Deshacer» gives both back', async () => {
+    const ana = { to: 'Ana', since: '2026-12-30' };
+    mockSetStatus.mockResolvedValueOnce(ok({ userBookId: 'ub-1', change: 'status', clearedLoan: ana }));
+    mockSetStatus.mockResolvedValue(ok({ userBookId: 'ub-1', change: 'status' }));
+    mockState.library = {
+      status: 'ready',
+      value: [{ ...entry('1', 'Delirio', 'read'), userBook: { ...entry('1', 'Delirio', 'read').userBook, loan: ana } }],
+    };
+    await render();
+    await openSheet('Delirio');
+    await act(async () => statusButton('Quiero').props.onPress());
+    expect(mockSetStatus).toHaveBeenCalledWith('b-1', 'want');
+    expect(has('Guardado en ')).toBe(true);
+    expect(texts().join('')).toContain('. Se quitó el préstamo.');
+    mockState.library = { status: 'ready', value: [entry('1', 'Delirio', 'want')] };
+    await rerender();
+    expect(pressable('Deshacer')!.props.accessibilityHint).toBe(
+      'Vuelve al Estado anterior y lo marca otra vez como Prestado',
+    );
+    await act(async () => pressable('Deshacer')!.props.onPress());
+    expect(mockSetStatus).toHaveBeenLastCalledWith('b-1', 'read', ana);
   });
 
   it('an «unchanged» result shows no Toast', async () => {

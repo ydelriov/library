@@ -14,6 +14,7 @@ import { BookMoreMenu } from '@/features/book-detail/BookMoreMenu';
 import { BookStatusBlock } from '@/features/book-detail/BookStatusBlock';
 import { PendingNotice } from '@/features/book-detail/PendingNotice';
 import { RETRIABLE, useChangeStatus, type StatusTarget } from '@/features/library/use-change-status';
+import { LoanBlock } from '@/features/loan/LoanBlock';
 import { headingProps } from '@/ui/accessibility';
 import { Button } from '@/ui/Button';
 import { useWideLayout } from '@/ui/layout';
@@ -75,7 +76,7 @@ function NotFound() {
  * the same Hoja de Estado as the Biblioteca (src/features/library/use-change-status.ts: Toast with
  * «Deshacer», same guards). From 1024 px, two columns: Portada, Estado and actions on the left
  * (320); the rest on the right (up to 600). The sections of later épicas go in the slots below,
- * each from its own feature.
+ * each from its own feature: the Fila Prestado (Historia 3.1) under the Estado.
  *
  * A Libro that is not in the Biblioteca (a direct link, or removed) shows the Catálogo's data with
  * «Agregar a mi Biblioteca» (Agregar with this Libro), or «No encontramos este Libro.». A Libro in
@@ -279,9 +280,22 @@ function Ficha({ bookId }: { bookId: string }) {
     </View>
   ) : null;
 
+  // Prestado (Historia 3.1): its own feature, only in Tengo, Leyendo or Leído (it hides itself).
+  const loan = row ? (
+    <LoanBlock
+      key="loan"
+      bookId={row.bookId}
+      status={row.status}
+      loan={row.loan}
+      offline={offline}
+      offlineId={offlineId}
+      toastScope={TOAST_SCOPE}
+    />
+  ) : null;
+
   // Slots: each épica adds its block from its own feature (book-detail never imports them).
-  // Left column from 1024 px (under the Estado): Prestado (3.x), Progreso y «Empezar a leer» (5.x).
-  const asideSlots: ReactNode[] = [status];
+  // Left column from 1024 px (under the Estado): Prestado (3.1), Progreso y «Empezar a leer» (5.x).
+  const asideSlots: ReactNode[] = [status, loan];
   // Right column: Listas (3.x), Calificación, Notas y citas, Dónde comprarlo (4.x).
   const mainSlots: ReactNode[] = [];
 

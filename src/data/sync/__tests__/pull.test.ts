@@ -10,7 +10,8 @@ import { enqueueWrite as nativeEnqueueWrite } from '../../db/write-queue';
 import { enqueueWrite as webEnqueueWrite } from '../../db/write-queue.web';
 import { createFakeRemote, type FakeRemote } from '../../repositories/__tests__/fake-remote';
 import { createLocalUserBookRepository } from '../../repositories/user-book-repository';
-import { PULL_BOOK_COLUMNS, pullUserBooks, readCursor, supabasePullSource } from '../pull';
+import { PULL_BOOK_COLUMNS, PULL_USER_BOOK_COLUMNS, pullUserBooks, readCursor, supabasePullSource } from '../pull';
+import { SYNC_SCHEMA_VERSION } from '../schema-version';
 
 const mockSupabase: { client: unknown } = { client: null };
 jest.mock('../../supabase/client', () => ({ getSupabase: () => mockSupabase.client }));
@@ -51,7 +52,7 @@ async function database(): Promise<NodeTestDatabase> {
 function serverRow(
   remote: FakeRemote,
   n: number,
-  values: { status?: string; deleted_at?: string | null; clock?: string } = {},
+  values: { status?: string; deleted_at?: string | null; clock?: string; loaned_to?: string; loaned_since?: string } = {},
 ) {
   const clock = values.clock ?? `2026-12-30T10:00:${String(n).padStart(2, '0')}.000Z`;
   const id = userBookId(USER, bookId(n));
@@ -74,6 +75,8 @@ function serverRow(
     field_clock: { book_id: clock, created_at: clock, status: clock },
     server_seq: ++remote.seq,
     deleted_at: values.deleted_at ?? null,
+    loaned_to: values.loaned_to ?? null,
+    loaned_since: values.loaned_since ?? null,
   });
   return id;
 }
@@ -199,6 +202,36 @@ describe.each(VARIANTS)('download of user_books, %s', (_name, enqueueWrite) => {
     expect(await outboxCount()).toBe(1);
   });
 
+  it('brings the Prestado of another phone, and keeps a Prestado pending here (Historia 3.1)', async () => {
+    const id = serverRow(remote, 1, { status: 'read', loaned_to: 'Ana', loaned_since: '2026-12-29' });
+    await pull();
+    expect(await repository().getByBookId(bookId(1))).toMatchObject({
+      ok: true,
+      value: { status: 'read', loan: { to: 'Ana', since: '2026-12-29' } },
+    });
+    // There: changed to Ana María. Here: returned (pending) — that one stays until the upload.
+    await repository().clearLoan(bookId(1));
+    const row = remote.rows.get(id)!;
+    row.loaned_to = 'Ana María';
+    row.field_clock = { ...row.field_clock, loaned_to: '2026-12-31T09:00:00.000Z', loaned_since: '2026-12-31T09:00:00.000Z' };
+    row.server_seq = ++remote.seq;
+    await pull();
+    expect(await repository().getByBookId(bookId(1))).toMatchObject({ ok: true, value: { loan: null } });
+    // Without anything pending, the server's Prestado (cleared there) wins as a whole.
+    await db.runAsync('DELETE FROM outbox', []);
+    row.loaned_to = null;
+    row.loaned_since = null;
+    row.server_seq = ++remote.seq;
+    remote.rows.set(id, { ...row });
+    await pull();
+    const local = await db.getFirstAsync<Record<string, unknown>>(
+      'SELECT loaned_to, loaned_since, field_clock FROM user_books WHERE id = ?',
+      [id],
+    );
+    expect(local).toMatchObject({ loaned_to: null, loaned_since: null });
+    expect(JSON.parse(local!.field_clock as string)).toMatchObject({ loaned_to: '2026-12-31T09:00:00.000Z' });
+  });
+
   it('applies a remote delete (the Libro leaves the Biblioteca), unless a restore waits here', async () => {
     const first = serverRow(remote, 1);
     const second = serverRow(remote, 2, { deleted_at: '2026-12-29T10:00:00+00:00' });
@@ -306,7 +339,7 @@ describe.each(VARIANTS)('download of user_books, %s', (_name, enqueueWrite) => {
     expect(remote.userBookReads[0]).toEqual([0, 100]);
     expect(
       await db.getFirstAsync('SELECT cursor, schema_version FROM sync_cursors', []),
-    ).toEqual({ cursor: 1, schema_version: 1 });
+    ).toEqual({ cursor: 1, schema_version: SYNC_SCHEMA_VERSION });
   });
 
   it('fails with sync_unknown when a page does not move the cursor forward (never loops)', async () => {
@@ -390,6 +423,11 @@ describe('download over Supabase (PostgREST)', () => {
       ['order', 'server_seq', { ascending: true }],
       ['limit', 50],
     ]);
+  });
+
+  it('asks for the Prestado columns too (Historia 3.1)', () => {
+    expect(PULL_USER_BOOK_COLUMNS).toContain('loaned_to');
+    expect(PULL_USER_BOOK_COLUMNS).toContain('loaned_since');
   });
 
   it('asks for the Libros by id with their authors in order', async () => {

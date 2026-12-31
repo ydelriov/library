@@ -25,7 +25,7 @@ export const USER_BOOKS_CURSOR = 'user_books';
 
 /** Columns of `user_books` the download asks for (the server's row as it is). */
 export const PULL_USER_BOOK_COLUMNS =
-  'id, user_id, book_id, status, created_at, client_updated_at, field_clock, server_seq, deleted_at';
+  'id, user_id, book_id, status, created_at, client_updated_at, field_clock, server_seq, deleted_at, loaned_to, loaned_since';
 
 /** A Libro of the Catálogo with its authors in order (RLS: only Libros the Reader may read). */
 export const PULL_BOOK_COLUMNS =
@@ -184,8 +184,12 @@ async function missingBooks(db: Database, userId: string): Promise<string[]> {
   return rows.map((row) => row.book_id);
 }
 
-/** Columns of `user_books` the download writes (the server's value unless pending here). */
-const MERGED_COLUMNS = ['status', 'deleted_at', 'book_id', 'created_at'] as const;
+/**
+ * Columns of `user_books` the download writes (the server's value unless pending here). Prestado
+ * (Historia 3.1): `loaned_to` and `loaned_since` are always written together, so they are pending
+ * (or not) together too.
+ */
+const MERGED_COLUMNS = ['status', 'deleted_at', 'book_id', 'created_at', 'loaned_to', 'loaned_since'] as const;
 
 function parseClock(value: unknown): Record<string, string> {
   if (typeof value !== 'string') return {};
@@ -209,6 +213,10 @@ function columnValue(row: UserBook, name: (typeof MERGED_COLUMNS)[number]): SqlV
       return row.bookId;
     case 'created_at':
       return row.createdAt;
+    case 'loaned_to':
+      return row.loan?.to ?? null;
+    case 'loaned_since':
+      return row.loan?.since ?? null;
   }
 }
 
@@ -224,7 +232,7 @@ async function otherRowFor(tx: WriteTransaction, row: UserBook): Promise<boolean
 /**
  * Merges one server row into the local database (Design Notes of Historia 2.5): a new row takes
  * everything from the server; an existing one takes each column (`status`, `deleted_at`, `book_id`,
- * `created_at`) and its clock from the server unless the outbox still holds a change of it here —
+ * `created_at`, `loaned_to`, `loaned_since`) and its clock from the server unless the outbox still holds a change of it here —
  * that one stays and the upload settles it by LWW. So a remote `deleted_at` applies unless a
  * `restore` (or a delete) waits here. `server_seq` is always the server's. Never writes the outbox.
  * A row that would break `UNIQUE (user_id, book_id)` (another local row for the same Libro) is not
@@ -239,8 +247,9 @@ async function mergeUserBook(tx: WriteTransaction, row: UserBook): Promise<boole
     if (await otherRowFor(tx, row)) return false;
     await tx.db.runAsync(
       `INSERT INTO user_books
-         (id, user_id, book_id, status, created_at, client_updated_at, field_clock, server_seq, deleted_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         (id, user_id, book_id, status, created_at, client_updated_at, field_clock, server_seq, deleted_at,
+          loaned_to, loaned_since)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         row.id,
         row.userId,
@@ -251,6 +260,8 @@ async function mergeUserBook(tx: WriteTransaction, row: UserBook): Promise<boole
         JSON.stringify(row.fieldClock),
         row.serverSeq,
         row.deletedAt,
+        row.loan?.to ?? null,
+        row.loan?.since ?? null,
       ],
     );
     return true;

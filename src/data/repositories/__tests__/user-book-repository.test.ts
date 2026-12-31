@@ -362,3 +362,124 @@ it('a link that is not an id reads as nothing and removes nothing', async () => 
   expect(await repository.getCatalogBook(' ')).toEqual({ ok: true, value: null });
   expect(await repository.removeFromLibrary('a:b')).toMatchObject({ ok: false, error: { code: 'library_row_missing' } });
 });
+
+describe.each([
+  ['native queue', nativeEnqueueWrite],
+  ['web queue', webEnqueueWrite],
+])('Prestado (Historia 3.1) with the %s', (_name, enqueue) => {
+  const id = userBookId(USER, BOOK.id);
+  const ANA = { to: 'Ana', since: '2026-12-30' };
+
+  async function withBook(status: 'own' | 'want' | 'read' = 'own') {
+    const setup_ = await setup(enqueue);
+    await setup_.repository.saveBook(BOOK, status);
+    await setup_.db.runAsync('DELETE FROM outbox', []);
+    return setup_;
+  }
+
+  it('marks a Libro as Prestado: both columns in one entry, with their clock; read back as the row’s loan', async () => {
+    const { db, repository } = await withBook();
+    expect(await repository.setLoan(BOOK.id, { to: '  Ana \n ', since: '2026-12-30' })).toEqual({
+      ok: true,
+      value: { userBookId: id, change: 'loaned', previous: null },
+    });
+    const entries = await outbox(db);
+    expect(entries).toHaveLength(1);
+    expect(entries[0]).toMatchObject({ op: 'upsert', row_id: id });
+    expect(JSON.parse(entries[0].columns)).toEqual({ loaned_to: 'Ana', loaned_since: '2026-12-30' });
+    const row = await db.getFirstAsync<{ field_clock: string }>('SELECT field_clock FROM user_books', []);
+    const clock = JSON.parse(row!.field_clock) as Record<string, string>;
+    expect(clock.loaned_to).toBe(clock.loaned_since);
+    expect(await repository.getByBookId(BOOK.id)).toMatchObject({ ok: true, value: { loan: ANA } });
+    const library = await repository.listLibrary();
+    expect(library.ok && library.value[0].userBook.loan).toEqual(ANA);
+  });
+
+  it('changes who has it, writes nothing for the same Prestado, and returns it (both null in one write)', async () => {
+    const { db, repository } = await withBook();
+    await repository.setLoan(BOOK.id, ANA);
+    expect(await repository.setLoan(BOOK.id, ANA)).toMatchObject({ ok: true, value: { change: 'unchanged' } });
+    expect(await repository.setLoan(BOOK.id, { to: 'Ana María', since: ANA.since })).toMatchObject({
+      ok: true,
+      value: { change: 'loaned', previous: ANA },
+    });
+    expect(await repository.clearLoan(BOOK.id)).toMatchObject({
+      ok: true,
+      value: { change: 'returned', previous: { to: 'Ana María', since: ANA.since } },
+    });
+    expect(await repository.clearLoan(BOOK.id)).toMatchObject({ ok: true, value: { change: 'unchanged', previous: null } });
+    const columns = (await outbox(db)).map((entry) => JSON.parse(entry.columns));
+    expect(columns).toEqual([
+      { loaned_to: 'Ana', loaned_since: ANA.since },
+      { loaned_to: 'Ana María', loaned_since: ANA.since },
+      { loaned_to: null, loaned_since: null },
+    ]);
+    expect(await repository.getByBookId(BOOK.id)).toMatchObject({ ok: true, value: { loan: null } });
+  });
+
+  it('refuses an invalid Prestado (loan_invalid) and one in Quiero or Abandonado (loan_not_allowed)', async () => {
+    const { db, repository } = await withBook('want');
+    expect(await repository.setLoan(BOOK.id, ANA)).toMatchObject({ ok: false, error: { code: 'loan_not_allowed' } });
+    expect(await repository.setLoan(BOOK.id, { to: '   ', since: ANA.since })).toMatchObject({
+      ok: false,
+      error: { code: 'loan_invalid' },
+    });
+    expect(await repository.setLoan(BOOK.id, { to: 'Ana', since: '2999-01-01' })).toMatchObject({
+      ok: false,
+      error: { code: 'loan_invalid' },
+    });
+    expect(await repository.setLoan(OTHER.id, ANA)).toMatchObject({ ok: false, error: { code: 'library_row_missing' } });
+    expect(await outbox(db)).toEqual([]);
+  });
+
+  it('moving to Quiero or Abandonado clears the Prestado in the same entry; the undo writes both back', async () => {
+    const { db, repository } = await withBook('own');
+    await repository.setLoan(BOOK.id, ANA);
+    await db.runAsync('DELETE FROM outbox', []);
+    expect(await repository.setStatus(BOOK.id, 'want')).toEqual({
+      ok: true,
+      value: { userBookId: id, change: 'status', clearedLoan: ANA },
+    });
+    let entries = await outbox(db);
+    expect(entries).toHaveLength(1);
+    expect(JSON.parse(entries[0].columns)).toEqual({ status: 'want', loaned_to: null, loaned_since: null });
+    expect(await repository.getByBookId(BOOK.id)).toMatchObject({ ok: true, value: { status: 'want', loan: null } });
+
+    // «Deshacer»: Estado and Prestado back in one entry.
+    expect(await repository.setStatus(BOOK.id, 'own', ANA)).toEqual({ ok: true, value: { userBookId: id, change: 'status' } });
+    entries = await outbox(db);
+    expect(entries).toHaveLength(2);
+    expect(JSON.parse(entries[1].columns)).toEqual({ status: 'own', loaned_to: 'Ana', loaned_since: ANA.since });
+    expect(await repository.getByBookId(BOOK.id)).toMatchObject({ ok: true, value: { status: 'own', loan: ANA } });
+
+    // Between Tengo, Leyendo and Leído the Prestado stays, untouched.
+    expect(await repository.setStatus(BOOK.id, 'read')).toEqual({ ok: true, value: { userBookId: id, change: 'status' } });
+    expect(JSON.parse((await outbox(db))[2].columns)).toEqual({ status: 'read' });
+    expect(await repository.setStatus(BOOK.id, 'abandoned')).toMatchObject({ ok: true, value: { clearedLoan: ANA } });
+  });
+
+  it('removing a Libro keeps its Prestado columns untouched (only deleted_at)', async () => {
+    const { db, repository } = await withBook('read');
+    await repository.setLoan(BOOK.id, ANA);
+    await repository.removeFromLibrary(BOOK.id);
+    expect(await db.getFirstAsync('SELECT loaned_to FROM user_books', [])).toEqual({ loaned_to: 'Ana' });
+    expect(await repository.setLoan(BOOK.id, ANA)).toMatchObject({ ok: false, error: { code: 'library_row_missing' } });
+  });
+});
+
+it('the write queue refuses a Prestado column without the other one, and unknown user_books columns', async () => {
+  const db = openNodeDatabase();
+  await migrate(db);
+  const repository = createLocalUserBookRepository(db, USER, nativeEnqueueWrite);
+  await repository.saveBook(BOOK, 'own');
+  const id = userBookId(USER, BOOK.id);
+  const half = await nativeEnqueueWrite(db, (tx) =>
+    tx.writeRow({ table: 'user_books', id, op: 'upsert', changes: { loaned_to: 'Ana' } }),
+  );
+  expect(half).toMatchObject({ ok: false, error: { code: 'db_write_failed' } });
+  const unknown = await nativeEnqueueWrite(db, (tx) =>
+    tx.writeRow({ table: 'user_books', id, op: 'upsert', changes: { pages: 3 } }),
+  );
+  expect(unknown).toMatchObject({ ok: false, error: { code: 'db_write_failed' } });
+  expect(await db.getFirstAsync('SELECT loaned_to FROM user_books', [])).toEqual({ loaned_to: null });
+});

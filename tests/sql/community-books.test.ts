@@ -107,6 +107,8 @@ beforeAll(async () => {
   await db.exec(migration('_catalog.sql'));
   await db.exec(migration('_user_books_sync.sql'));
   await db.exec(migration('_community_books.sql'));
+  // sync_push of the current protocol version (Historia 3.1).
+  await db.exec(migration('_loans.sql'));
 });
 
 afterAll(async () => {

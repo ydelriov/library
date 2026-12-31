@@ -2,7 +2,7 @@
 title: 'Historia 3.1: Marcar un Libro como Prestado'
 type: 'feature'
 created: '2026-12-31'
-status: 'in-progress'
+status: 'in-review'
 baseline_revision: '3dcea15fc1cea59a982ea35fb19fe5f8e3b963c7'
 review_loop_iteration: 0
 followup_review_recommended: false
@@ -58,15 +58,15 @@ deferred: []
 ## Tasks & Acceptance
 
 **Execution:**
-- [ ] migración Postgres `<ts>_loans.sql` (columnas con checks, `sync_apply_user_book`/`sync_entry_status` con `loaned_to`/`loaned_since`) + PGlite/pgTAP -- servidor
-- [ ] migración SQLite `0005-loans.ts` + prueba -- base local
-- [ ] repositorio local y online + hooks (`useLoan`, `useSetLoan`, `useClearLoan`); `setStatus` a Quiero/Abandonado limpia la marca en la misma escritura -- datos
-- [ ] bajada con las columnas y fusión -- sync
-- [ ] `src/features/loan/` -- `LoanRow` y `LoanSheet` (nombre, fecha, Guardar, «Ya me lo devolvieron»), montados en la Ficha -- UI
-- [ ] Toast con Deshacer al quitar la marca o al cambiar a Quiero/Abandonado -- UI
-- [ ] filtro «Prestados» y fila con «Prestado a …» -- Biblioteca
-- [ ] i18n; prueba de privacidad (eventos de analítica y logs sin el nombre) -- privacidad
-- [ ] `tests/web/web-smoke.test.mjs` (OPFS y online): marcar, ver en la Ficha y en el filtro, devolver con Deshacer, cambiar a Quiero quita la marca con Deshacer que la restaura, entrada en `sync_push` con las columnas -- navegador
+- [x] migración Postgres `<ts>_loans.sql` (columnas con checks, `sync_apply_user_book`/`sync_entry_status` con `loaned_to`/`loaned_since`) + PGlite/pgTAP -- servidor
+- [x] migración SQLite `0005-loans.ts` + prueba -- base local
+- [x] repositorio local y online + hooks (`useLoan`, `useSetLoan`, `useClearLoan`); `setStatus` a Quiero/Abandonado limpia la marca en la misma escritura -- datos
+- [x] bajada con las columnas y fusión -- sync
+- [x] `src/features/loan/` -- `LoanRow` y `LoanSheet` (nombre, fecha, Guardar, «Ya me lo devolvieron»), montados en la Ficha -- UI
+- [x] Toast con Deshacer al quitar la marca o al cambiar a Quiero/Abandonado -- UI
+- [x] filtro «Prestados» y fila con «Prestado a …» -- Biblioteca
+- [x] i18n; prueba de privacidad (eventos de analítica y logs sin el nombre) -- privacidad
+- [x] `tests/web/web-smoke.test.mjs` (OPFS y online): marcar, ver en la Ficha y en el filtro, devolver con Deshacer, cambiar a Quiero quita la marca con Deshacer que la restaura, entrada en `sync_push` con las columnas -- navegador
 
 **Acceptance Criteria:**
 - Given `npm run lint`, `npm test`, `npm run typecheck`, `npm run test:functions`, `npm run test:web`, when se ejecutan, then pasan.

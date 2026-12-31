@@ -5,6 +5,7 @@ import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { useDatabaseState } from '@/data/hooks/use-database-mode';
 import { useLibrary } from '@/data/hooks/use-library';
 import { useInitialPull, useSignInAgain, useSyncStatus } from '@/data/hooks/use-sync-status';
+import { loanDateParts, localDate } from '@/domain/loan';
 import type { LibraryEntry } from '@/domain/user-book';
 import { BookRow, BookRowList } from '@/ui/BookRow';
 import { Button } from '@/ui/Button';
@@ -17,6 +18,8 @@ import { useColors } from '@/ui/theme';
 import { spacing } from '@/ui/tokens';
 
 import {
+  inFilter,
+  isLoaned,
   LIBRARY_FILTERS,
   rememberedFilter,
   rememberFilter,
@@ -71,6 +74,10 @@ const TOAST_SCOPE = 'biblioteca';
  * disabled with its reason.
  *
  * Historia 2.8: touching a row (not its «…») opens its Ficha del libro.
+ *
+ * Historia 3.1: a «Prestados» chip after the Estados (a single choice like them, remembered the same
+ * way) lists the Libros Prestados in Tengo, Leyendo or Leído; each of its rows also says who has it
+ * and since when («Prestado a Ana desde el 3 de enero»).
  */
 export function LibraryScreen({ onAdd, onOpen, bookHref }: LibraryScreenProps) {
   const { t } = useTranslation();
@@ -104,16 +111,28 @@ export function LibraryScreen({ onAdd, onOpen, bookHref }: LibraryScreenProps) {
     targets,
     // The row leaves the chosen chip: the chips take the Reader back once it is gone.
     onChanged: (bookId, next) => {
-      if (filter !== 'all' && filter !== next) setLeaving(bookId);
+      // «Prestados»: a Libro moved to Quiero or Abandonado loses its Prestado, so it leaves.
+      if (!inFilter(filter, next, filter === 'loaned')) setLeaving(bookId);
     },
   });
   const { labels, offline, offlineId } = change;
   const shownFailure = change.failure;
 
   const filterLabel = useCallback(
-    (value: LibraryFilter) => (value === 'all' ? t('biblioteca.filterAll') : labels[value]),
+    (value: LibraryFilter) =>
+      value === 'all' ? t('biblioteca.filterAll') : value === 'loaned' ? t('biblioteca.filterLoaned') : labels[value],
     [labels, t],
   );
+
+  /** «Prestado a Ana desde el 3 de enero» of a row (Historia 3.1), or null. */
+  const loanLine = (entry: LibraryEntry, today: string): string | null => {
+    const loan = entry.userBook.loan;
+    if (!loan || !isLoaned(entry)) return null;
+    const { day, month, year } = loanDateParts(loan.since, today);
+    const name = t(`loan.months.${month}`);
+    const date = year === null ? t('loan.date', { day, month: name }) : t('loan.dateWithYear', { day, month: name, year });
+    return t('loan.rowValue', { name: loan.to, date });
+  };
 
   const deadNotice =
     dead > 0 || sessionExpired ? (
@@ -232,7 +251,10 @@ export function LibraryScreen({ onAdd, onOpen, bookHref }: LibraryScreenProps) {
   const result = (value: LibraryFilter) =>
     value === 'all'
       ? t('biblioteca.filterResultAll', { count: counts.all })
-      : t('biblioteca.filterResult', { label: filterLabel(value), count: counts[value] });
+      : value === 'loaned'
+        ? t('biblioteca.filterResultLoaned', { count: counts.loaned })
+        : t('biblioteca.filterResult', { label: filterLabel(value), count: counts[value] });
+  const today = localDate(new Date());
 
   return (
     <>
@@ -252,7 +274,9 @@ export function LibraryScreen({ onAdd, onOpen, bookHref }: LibraryScreenProps) {
       {visible.length === 0 ? (
         <View style={styles.filterEmpty}>
           <Text variant="body" color="inkSecondary">
-            {t('biblioteca.filterEmpty', { status: filterLabel(filter) })}
+            {filter === 'loaned'
+              ? t('biblioteca.filterEmptyLoaned')
+              : t('biblioteca.filterEmpty', { status: filterLabel(filter) })}
           </Text>
           <Button
             variant="secondary"
@@ -266,21 +290,23 @@ export function LibraryScreen({ onAdd, onOpen, bookHref }: LibraryScreenProps) {
           {visible.map((entry) => {
             const statusLabel = labels[entry.userBook.status];
             const author = entry.authors.join(', ');
+            // In «Prestados», each row says who has it and since when (Historia 3.1).
+            const note = filter === 'loaned' ? loanLine(entry, today) : null;
+            const rowLabel = author
+              ? t('biblioteca.rowLabel', { title: entry.title, author, status: statusLabel })
+              : t('biblioteca.rowLabelNoAuthor', { title: entry.title, status: statusLabel });
             return (
               <BookRow
                 key={entry.userBook.id}
                 title={entry.title}
                 meta={metaLine(entry)}
+                note={note}
                 author={author || null}
                 coverUrl={entry.coverUrl}
                 language={entry.language}
                 status={entry.userBook.status}
                 statusLabel={statusLabel}
-                accessibilityLabel={
-                  author
-                    ? t('biblioteca.rowLabel', { title: entry.title, author, status: statusLabel })
-                    : t('biblioteca.rowLabelNoAuthor', { title: entry.title, status: statusLabel })
-                }
+                accessibilityLabel={note ? `${rowLabel}, ${note}` : rowLabel}
                 action={{
                   label: t('biblioteca.changeStatus'),
                   buttonLabel: t('biblioteca.changeStatusOf', { title: entry.title }),

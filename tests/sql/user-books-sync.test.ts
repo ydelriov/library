@@ -13,7 +13,7 @@ import { SYNC_SCHEMA_VERSION } from '../../src/data/sync/schema-version';
 import { bookIdFromIsbn13, USER_BOOK_NAMESPACE, userBookId } from '../../src/domain/ids';
 import idsCases from '../fixtures/ids-cases.json';
 
-// Runs the real migrations (profiles_consents → catalog → user_books_sync) on an in-memory Postgres
+// Runs the real migrations (profiles_consents → catalog → user_books_sync → loans) on an in-memory Postgres
 // (PGlite) with a minimal copy of what Supabase provides. The same checks run with pgTAP in
 // supabase/tests/user_books_sync.test.sql. See tests/sql/apple-tokens.test.ts for why `npm test`
 // runs Jest with --experimental-vm-modules.
@@ -85,6 +85,8 @@ beforeAll(async () => {
   await db.exec(migration('_profiles_consents.sql'));
   await db.exec(migration('_catalog.sql'));
   await db.exec(migration('_user_books_sync.sql'));
+  // Historia 3.1: Prestado columns and the functions that take them (sync_push version 2).
+  await db.exec(migration('_loans.sql'));
 });
 
 afterAll(async () => {
@@ -173,10 +175,15 @@ interface StoredRow {
   field_clock: Record<string, string>;
   server_seq: string;
   deleted_at: Date | null;
+  loaned_to: string | null;
+  loaned_since: string | null;
 }
 
 async function stored(id = ROW): Promise<StoredRow | undefined> {
-  const { rows } = await db.query<StoredRow>('select * from public.user_books where id = $1', [id]);
+  const { rows } = await db.query<StoredRow>(
+    `select *, loaned_since::text as loaned_since from public.user_books where id = $1`,
+    [id],
+  );
   return rows[0];
 }
 
@@ -500,5 +507,127 @@ describe('app_config', () => {
     });
     await expect(asRole('anon', 'select * from public.app_config')).rejects.toMatchObject({ code: '42501' });
     await expect(db.query('insert into public.app_config (id) values (2)')).rejects.toMatchObject({ code: '23514' });
+  });
+});
+
+describe('Prestado (Historia 3.1)', () => {
+  /** The outbox entry of marking or clearing the Prestado (both columns, one clock). */
+  function loan(seq: number, to: string | null, since: string | null, at: string, extra: Record<string, string> = {}): PushEntry {
+    return pushEntry({
+      seq,
+      table: 'user_books',
+      rowId: ROW,
+      op: 'upsert',
+      columns: { ...extra, loaned_to: to, loaned_since: since },
+      createdAt: at,
+    });
+  }
+
+  beforeEach(async () => {
+    await push([created(1, T1, { status: 'read' })]);
+  });
+
+  it('adds the columns with no Prestado on existing rows', async () => {
+    expect(await stored()).toMatchObject({ loaned_to: null, loaned_since: null });
+  });
+
+  it('marks, changes and clears the Prestado with the clock of each column', async () => {
+    expect(await push([loan(2, 'Ana', '2026-05-30', T2)])).toEqual({ results: [{ seq: 2, status: 'applied' }] });
+    let row = await stored();
+    expect(row).toMatchObject({ loaned_to: 'Ana', loaned_since: '2026-05-30', status: 'read' });
+    expect(row!.field_clock).toMatchObject({ loaned_to: T2, loaned_since: T2, status: T1 });
+    expect(row!.client_updated_at.toISOString()).toBe(T2);
+
+    expect(await push([loan(3, 'Ana María', '2026-05-30', T3)])).toEqual({ results: [{ seq: 3, status: 'applied' }] });
+    expect((await stored())!.loaned_to).toBe('Ana María');
+
+    expect(await push([loan(4, null, null, '2026-06-01T10:20:00.000Z')])).toEqual({
+      results: [{ seq: 4, status: 'applied' }],
+    });
+    row = await stored();
+    expect(row).toMatchObject({ loaned_to: null, loaned_since: null });
+  });
+
+  it('is idempotent and LWW: an older Prestado is stale, the same entry twice changes nothing', async () => {
+    const batch = [loan(2, 'Ana', '2026-05-30', T3)];
+    expect(await push(batch)).toEqual({ results: [{ seq: 2, status: 'applied' }] });
+    const after = await stored();
+    expect(await push(batch)).toEqual({ results: [{ seq: 2, status: 'applied' }] });
+    expect(await stored()).toEqual(after);
+    // Another phone cleared it earlier: it loses.
+    expect(await push([loan(7, null, null, T2)])).toEqual({ results: [{ seq: 7, status: 'stale' }] });
+    expect(await stored()).toMatchObject({ loaned_to: 'Ana', loaned_since: '2026-05-30' });
+  });
+
+  it('changes the Estado and clears the Prestado in one entry (Quiero / Abandonado)', async () => {
+    await push([loan(2, 'Ana', '2026-05-30', T2)]);
+    expect(await push([loan(3, null, null, T3, { status: 'want' })])).toEqual({ results: [{ seq: 3, status: 'applied' }] });
+    expect(await stored()).toMatchObject({ status: 'want', loaned_to: null, loaned_since: null });
+    // «Deshacer»: both back in one entry.
+    const undo = loan(4, 'Ana', '2026-05-30', '2026-06-01T10:20:00.000Z', { status: 'read' });
+    expect(await push([undo])).toEqual({ results: [{ seq: 4, status: 'applied' }] });
+    expect(await stored()).toMatchObject({ status: 'read', loaned_to: 'Ana', loaned_since: '2026-05-30' });
+  });
+
+  it('merges a Prestado from one phone with an Estado from another (LWW per column)', async () => {
+    await push([loan(2, 'Ana', '2026-05-30', T3)]);
+    await push([statusChange(3, 'own', T2)]);
+    expect(await stored()).toMatchObject({ status: 'own', loaned_to: 'Ana', loaned_since: '2026-05-30' });
+  });
+
+  it('rejects an invalid Prestado with a stable code and keeps the row as it was', async () => {
+    const tomorrow = await db.query<{ day: string }>(
+      `select ((now() at time zone 'UTC')::date + 2)::text as day`,
+    );
+    const result = await push([
+      loan(2, '', '2026-05-30', T2),
+      loan(3, ' Ana', '2026-05-30', T2),
+      loan(4, 'A'.repeat(101), '2026-05-30', T2),
+      loan(5, 'Ana', tomorrow.rows[0].day, T2),
+      loan(6, 'Ana', '30/05/2026', T2),
+      loan(7, 'Ana', '2026-02-30', T2),
+      loan(8, 'Ana', null, T2),
+      loan(9, null, '2026-05-30', T2),
+      pushEntry({ seq: 10, table: 'user_books', rowId: ROW, op: 'upsert', columns: { loaned_to: 'Ana' }, createdAt: T2 }),
+      { ...loan(11, 'Ana', '2026-05-30', T2), field_clock: { loaned_to: T2, loaned_since: T3 } },
+      { ...loan(12, 'Ana', '2026-05-30', T2), columns: { loaned_to: 5, loaned_since: '2026-05-30' } } as unknown as PushEntry,
+      loan(13, 'A'.repeat(100), '2026-05-30', T2),
+    ]);
+    expect(result).toEqual({
+      results: [
+        { seq: 2, status: 'rejected', code: 'invalid_value' },
+        { seq: 3, status: 'rejected', code: 'invalid_value' },
+        { seq: 4, status: 'rejected', code: 'invalid_value' },
+        { seq: 5, status: 'rejected', code: 'invalid_value' },
+        { seq: 6, status: 'rejected', code: 'invalid_value' },
+        { seq: 7, status: 'rejected', code: 'invalid_value' },
+        { seq: 8, status: 'rejected', code: 'invalid_value' },
+        { seq: 9, status: 'rejected', code: 'invalid_value' },
+        { seq: 10, status: 'rejected', code: 'invalid_entry' },
+        { seq: 11, status: 'rejected', code: 'invalid_entry' },
+        { seq: 12, status: 'rejected', code: 'invalid_value' },
+        { seq: 13, status: 'applied' },
+      ],
+    });
+    expect((await stored())!.loaned_to).toBe('A'.repeat(100));
+  });
+
+  it('keeps both columns together in the table itself (direct writes as the owner)', async () => {
+    await expect(db.query(`update public.user_books set loaned_to = 'Ana' where id = $1`, [ROW])).rejects.toMatchObject({
+      code: '23514',
+    });
+    await expect(
+      db.query(`update public.user_books set loaned_to = ' Ana ', loaned_since = '2026-05-30' where id = $1`, [ROW]),
+    ).rejects.toMatchObject({ code: '23514' });
+  });
+
+  it('accepts an app of the previous protocol version (it uploads without Prestado)', async () => {
+    expect(await push([statusChange(2, 'own', T2)], READER, 1)).toEqual({ results: [{ seq: 2, status: 'applied' }] });
+  });
+
+  it('lets only the Reader read their Prestado (RLS)', async () => {
+    await push([loan(2, 'Ana', '2026-05-30', T2)]);
+    expect(await asRole('authenticated', 'select loaned_to from public.user_books')).toEqual([{ loaned_to: 'Ana' }]);
+    expect(await asRole('authenticated', 'select loaned_to from public.user_books', OTHER)).toEqual([]);
   });
 });

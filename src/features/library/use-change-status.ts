@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { useOnline } from '@/data/hooks/use-connectivity';
 import { useDatabaseState } from '@/data/hooks/use-database-mode';
 import { useReadUserBook, useSetStatus } from '@/data/hooks/use-user-book';
+import type { Loan } from '@/domain/loan';
 import { READING_STATUSES, type ReadingStatus } from '@/domain/reading-status';
 import type { AppErrorCode } from '@/domain/result';
 import type { StatusSheetProps } from '@/ui/StatusSheet';
@@ -62,6 +63,10 @@ export const RETRIABLE: readonly AppErrorCode[] = ['db_write_failed', 'db_unavai
  * «Reintentar» when it may work again; online only without connection, the Hoja shows why and saves
  * nothing. Results of a write overtaken by a newer one, or of another Reader, are dropped; another
  * Reader on the screen loses the previous one's Toast.
+ *
+ * Historia 3.1: leaving Tengo, Leyendo and Leído removes the Prestado in the same write; the Toast
+ * says so («Guardado en Quiero. Se quitó el préstamo.») and «Deshacer» writes back the previous
+ * Estado and the Prestado together.
  */
 export function useChangeStatus({ scope, targets, onChanged }: UseChangeStatusOptions): ChangeStatus {
   const { t } = useTranslation();
@@ -110,12 +115,19 @@ export function useChangeStatus({ scope, targets, onChanged }: UseChangeStatusOp
     hideToast(live.current.toastId);
   }, [userId]);
 
-  async function writeStatus(bookId: string, next: ReadingStatus, undoTo: ReadingStatus | null, isUndo = false) {
+  async function writeStatus(
+    bookId: string,
+    next: ReadingStatus,
+    undoTo: ReadingStatus | null,
+    isUndo = false,
+    restoreLoan: Loan | null = null,
+  ) {
     const state = live.current;
     const owner = state.userId;
     const seq = ++state.seq;
     if (state.mounted) setFailure(null);
-    const result = await setStatus(bookId, next);
+    // With a Prestado to give back («Deshacer» of a change that removed it), in the same write.
+    const result = restoreLoan ? await setStatus(bookId, next, restoreLoan) : await setStatus(bookId, next);
     if (seq !== state.seq || state.userId !== owner) return;
     if (!result.ok) {
       const code = result.error.code;
@@ -123,7 +135,7 @@ export function useChangeStatus({ scope, targets, onChanged }: UseChangeStatusOp
         setFailure({
           owner,
           code,
-          retry: RETRIABLE.includes(code) ? () => void writeStatus(bookId, next, undoTo, isUndo) : null,
+          retry: RETRIABLE.includes(code) ? () => void writeStatus(bookId, next, undoTo, isUndo, restoreLoan) : null,
         });
       } else if (isUndo) {
         // No screen to show the notice: a failed «Deshacer» still says so.
@@ -135,16 +147,21 @@ export function useChangeStatus({ scope, targets, onChanged }: UseChangeStatusOp
     if (state.mounted) state.onChanged?.(bookId, next);
     const label = labels[next];
     const shortcut = undoShortcutLabel();
-    state.toastId = showToast(t('biblioteca.savedIn', { status: label }), label, {
+    // The Prestado left with the Estado: said in the Toast, and «Deshacer» gives both back.
+    const cleared = result.value.clearedLoan ?? null;
+    const text = cleared
+      ? t('loan.savedInCleared', { status: label })
+      : t('biblioteca.savedIn', { status: label });
+    state.toastId = showToast(text, label, {
       scope,
       action: undoTo
         ? {
             label: t('biblioteca.undo'),
-            hint: t('biblioteca.undoHint'),
+            hint: cleared ? t('loan.undoStatusHint') : t('biblioteca.undoHint'),
             available: shortcut
               ? t('biblioteca.undoAvailableShortcut', { shortcut })
               : t('biblioteca.undoAvailable'),
-            onPress: () => void undo(bookId, next, undoTo, owner),
+            onPress: () => void undo(bookId, next, undoTo, owner, cleared),
           }
         : undefined,
     });
@@ -154,7 +171,13 @@ export function useChangeStatus({ scope, targets, onChanged }: UseChangeStatusOp
    * «Deshacer»: only if the Libro is still in `announced`, for the same Reader. With the screen
    * gone (its list no longer follows the changes) the row is read again first.
    */
-  async function undo(bookId: string, announced: ReadingStatus, previous: ReadingStatus, owner: string | null) {
+  async function undo(
+    bookId: string,
+    announced: ReadingStatus,
+    previous: ReadingStatus,
+    owner: string | null,
+    loan: Loan | null,
+  ) {
     const state = live.current;
     if (state.userId !== owner) return;
     let current: ReadingStatus | null;
@@ -169,7 +192,7 @@ export function useChangeStatus({ scope, targets, onChanged }: UseChangeStatusOp
       state.toastId = showToast(t('biblioteca.undoSkipped'), undefined, { scope });
       return;
     }
-    void writeStatus(bookId, previous, null, true);
+    void writeStatus(bookId, previous, null, true, loan);
   }
 
   const choose = (status: ReadingStatus) => {
