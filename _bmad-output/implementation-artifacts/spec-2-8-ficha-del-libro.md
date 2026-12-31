@@ -2,7 +2,8 @@
 title: 'Historia 2.8: Ficha del libro'
 type: 'feature'
 created: '2026-12-31'
-status: 'draft'
+status: 'in-progress'
+baseline_revision: '89e9cb39d2321b42c77ac55365bdb95ac0afee62'
 review_loop_iteration: 0
 followup_review_recommended: false
 context:
