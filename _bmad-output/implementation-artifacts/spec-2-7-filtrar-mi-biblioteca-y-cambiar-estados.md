@@ -1,16 +1,32 @@
 ---
 title: 'Historia 2.7: Filtrar mi Biblioteca y cambiar Estados'
-type: 'feature'
+type: feature
 created: '2026-12-31'
-status: 'in-review'
-baseline_revision: '1cd84b96f06fad08468c054c22959922f6ddc649'
+status: done
+baseline_revision: 1cd84b96f06fad08468c054c22959922f6ddc649
 review_loop_iteration: 0
 followup_review_recommended: false
 context:
-  - '{project-root}/_bmad-output/implementation-artifacts/epic-2-context.md'
-  - '{project-root}/_bmad-output/planning-artifacts/ux-designs/ux-library-2026-12-29/DESIGN.md'
-  - '{project-root}/_bmad-output/planning-artifacts/ux-designs/ux-library-2026-12-29/EXPERIENCE.md'
-deferred: []
+- '{project-root}/_bmad-output/implementation-artifacts/epic-2-context.md'
+- '{project-root}/_bmad-output/planning-artifacts/ux-designs/ux-library-2026-12-29/DESIGN.md'
+- '{project-root}/_bmad-output/planning-artifacts/ux-designs/ux-library-2026-12-29/EXPERIENCE.md'
+deferred:
+- summary: Probar el gesto de deslizar y el cierre por desplazamiento en dispositivos reales.
+  evidence: Solo pruebas con PanResponder simulado.
+  location: src/ui/BookRow.tsx
+  severity: medium
+- summary: StatusSelector de Agregar usa focusable (ignorado en web); Button deshabilitado deja de ser enfocable en web.
+  evidence: Previos a 2.7.
+  location: src/ui
+  severity: low
+- summary: Cuadrícula de Tarjetas desde 1024 px; Toast que no tape el foco en web.
+  evidence: Opcional en la spec.
+  location: src/features/library
+  severity: low
+- summary: Esc del Toast en web y tiempo de Android sin prueba.
+  evidence: Rutas secundarias.
+  location: src/ui/Toast.tsx
+  severity: low
 ---
 
 <intent-contract>
@@ -71,6 +87,25 @@ deferred: []
 
 ## Review Triage Log
 
+### 2026-12-31 — Review pass
+- verdicts: 34 findings — high 2, medium 12, low 9, false 1, descriptive 10 (+4 deferred)
+- findings:
+  - `[high]` `[patch]` setStatus podía revivir un Libro borrado (EC) — solo actualiza filas vigentes; library_row_missing.
+  - `[high]` `[patch]` Deshacer sobrescribía cambios más nuevos y no estaba ligado al Lector (BH, EC) — verifica el Estado actual, secuencia de escrituras, Toast con alcance.
+  - `[medium]` `[patch]` Esc y Ctrl/Cmd+Z globales (BH, EC, VG) — respetan modales y alcance; atajo anunciado en web.
+  - `[medium]` `[patch]` Reintentar sin guarda offline y para errores no reintentables; avisos ocultos con lista vacía (EC) — corregidos.
+  - `[medium]` `[patch]` Fallo de deshacer tras desmontar perdido (BH, EC) — Toast con el error.
+  - `[medium]` `[patch]` Foco perdido cuando la fila sale del filtro (BH) — foco al chip; anuncio en nativo.
+  - `[medium]` `[patch]` Acción deshabilitada muda en lectores nativos (BH) — anuncia el motivo.
+  - `[medium]` `[patch]` Deslizar sin pruebas y varias filas abiertas (BH, EC, VG) — BookRowList y pruebas del PanResponder.
+  - `[medium]` `[patch]` Chip recordado fuera de vista, anuncios repetidos mudos, opciones vacías; teclado sin pruebas (BH, EC) — corregidos con pruebas.
+  - `[medium]` `[patch]` Cambio de Lector con la pantalla montada (VG) — prueba.
+  - `[medium]` `[patch]` Banner duplicado bajo Agregar (BH) — pantalla inert/aria-hidden cuando no tiene foco.
+  - `[low]` `[patch]` Claves i18n duplicadas; autores inconsistentes; resultado unchanged sin prueba (BH, VG) — corregidos.
+  - `[low]` `[defer]` Gesto en dispositivo, StatusSelector previo, cuadrícula, Esc/Android del Toast.
+  - `[false]` `[reject]` «Ver todos» en el filtro vacío contra EXPERIENCE (IA) — lo pide la matriz de la spec; se mantiene.
+  - descriptivos de alineación (IA, 10): sin acción adicional.
+
 ## Design Notes
 
 Deshacer guarda el Estado anterior en el Toast y llama de nuevo a `setStatus`; no hay operación especial de reversión. El filtro recordado vive en memoria por Lector durante la sesión de la app.
@@ -84,3 +119,10 @@ Deshacer guarda el Estado anterior en el Toast y llama de nuevo a `setStatus`; n
 - `npm run test:functions` -- expected: verdes
 - `npm run test:web` -- expected: verdes
 - `EXPO_OFFLINE=1 npx expo export --platform android` y `--platform ios`, y `npm run web:build` -- expected: compilan
+
+## Auto Run Result
+
+- **Cambio:** Chips de filtro con conteos y filtro recordado, Hoja de Estado con botones `aria-pressed`, cambiar Estado por deslizar / «…» / acción accesible, Toast con Deshacer seguro (≥ 10 s, Ctrl/Cmd+Z), funciona sin conexión y en modo online.
+- **Revisión:** 2 high, 12 medium y 9 low corregidos; 4 diferidos.
+- **Verificación:** lint, typecheck, `npm test` (833), `test:functions` (144), `test:web` (71), export Android, iOS y web: verdes.
+- **Riesgo residual:** gesto de deslizar sin probar en dispositivo.
