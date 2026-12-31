@@ -1,15 +1,31 @@
 ---
 title: 'Historia 2.10: Escanear el ISBN con la cámara (solo móvil)'
-type: 'feature'
+type: feature
 created: '2026-12-31'
-status: 'in-review'
-baseline_revision: 'e568a73b50887cb0843475bfec194014c8bb8f81'
+status: done
+baseline_revision: e568a73b50887cb0843475bfec194014c8bb8f81
 review_loop_iteration: 0
 followup_review_recommended: false
 context:
-  - '{project-root}/_bmad-output/implementation-artifacts/epic-2-context.md'
-  - '{project-root}/_bmad-output/planning-artifacts/ux-designs/ux-library-2026-12-29/EXPERIENCE.md'
-deferred: []
+- '{project-root}/_bmad-output/implementation-artifacts/epic-2-context.md'
+- '{project-root}/_bmad-output/planning-artifacts/ux-designs/ux-library-2026-12-29/EXPERIENCE.md'
+deferred:
+- summary: Probar el Escáner en iPhone y Android reales (permiso, cámara, linterna, dismissTo a la Ficha, Toasts sobre el modal).
+  evidence: Solo Jest con cámara simulada; ver docs/dev-build.md.
+  location: src/features/scanner
+  severity: high
+- summary: «Buscar» en el Escáner y en el permiso negado.
+  evidence: Llega con la Historia 2.11.
+  location: src/features/scanner/ScannerScreen.tsx
+  severity: medium
+- summary: Lectura de ISBN-10 impreso con la cámara.
+  evidence: La cámara lee solo EAN-13; ISBN-10 solo por texto.
+  location: src/features/scanner
+  severity: low
+- summary: Detección real de linterna.
+  evidence: expo-camera no expone si hay linterna.
+  location: src/features/scanner/ScannerCamera.tsx
+  severity: low
 ---
 
 <intent-contract>
@@ -68,6 +84,23 @@ deferred: []
 
 ## Review Triage Log
 
+### 2026-12-31 — Review pass
+- verdicts: 36 findings — high 2, medium 14, low 9, false 0, descriptive 11 (+4 deferred)
+- findings:
+  - `[high]` `[patch]` Escáner en pausa para siempre tras abrir la Ficha (BH, EC) — dismissTo a la Ficha y red de seguridad al recuperar el foco.
+  - `[high]` `[patch]` Chequeo de bundle web inútil (VG) — cadenas que sobreviven a la minificación; probado que falla al quitar los stubs.
+  - `[medium]` `[patch]` Cámara y linterna activas sin foco (BH) — active por foco y AppState; linterna se apaga.
+  - `[medium]` `[patch]` readUserBook sin guarda; fallo tratado como «no está» (BH, EC) — error explícito.
+  - `[medium]` `[patch]` Rechazos de permiso sin capturar; Android «puede volver a pedir» (BH, EC) — «Permitir cámara» y capturas.
+  - `[medium]` `[patch]` SM-5 sin denominador y con duplicados (BH) — scan_completed, dedupe, trigger en catalog_lookup_completed.
+  - `[medium]` `[patch]` Dos «Cerrar», sesión sin título propio ni ISBN, in_library sin anuncio, aviso repetido (BH, EC) — corregidos.
+  - `[medium]` `[patch]` Guardas de salida incompletas; redirección web en el bundle (BH, EC) — guarda única; escaner.web.tsx.
+  - `[medium]` `[patch]` Entradas móviles que no abren el Escáner (IA, VG) — addFlowPath en barra, Leyendo y Biblioteca; «Escanear código ISBN».
+  - `[medium]` `[patch]` Pruebas faltantes: barra Agregar por plataforma, rutas de escaner.tsx, permiso al volver de Ajustes, Reintentar/sesión/error/respuesta tardía (VG) — agregadas.
+  - `[low]` `[patch]` Colores fijos; doc del build de desarrollo; comentario de agregar.tsx (BH) — tokens scanner-*, docs/dev-build.md.
+  - `[low]` `[defer]` Dispositivos reales, Buscar, ISBN-10 por cámara, detección de linterna.
+  - descriptivos de alineación (IA, 11): sin acción adicional.
+
 ## Design Notes
 
 El Escáner no se puede probar con cámara real en este entorno: la decisión es una función pura y la cámara un componente fino simulado en Jest. La prueba en dispositivo queda para el fundador con un development build en su Mac.
@@ -81,3 +114,10 @@ El Escáner no se puede probar con cámara real en este entorno: la decisión es
 - `npm run test:functions` -- expected: verdes
 - `npm run test:web` -- expected: verdes (Agregar en web sin cambios)
 - `EXPO_OFFLINE=1 npx expo export --platform android` y `--platform ios`, y `npm run web:build` -- expected: compilan
+
+## Auto Run Result
+
+- **Cambio:** Escáner a pantalla completa en iPhone/Android (expo-camera EAN-13, permiso en español, linterna, vibración), decisión pura probada, resultado con Estado y Guardar, ya en Biblioteca → Ficha, no encontrado / sin red → crear a mano prellenado, eventos SM-5; web sin cambios y sin módulos de cámara.
+- **Revisión:** 2 high, 14 medium y 9 low corregidos; 4 diferidos.
+- **Verificación:** lint, typecheck, `npm test` (1029), `test:functions` (186), `test:web` (79), export Android, iOS y web: verdes.
+- **Riesgo residual:** sin prueba en dispositivo real (alto).
