@@ -7,8 +7,8 @@ paradigm: 'local-first con outbox + módulos por feature sobre capas app → fea
 scope: 'MVP completo (hitos H1–H4) de la app móvil iOS + Android y su backend Supabase'
 status: final
 created: '2026-12-15'
-updated: '2026-12-28'
-binds: [FR-1..FR-28, NFR-1..NFR-8, UJ-1, UJ-2, UJ-3]
+updated: '2026-12-30'
+binds: [FR-1..FR-32, NFR-1..NFR-8, UJ-1, UJ-2, UJ-3]
 sources:
   - _bmad-output/planning-artifacts/prds/prd-library-2026-10-22/prd.md
   - _bmad-output/planning-artifacts/prds/prd-library-2026-10-22/addendum.md
@@ -51,7 +51,7 @@ Una feature no importa de otra feature. Una pantalla que combina varias features
 - **Prevents:** pantallas que leen de Supabase y otras de SQLite, con datos distintos o que fallan sin conexión.
 - **Rule:**
   - Las features leen todo (Biblioteca, Listas, Sesiones, notas, citas, Metas, perfil, Libros, Librerías) solo mediante hooks de `src/data` que consultan SQLite.
-  - Solo cuatro caminos tocan la red desde una feature, siempre vía `src/data`: autenticación, consentimiento (AD-11), Catálogo (AD-6) y borrado de cuenta (AD-11).
+  - Solo cinco caminos tocan la red desde una feature, siempre vía `src/data`: autenticación, consentimiento (AD-11), Catálogo (AD-6), borrado de cuenta (AD-11) y Descubrir (AD-16).
   - Datos compartidos que bajan a SQLite: los `books`, `authors` y `book_authors` referenciados por las filas del Lector, y la tabla `stores` completa del país del Lector.
 
 ### AD-2 — Toda escritura del Lector pasa por el outbox
@@ -101,6 +101,7 @@ Una feature no importa de otra feature. Una pantalla que combina varias features
   - Toda tabla del Lector tiene `user_id` con FK a `auth.users` `on delete cascade`, y RLS `user_id = auth.uid()` para leer. Las escrituras de clientes entran solo por `sync_push`, que fija `user_id = auth.uid()`.
   - `books`: los clientes solo leen filas `approved`, las propias (`created_by = auth.uid()`) o las referenciadas por sus `user_books`. Los clientes nunca escriben `books` (AD-6).
   - `stores`, `authors`, `book_authors`, `app_config`: solo lectura para clientes.
+  - `curated_lists`, `curated_list_books`, `store_news` y `popular_books` (Descubrir, AD-16): solo lectura para clientes; se escriben con la clave secret (panel de Supabase o tarea programada).
   - `reports`: el cliente solo inserta.
   - `apple_tokens`, `consents`: sin acceso de clientes; solo Edge Functions.
   - Cambiar `moderation_status` solo es posible con la clave secreta (panel de Supabase).
@@ -208,6 +209,16 @@ Una feature no importa de otra feature. Una pantalla que combina varias features
   - Las filas se crean con ids deterministas (AD-4); importar dos veces el mismo archivo no duplica.
   - Las fechas de lectura van a `user_books`; la importación nunca crea `reading_sessions`.
   - Sin coincidencia, el Libro se crea como `private` (AD-6).
+
+### AD-16 — Contenido de Descubrir
+
+- **Binds:** FR-25, FR-29 a FR-32; NFR-5
+- **Prevents:** una pantalla de administración construida sin necesidad, conteos que revelan quién guardó un Libro, y contenido de Descubrir guardado a medias en SQLite.
+- **Rule:**
+  - Tablas `curated_lists`, `curated_list_books` y `store_news` (con `country`, `published_at`, `active`): solo lectura para clientes (AD-5); las escribe el fundador desde el panel de Supabase con la clave secret. Una lista o noticia sin `published_at` o con `active = false` no se ve.
+  - `popular_books` (vista materializada o tabla) por `country`, con `book_id` y `range_label`, calculada por una tarea programada diaria desde `user_books` (Estados `want` y `reading`) con umbral de 10 Lectores distintos. Nunca expone `user_id` ni conteos exactos; solo la etiqueta de rango.
+  - Descubrir se lee **en línea** vía `src/data` (no baja a SQLite), igual que el Catálogo; sin conexión muestra el aviso.
+  - `store_news` no muestra precios ni descuentos y no genera notificaciones (SM-C1).
 
 ## Consistency Conventions
 
@@ -352,6 +363,7 @@ library/
 | FR-23 cita con cámara | `features/reading` + OCR (H3) | AD-2 |
 | FR-24, FR-25 autores y avisos | `features/authors`, `catalog-lookup` (H3) | AD-6 |
 | FR-26 a FR-28 importar y exportar | `features/import-export` | AD-6, AD-15 |
+| FR-29 a FR-32 Descubrir | `features/discover`, tablas `curated_lists`, `curated_list_books`, `store_news`, `popular_books`, tarea programada diaria, panel Supabase (H3) | AD-1, AD-5, AD-16 |
 | NFR-2 sin conexión | `data/sync`, `data/db` | AD-1 a AD-4 |
 | NFR-5 privacidad | RLS, Edge Functions, analítica | AD-5, AD-13, AD-14 |
 

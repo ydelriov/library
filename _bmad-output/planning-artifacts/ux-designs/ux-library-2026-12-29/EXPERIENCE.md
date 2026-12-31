@@ -59,7 +59,7 @@ Referencia de todas las pantallas clave: [`mockups/key-screens-index.html`](mock
 | **Búsqueda** | Agregar, Escáner, Biblioteca sin resultados | Buscador por título, autor o ISBN; resultados combinados | FR-5 |
 | **Crear Libro a mano** | Sin resultado en Escáner o Búsqueda | Título y autor obligatorios; editorial, ISBN (prellenado si vino del Escáner), páginas, portada | FR-6 · UJ-1 |
 | **Autor** | Autor en la Ficha | Bibliografía en Filas de libro con acción (marca lo que ya está en la Biblioteca), «Seguir», agregar a «Quiero» | FR-24 |
-| **Descubrir** (pestaña) | Barra inferior / riel | Cuatro secciones: (a) novedades de Autores seguidos, (b) listas curadas por el fundador, (c) lo más guardado en Colombia (conteos anónimos agregados), (d) novedades y eventos de Librerías aliadas, sin precios. Referencia: [`mockups/key-descubrir.html`](mockups/key-descubrir.html) | **Sin FR** — ver Open Questions |
+| **Descubrir** (pestaña) | Barra inferior / riel | Cuatro secciones: (a) novedades de Autores seguidos, (b) listas curadas por el fundador, (c) lo más guardado en Colombia (conteos anónimos agregados: solo Libros con 10 o más Lectores, en rangos), (d) novedades y eventos de Librerías aliadas, sin precios. Necesita conexión. Antes de H3 muestra «Pronto». Referencia: [`mockups/key-descubrir.html`](mockups/key-descubrir.html) | FR-25, FR-29–FR-32 (H3) |
 | **Perfil** (pestaña) | Barra inferior / riel | País, Autores seguidos, Importar (Goodreads, CSV), Exportar, Política de privacidad, contacto para consultas y reclamos, Cerrar sesión, Borrar cuenta | FR-1, FR-2, FR-3, FR-13, FR-24, FR-26–FR-28 |
 | **Resumen de importación** | Perfil → Importar | Importados, duplicados, fallidos (con lista) | FR-26, FR-27 |
 | **Pestaña bloqueada** (web) | Segunda pestaña del navegador | Pantalla completa «Readi ya está abierta en otra pestaña» + «Recargar». Referencia: [`mockups/key-estados.html`](mockups/key-estados.html) | NFR-2 |
@@ -347,9 +347,16 @@ Fallos: archivo no válido → Aviso en línea, no importa nada. Sin conexión �
 
 Fallos: sin conexión → Aviso en línea en la hoja y el botón deshabilitado con el motivo; nada se borra. Error del servidor → Aviso en línea + «Reintentar»; la cuenta sigue intacta.
 
-### Descubrir
+### Descubrir (FR-25, FR-29 a FR-32; H3)
 
-Sin flujo: las fuentes no tienen FR ni recorrido para Descubrir. Ver Open Questions.
+Antes de H3 la pestaña muestra el estado «Pronto». Desde H3, cuatro secciones, cada una con su estado vacío propio; todo se lee en línea (sin conexión, Aviso en línea con «Reintentar»):
+
+- **(a) Novedades de Autores seguidos** (FR-25): Filas de libro con acción; el «+» agrega a Quiero.
+- **(b) Listas de Readi** (FR-30): listas curadas por el fundador desde el panel de Supabase (sin pantalla de administración); solo se ven las publicadas. Tocar una lista abre su detalle; cada Libro se agrega a Quiero con un toque.
+- **(c) Lo más guardado en Colombia** (FR-31): **regla de umbral y rangos** — un Libro aparece solo si 10 o más Lectores de Colombia lo tienen en Quiero o Leyendo; se muestra un rango redondeado («Más de 50 Lectores»), nunca un número exacto, un puesto ni quién lo guardó. Se recalcula al menos una vez al día. Los conteos son agregados y anónimos (NFR-5) y la política de privacidad lo informa.
+- **(d) Librerías y eventos** (FR-32): Filas de Librería variante evento; abren la página de la Librería fuera de la app. Sin precios ni descuentos; publicadas desde el panel; no generan notificaciones (SM-C1).
+
+Sin recomendaciones con IA.
 
 ## Inspiration & Anti-patterns
 
@@ -377,8 +384,8 @@ Sin flujo: las fuentes no tienen FR ni recorrido para Descubrir. Ver Open Questi
 
 ## Open Questions
 
-1. **Descubrir necesita FR nuevas en el PRD.** La pestaña y sus cuatro secciones están decididas (memlog), pero no hay FR, recorrido ni historias. Antes de construirla: `bmad-correct-course` o `bmad-prd`. Puntos a resolver allí: (a) novedades de Autores seguidos depende de FR-24/FR-25 y de P-3 (fuente de libros nuevos); (b) herramienta para que el fundador cure listas; (c) «lo más guardado en Colombia» debe conciliarse con NFR-5 (umbral mínimo de agregación, aviso en la política) y con la regla de no mostrar puestos ni conteos exactos (la maqueta muestra «1.240 lectores este mes»; mientras tanto, rangos redondeados como «Más de 1.000 Lectores lo guardaron»); (d) qué es una «Librería aliada» y cómo se publican sus novedades sin chocar con SM-C1 (no empujar compras). Falta un recorrido con protagonista y clímax para escribir el Key Flow.
-2. **Nombre «Readi».** Pendiente verificar disponibilidad en App Store, Google Play, dominio y marca (SIC Colombia). Hoy la app muestra «Biblioteca» (i18n `welcome.title`, `signIn.title`, política). Si cambia, solo cambia el wordmark. Falta decidir también cómo debe pronunciarlo el lector de pantalla («ready» o «re-a-di»).
+1. ~~**Descubrir necesita FR nuevas en el PRD.**~~ **Resuelta (2026-12-30, `sprint-change-proposal-2026-12-30.md`):** el PRD v0.5 agrega FR-29 a FR-32 (§4.8) y Descubrir se construye en **H3**, junto a Seguir autores (Épica 11); antes, la pestaña muestra «Pronto». (a) Novedades de Autores seguidos reutiliza los datos de FR-24/FR-25 (sigue sujeta a P-3); (b) el fundador cura las listas y publica las novedades de Librerías desde el **panel de Supabase**, sin pantalla de administración; (c) «lo más guardado en Colombia» muestra solo Libros con **10 o más Lectores**, en **rangos** («Más de 50 Lectores»), nunca números exactos ni puestos (la maqueta con «1.240 lectores este mes» queda superada); NFR-5 y la política de privacidad cubren los conteos agregados y anónimos; (d) las novedades y eventos de Librerías van sin precios ni descuentos y no generan notificaciones (SM-C1).
+2. **Nombre «Readi».** El fundador verificó que ya existe una marca registrada «Readi» y decidió mantenerlo como nombre de trabajo; requiere revisión legal antes del lanzamiento (Historia 10.5). Hoy la app muestra «Biblioteca» (i18n `welcome.title`, `signIn.title`, política). Si cambia, solo cambia el wordmark. Falta decidir también cómo debe pronunciarlo el lector de pantalla («ready» o «re-a-di»).
 3. **Logo e ícono de app.** Solo existe el wordmark; faltan ícono de app (iOS/Android), favicon y pantalla de arranque.
 4. **Quitar de mi Biblioteca.** El menú «…» lo ofrece (decidido), pero no hay FR que diga qué pasa con las notas, citas, Sesiones de lectura, calificación, Listas y la marca Prestado del Libro quitado (¿se borran o se conservan si vuelve a agregarlo?), ni si cuenta para la Racha y las Estadísticas ya registradas. Define el texto de la confirmación.
 5. **Maquetas que faltan.** En [`mockups/`](mockups/) están, con los tokens actuales y en claro y oscuro: Leyendo, Sesión y Resumen, Biblioteca, Ficha (con el Menú «…» y el Selector de Estado en hoja), Descubrir, pantallas anchas (iPad en vertical y web ≥ 1024 con riel lateral) y una tira de estados (Biblioteca vacía, buscador sin resultados, web solo con conexión, Toast con «Deshacer», Pestaña bloqueada); índice en [`mockups/key-screens-index.html`](mockups/key-screens-index.html). Las exploraciones de base ([`mockups/components-1.html`](mockups/components-1.html), [`mockups/typography-1.html`](mockups/typography-1.html)) siguen siendo anteriores a Nunito y a la píldora activa. Faltan: Biblioteca en cuadrícula (≥ 1024) y teléfono en horizontal; Leyendo vacío con la paleta actual, filtro sin Libros, Descubrir vacío y con Esqueleto, Avisos en línea de «Dónde comprarlo»; hoja de Prestado, Reportar y menú «…» anclado en pantallas anchas; portada de texto; Escáner, Hoja de Resultado, Crear a mano, Autor, Mis Listas, Perfil, Importar / Resumen de importación, Entrada y Onboarding; Widget y Live Activity (H3).
