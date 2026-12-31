@@ -10,6 +10,9 @@
 -- La base local equivalente (SQLite) ya tiene user_books desde la Historia 2.3
 -- (src/data/db/migrations/0002-library.ts): esta migración no la cambia.
 
+-- UUID v5 para comprobar el id de cada fila nueva (Supabase la trae en el esquema extensions).
+create extension if not exists "uuid-ossp" with schema extensions;
+
 create table public.user_books (
   id uuid primary key,
   user_id uuid not null references auth.users (id) on delete cascade,
@@ -89,10 +92,24 @@ $$;
 
 revoke all on function public.sync_clock_text(timestamptz) from public, anon, authenticated;
 
+-- El reloj de una columna que manda el teléfono, a milisegundos y nunca más de 5 minutos en el
+-- futuro: un teléfono con la hora adelantada no puede ganar para siempre a los demás.
+create function public.sync_clock(p_value text)
+returns timestamptz
+language sql
+stable
+set search_path = ''
+as $$
+  select date_trunc('milliseconds', least(p_value::timestamptz, now() + interval '5 minutes'))
+$$;
+
+revoke all on function public.sync_clock(text) from public, anon, authenticated;
+
 -- Aplica una entrada del outbox a user_books para p_user_id (siempre auth.uid(): lo pasa
 -- sync_push): cada columna solo si su reloj es más nuevo que el guardado. Un error permanente se
 -- lanza con SQLSTATE SY000 y el código estable como mensaje:
---   unknown_table, invalid_entry, unknown_column, row_not_found, book_not_found, forbidden.
+--   unknown_table, invalid_entry, unknown_column, row_not_found, book_not_found, forbidden (fila
+--   de otro Lector, o una fila nueva cuyo id no es el UUID v5 de user_id + book_id).
 -- Forma de la entrada: {seq, table, row_id, op, columns: {col: valor}, field_clock: {col: iso}}.
 create function public.sync_apply_user_book(p_user_id uuid, p_entry jsonb)
 returns void
@@ -138,7 +155,7 @@ begin
       raise exception 'invalid_entry' using errcode = 'SY000';
     end if;
     begin
-      v_incoming := (v_clock ->> v_name)::timestamptz;
+      v_incoming := public.sync_clock(v_clock ->> v_name);
     exception when others then
       raise exception 'invalid_entry' using errcode = 'SY000';
     end;
@@ -171,6 +188,14 @@ begin
         and (b.moderation_status = 'approved' or b.created_by = p_user_id)
     ) then
       raise exception 'book_not_found' using errcode = 'SY000';
+    end if;
+    -- The id is the one every phone computes (src/domain/ids.ts userBookId, USER_BOOK_NAMESPACE):
+    -- one row per Reader and Libro, never an id chosen to collide with someone else's.
+    if v_id <> extensions.uuid_generate_v5(
+      '5951e64e-367e-40eb-ac52-dedc480f62be'::uuid,
+      p_user_id::text || ':' || lower(v_columns ->> 'book_id')
+    ) then
+      raise exception 'forbidden' using errcode = 'SY000';
     end if;
     select max(value::timestamptz) into v_newest from jsonb_each_text(v_clocks);
     insert into public.user_books (
@@ -243,10 +268,10 @@ comment on function public.sync_apply_user_book(uuid, jsonb) is
 revoke all on function public.sync_apply_user_book(uuid, jsonb) from public, anon, authenticated;
 
 -- El resultado de una entrada ya aplicada, frente a la fila como quedó después de todo el lote:
--- 'applied' si la fila refleja alguna de sus columnas (su reloj es el guardado o más nuevo) o si
--- solo trae columnas fijas (book_id, created_at, user_id); 'stale' si un valor más nuevo ya
--- reemplazó todas sus columnas (en este lote o antes). Medido al final, el mismo lote enviado dos
--- veces da exactamente los mismos resultados.
+-- 'applied' si la fila refleja alguna de sus columnas (mismo reloj y mismo valor) o si solo trae
+-- columnas fijas (book_id, created_at, user_id); 'stale' si un valor más nuevo ya reemplazó todas
+-- sus columnas (en este lote o antes), o si empató en el reloj con otro valor (gana el primero).
+-- Medido al final, el mismo lote enviado dos veces da exactamente los mismos resultados.
 create function public.sync_entry_status(p_entry jsonb)
 returns text
 language sql
@@ -265,7 +290,16 @@ as $$
            jsonb_object_keys(p_entry -> 'columns') as c (name)
       where ub.id = (p_entry ->> 'row_id')::uuid
         and c.name in ('status', 'deleted_at')
-        and (p_entry -> 'field_clock' ->> c.name)::timestamptz >= (ub.field_clock ->> c.name)::timestamptz
+        and (
+          public.sync_clock(p_entry -> 'field_clock' ->> c.name) > (ub.field_clock ->> c.name)::timestamptz
+          or (
+            public.sync_clock(p_entry -> 'field_clock' ->> c.name) = (ub.field_clock ->> c.name)::timestamptz
+            and case c.name
+              when 'status' then (p_entry -> 'columns' ->> 'status') is not distinct from ub.status
+              else (p_entry -> 'columns' ->> 'deleted_at')::timestamptz is not distinct from ub.deleted_at
+            end
+          )
+        )
     ) then 'applied'
     else 'stale'
   end

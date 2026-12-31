@@ -159,6 +159,7 @@
     "profile_network": "No hay conexión para cargar tu perfil. Revisa tu internet e inténtalo de nuevo.",
     "profile_unknown": "No pudimos cargar tu perfil. Inténtalo de nuevo.",
     "sync_network": "No hay conexión. Revisa tu internet e inténtalo de nuevo.",
+    "sync_session": "Tu sesión venció. Vuelve a entrar para subir tus cambios.",
     "sync_unknown": "No pudimos guardar el cambio en tu cuenta. Inténtalo de nuevo.",
     "sync_rejected": "No pudimos guardar este cambio en tu cuenta.",
     "app_outdated": "Necesitas una versión más nueva de Readi para seguir guardando cambios.",
@@ -178,7 +179,12 @@
     "reloadHint": "Carga la versión más nueva de Readi"
   },
   "sync": {
-    "deadNotice": "Algunos cambios no se pudieron guardar en tu cuenta y quedaron solo en este dispositivo."
+    "deadNotice": "Algunos cambios no se pudieron guardar en tu cuenta y quedaron solo en este dispositivo.",
+    "sessionExpired": "Tu sesión venció. Vuelve a entrar para subir tus cambios.",
+    "signIn": "Volver a entrar",
+    "signInHint": "Cierra la sesión vencida y te lleva a la entrada",
+    "pending_one": "{{count}} cambio por subir",
+    "pending_other": "{{count}} cambios por subir"
   },
   "leyendo": {
     "title": "Leyendo",

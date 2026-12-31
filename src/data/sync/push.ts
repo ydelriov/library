@@ -45,11 +45,19 @@ export function parsePushResponse(data: unknown): PushResponse | null {
   return { kind: 'results', results: results as EntryResult[] };
 }
 
+/** A 401, or PostgREST's JWT errors (expired or invalid token): the Reader must sign in again. */
+function isSessionError(status: number, error: unknown): boolean {
+  if (status === 401) return true;
+  const { code, message } = (error ?? {}) as { code?: unknown; message?: unknown };
+  return (typeof code === 'string' && code.startsWith('PGRST3')) || (typeof message === 'string' && /JWT/i.test(message));
+}
+
 /**
  * Uploads a batch of pending writes with the RPC `sync_push` (AD-2), with this app's
- * `schema_version`. Never throws. Errors are transient (the engine retries later):
- * `sync_network` (no connection, no answer in time) or `sync_unknown` (any other failure: 5xx,
- * expired session, an answer this app does not understand such as `schema_unsupported`).
+ * `schema_version`. Never throws. Errors: `sync_session` (401 or an expired/invalid JWT: the Reader
+ * must sign in again; the engine does not retry it) and the transient ones the engine retries:
+ * `sync_network` (no connection, no answer in time) or `sync_unknown` (any other failure: 5xx, an
+ * answer this app does not understand such as `schema_unsupported`).
  */
 export const pushBatch: PushBatch = async (entries) => {
   const supabase = getSupabase();
@@ -61,7 +69,10 @@ export const pushBatch: PushBatch = async (entries) => {
       .rpc(SYNC_PUSH_RPC, { p_schema_version: SYNC_SCHEMA_VERSION, p_entries: entries })
       .abortSignal(controller.signal);
     // supabase-js reports a request that never got an answer (offline, aborted) with status 0.
-    if (error) return err(appError(status === 0 ? 'sync_network' : 'sync_unknown', error));
+    if (error) {
+      if (status === 0) return err(appError('sync_network', error));
+      return err(appError(isSessionError(status, error) ? 'sync_session' : 'sync_unknown', error));
+    }
     const response = parsePushResponse(data);
     if (!response) return err(appError('sync_unknown', new Error('Unexpected sync_push answer')));
     return ok(response);

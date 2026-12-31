@@ -207,9 +207,21 @@ export function closeSessionDatabase(): Promise<void> {
 /**
  * The Reader's account no longer exists (`sync_push` answered `account_deleted`): closes their
  * database and deletes its file from the device, with everything pending in it. The app then signs
- * out (src/data/sync/runtime.ts). Never fails: a file that cannot be deleted is left as it is.
+ * out (src/data/sync/runtime.ts). For a Reader who is not the open one, only their file is deleted.
+ * Never fails: a file that cannot be deleted is left as it is.
  */
 export function deleteSessionDatabase(userId: string): Promise<void> {
+  if (currentUserId !== userId && state.userId !== userId) {
+    // Not the Reader whose database is open (another one signed in meanwhile): only their file goes;
+    // the current Reader's database stays as it is.
+    return enqueue(async () => {
+      try {
+        await deleteReaderDatabase(userId);
+      } catch {
+        // Left as it is.
+      }
+    });
+  }
   if (currentUserId === userId) currentUserId = null;
   generation += 1;
   opening = null;

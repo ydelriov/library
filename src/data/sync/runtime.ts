@@ -8,7 +8,7 @@ import { isAppOutdated } from './app-config';
 import { onConnectivityChange } from './connectivity';
 import { createSyncEngine, type SyncEngine } from './engine';
 import { pushBatch } from './push';
-import { markAppOutdated, onAccountDeleted, reportAccountDeleted } from './status';
+import { markAppOutdated, onAccountDeleted, reportAccountDeleted, setSessionExpired } from './status';
 
 let engine: SyncEngine | null = null;
 let starts = 0;
@@ -16,8 +16,13 @@ let teardown: (() => void) | null = null;
 
 /** Deletes the Reader's local data and signs out (the root layout then shows the entry). */
 async function forgetAccount(userId: string): Promise<void> {
-  await deleteSessionDatabase(userId);
-  await signOut();
+  try {
+    await deleteSessionDatabase(userId);
+  } catch {
+    // Signing out matters more: the account is gone either way.
+  } finally {
+    await signOut();
+  }
 }
 
 function wire(): () => void {
@@ -27,6 +32,7 @@ function wire(): () => void {
     push: pushBatch,
     onAppOutdated: markAppOutdated,
     onAccountDeleted: async (userId) => reportAccountDeleted(userId),
+    onSessionExpired: setSessionExpired,
   });
   engine = current;
 
@@ -34,15 +40,23 @@ function wire(): () => void {
   const offAccount = onAccountDeleted((userId) => {
     if (forgetting === userId) return;
     forgetting = userId;
-    void forgetAccount(userId).finally(() => {
-      forgetting = null;
-    });
+    void forgetAccount(userId)
+      .catch(() => undefined)
+      .finally(() => {
+        forgetting = null;
+      });
   });
 
   // Once per Reader and launch: is this app still supported? (sync_push says so too.)
   let checkedFor: string | null = null;
+  let lastUser: string | null = null;
   const onDatabase = () => {
     const { userId, mode } = getDatabaseState();
+    // Another Reader (or none): an expired session belonged to the previous one.
+    if (userId !== lastUser) {
+      lastUser = userId;
+      setSessionExpired(false);
+    }
     if (userId && (mode === 'local' || mode === 'online') && checkedFor !== userId) {
       checkedFor = userId;
       void isAppOutdated().then((outdated) => {

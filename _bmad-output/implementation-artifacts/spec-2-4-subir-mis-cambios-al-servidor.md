@@ -1,16 +1,37 @@
 ---
 title: 'Historia 2.4: Subir mis cambios al servidor'
-type: 'feature'
+type: feature
 created: '2026-12-31'
-status: 'in-review'
-baseline_revision: 'cd20d29c269fbb900148a1f3e947f405c61a67a4'
+status: done
+baseline_revision: cd20d29c269fbb900148a1f3e947f405c61a67a4
 review_loop_iteration: 0
 followup_review_recommended: false
 context:
-  - '{project-root}/_bmad-output/implementation-artifacts/epic-2-context.md'
-  - '{project-root}/_bmad-output/implementation-artifacts/spec-2-3-guardar-un-libro-en-mi-biblioteca.md'
-warnings: [oversized]
-deferred: []
+- '{project-root}/_bmad-output/implementation-artifacts/epic-2-context.md'
+- '{project-root}/_bmad-output/implementation-artifacts/spec-2-3-guardar-un-libro-en-mi-biblioteca.md'
+warnings:
+- oversized
+deferred:
+- summary: 'Cambios rechazados: revertir localmente o descartar desde el aviso; vaciar outbox_dead.'
+  evidence: El aviso no tiene acción y la fila local conserva el valor rechazado.
+  location: src/data/sync
+  severity: medium
+- summary: Disparo por red recuperada en iPhone/Android (expo-network).
+  evidence: Hoy se recupera por el temporizador (máx. 60 s) o al volver al primer plano.
+  location: src/data/sync/connectivity.ts
+  severity: low
+- summary: Botón a la tienda en la pantalla de actualización en el teléfono.
+  evidence: Aún no hay fichas en App Store / Play Store.
+  location: src/features/session/UpdateRequiredScreen.tsx
+  severity: low
+- summary: Releer la Biblioteca online al volver la red (prueba de navegador) y entrada de outbox con columns corruptas.
+  evidence: Sin prueba; Reintentar recupera.
+  location: src/data/hooks/use-local-query.ts
+  severity: low
+- summary: Reintento automático y sync_failed en el modo solo con conexión.
+  evidence: El modo online muestra error con Reintentar manual (no hay outbox).
+  location: src/data/repositories/user-book-repository.online.ts
+  severity: low
 ---
 
 <intent-contract>
@@ -84,6 +105,26 @@ deferred: []
 
 ## Review Triage Log
 
+### 2026-12-31 — Review pass
+- verdicts: 32 findings — high 2, medium 9, low 9, false 2, descriptive 10 (+5 deferred)
+- findings:
+  - `[high]` `[patch]` El servidor aceptaba cualquier row_id: un Lector podía bloquear el Libro de otro (BH) — row_id = UUID v5(user:book) con uuid-ossp, pruebas con las fixtures.
+  - `[high]` `[patch]` Reloj futuro ganaba siempre (BH) — tope now() + 5 min.
+  - `[medium]` `[patch]` Dos temporizadores de reintento sin espera (BH, EC) — uno solo; pruebas.
+  - `[medium]` `[patch]` account_deleted tardío cerraba la base de otro Lector (EC) — verificación de destino y borrado acotado.
+  - `[medium]` `[patch]` Fallo al leer/asentar outbox dejaba el motor parado (BH, EC) — fail('db_unavailable').
+  - `[medium]` `[patch]` signOut no corría si fallaba el borrado (EC) — try/finally.
+  - `[medium]` `[patch]` Empate de reloj reportaba applied con valor distinto (EC) — stale; online relee.
+  - `[medium]` `[patch]` Sesión vencida reintentaba para siempre (BH) — sync_session con «Volver a entrar».
+  - `[medium]` `[patch]` Respuesta parcial, disparadores y respaldo online sin pruebas (VG) — pruebas nuevas.
+  - `[low]` `[patch]` sync_failed en cada reintento y error_code sin tipo (BH) — una vez por racha, AppErrorCode.
+  - `[low]` `[patch]` Pendientes calculados pero no mostrados (BH) — «N cambios por subir» en Perfil.
+  - `[medium]` `[defer]` Cambio rechazado sin revertir ni acción (BH).
+  - `[low]` `[defer]` Red recuperada en nativo, botón de tienda, relectura online, columns corruptas, reintento online (BH, VG, IA).
+  - `[low]` `[reject]` flushSync sin uso (BH) — se usa en la 2.6.
+  - `[low]` `[reject]` Dos pestañas online con upsert simultáneo (BH) — el servidor resuelve por LWW; created_at solo al insertar.
+  - descriptivos de alineación (IA, 10): pruebas en Chromium con Supabase simulado; WebKit y /library reales se verifican tras aplicar la migración.
+
 ## Design Notes
 
 Forma de entrada de `sync_push`: `{seq, table: 'user_books', row_id, op, columns: {col: valor}, field_clock: {col: iso}}`. El servidor guarda por fila su `field_clock`; aplica cada columna si su reloj entrante es mayor que el guardado (empate → no aplica, así reenviar es idempotente). Una fila nueva toma `created_at` del cliente. El resultado por `seq` permite al motor borrar exactamente lo confirmado. En modo online la misma entrada se arma en memoria y se envía de inmediato (no hay outbox), así el servidor solo conoce una forma de escribir.
@@ -97,3 +138,10 @@ Forma de entrada de `sync_push`: `{seq, table: 'user_books', row_id, op, columns
 - `npm run test:functions` -- expected: verdes
 - `npm run test:web` -- expected: verdes
 - `EXPO_OFFLINE=1 npx expo export --platform android` y `--platform ios`, y `npm run web:build` -- expected: compilan
+
+## Auto Run Result
+
+- **Cambio:** `user_books`, `app_config` y `sync_push` (LWW por columna, idempotente, `user_id = auth.uid()`, id verificado, reloj acotado); motor de subida en `src/data/sync` con lotes, reintento creciente, `outbox_dead`, `app_outdated`, `account_deleted` y sesión vencida; variante online del repositorio para Safari/iPad y GitHub Pages; avisos en Perfil y Biblioteca.
+- **Revisión:** 2 high, 9 medium y 9 low corregidos; 5 diferidos.
+- **Verificación:** lint, typecheck, `npm test` (699), `test:functions` (144), pgTAP (47 + previos), `test:web` (62), export Android, iOS y web: verdes.
+- **Riesgo residual:** WebKit real y PostgREST real se comprueban tras aplicar la migración en dev.

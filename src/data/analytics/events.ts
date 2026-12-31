@@ -25,7 +25,7 @@ export interface AnalyticsEvents {
    * changes stay on the phone and are retried. Only the code.
    */
   sync_failed: {
-    error_code: string;
+    error_code: AppErrorCode;
   };
   /**
    * The server refused a pending change for good; it moved to `outbox_dead` and the Reader is told.

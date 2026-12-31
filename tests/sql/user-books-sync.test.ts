@@ -6,10 +6,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import { PGlite } from '@electric-sql/pglite';
+import { uuid_ossp } from '@electric-sql/pglite/contrib/uuid_ossp';
 
 import { pushEntry, type PushEntry } from '../../src/data/sync/entry';
 import { SYNC_SCHEMA_VERSION } from '../../src/data/sync/schema-version';
-import { bookIdFromIsbn13, userBookId } from '../../src/domain/ids';
+import { bookIdFromIsbn13, USER_BOOK_NAMESPACE, userBookId } from '../../src/domain/ids';
+import idsCases from '../fixtures/ids-cases.json';
 
 // Runs the real migrations (profiles_consents → catalog → user_books_sync) on an in-memory Postgres
 // (PGlite) with a minimal copy of what Supabase provides. The same checks run with pgTAP in
@@ -28,6 +30,7 @@ const SUPABASE_BASELINE = `
   create role authenticated nologin noinherit;
   create role service_role nologin noinherit bypassrls;
   create schema auth;
+  create schema extensions;
   create table auth.users (
     id uuid primary key,
     aud varchar(255),
@@ -58,9 +61,9 @@ const BOOK_2 = bookIdFromIsbn13('9780306406157');
 const PENDING_OTHER = bookIdFromIsbn13('9788437604947');
 const ROW = userBookId(READER, BOOK);
 
-const T1 = '2026-12-31T10:00:00.000Z';
-const T2 = '2026-12-31T10:05:00.000Z';
-const T3 = '2026-12-31T10:10:00.000Z';
+const T1 = '2026-06-01T10:00:00.000Z';
+const T2 = '2026-06-01T10:05:00.000Z';
+const T3 = '2026-06-01T10:10:00.000Z';
 
 jest.setTimeout(60_000);
 
@@ -73,7 +76,7 @@ beforeAll(async () => {
   const savedWindow = g.window;
   delete g.window;
   try {
-    db = new PGlite();
+    db = new PGlite({ extensions: { uuid_ossp } });
     await db.waitReady;
   } finally {
     g.window = savedWindow;
@@ -285,7 +288,7 @@ describe('sync_push', () => {
       rowId: ROW,
       op: 'restore',
       columns: { status: 'want', deleted_at: null },
-      createdAt: '2026-12-31T10:20:00.000Z',
+      createdAt: '2026-06-01T10:20:00.000Z',
     });
     expect(await push([restore])).toEqual({ results: [{ seq: 5, status: 'applied' }] });
     expect(await stored()).toMatchObject({ status: 'want', deleted_at: null });
@@ -318,6 +321,48 @@ describe('sync_push', () => {
     });
     const { rows } = await db.query<{ id: string }>('select id from public.user_books');
     expect(rows).toEqual([{ id: ROW }]);
+  });
+
+  it('computes the same user_books ids as src/domain/ids.ts (tests/fixtures/ids-cases.json)', async () => {
+    for (const { userId, bookId, id } of idsCases.userBooks) {
+      const { rows } = await db.query<{ id: string }>(
+        `select extensions.uuid_generate_v5($1::uuid, lower($2) || ':' || lower($3))::text as id`,
+        [USER_BOOK_NAMESPACE, userId, bookId],
+      );
+      expect(rows[0].id).toBe(id);
+    }
+  });
+
+  it('refuses a new row whose id is not the UUID v5 of the Reader and the Libro (forbidden)', async () => {
+    const wrongId = '623ea0ab-d171-51f2-87ee-34fb3da4c8a7'; // another Reader's row for this Libro
+    expect(await push([created(1, T1, {}, wrongId)])).toEqual({
+      results: [{ seq: 1, status: 'rejected', code: 'forbidden' }],
+    });
+    expect(await push([created(2, T1, {}, '00000000-0000-4000-8000-000000000001')])).toEqual({
+      results: [{ seq: 2, status: 'rejected', code: 'forbidden' }],
+    });
+    expect(await stored(wrongId)).toBeUndefined();
+  });
+
+  it('on a clock tie keeps the stored value: stale when the value differs, applied when it is the same', async () => {
+    await push([created(1), statusChange(2, 'own', T2)]);
+    expect(await push([statusChange(9, 'abandoned', T2)])).toEqual({ results: [{ seq: 9, status: 'stale' }] });
+    expect((await stored())!.status).toBe('own');
+    expect(await push([statusChange(10, 'own', T2)])).toEqual({ results: [{ seq: 10, status: 'applied' }] });
+  });
+
+  it('never keeps a clock more than 5 minutes in the future', async () => {
+    await push([created(1)]);
+    const { rows: before } = await db.query<{ now: Date }>(`select now() + interval '5 minutes' as now`);
+    expect(await push([statusChange(2, 'read', '2099-01-01T00:00:00.000Z')])).toEqual({
+      results: [{ seq: 2, status: 'applied' }],
+    });
+    const row = await stored();
+    expect(row!.status).toBe('read');
+    const clock = Date.parse(row!.field_clock.status);
+    expect(clock).toBeLessThan(Date.parse('2099-01-01T00:00:00.000Z'));
+    expect(clock).toBeLessThanOrEqual(before[0].now.getTime() + 60_000);
+    expect(row!.client_updated_at.getTime()).toBe(clock);
   });
 
   it('never touches another Reader’s row with the same id', async () => {

@@ -322,6 +322,38 @@ describe('session database', () => {
     expect(mockOpen.released).toBeGreaterThan(0);
   });
 
+  it('deletes only the file of a Reader who is not the open one, and keeps the current database', async () => {
+    await sessionDatabase.openSessionDatabase(A);
+    await sessionDatabase.closeSessionDatabase();
+    await sessionDatabase.openSessionDatabase(B);
+    const fileA = path.join(mockOpen.dir, `library-${A}.db`);
+    expect(fs.existsSync(fileA)).toBe(true);
+    await sessionDatabase.deleteSessionDatabase(A);
+    expect(fs.existsSync(fileA)).toBe(false);
+    expect(sessionDatabase.getDatabaseState()).toMatchObject({ userId: B, mode: 'local' });
+    expect(mockOpen.opened[1].db.closed).toBe(false);
+    expect(sessionDatabase.getSyncTarget()).toMatchObject({ userId: B });
+    expect(await sessionDatabase.getLibraryRepository(B)).not.toBeNull();
+  });
+
+  it('gives an online Biblioteca when the open throws and when the migration fails', async () => {
+    mockOpen.behavior = 'throws';
+    expect(await sessionDatabase.openSessionDatabase(A)).toMatchObject({ mode: 'online', onlineReason: 'db_unavailable' });
+    expect(await sessionDatabase.getLibraryRepository(A)).not.toBeNull();
+    await sessionDatabase.closeSessionDatabase();
+
+    mockOpen.behavior = 'local';
+    // A database written by a newer app: migrate() refuses it.
+    const file = path.join(mockOpen.dir, `library-${B}.db`);
+    // eslint-disable-next-line @typescript-eslint/no-require-imports -- the node:sqlite adapter's own loader
+    const { DatabaseSync } = require('node:sqlite') as typeof import('node:sqlite');
+    const raw = new DatabaseSync(file);
+    raw.exec('PRAGMA user_version = 999');
+    raw.close();
+    expect(await sessionDatabase.openSessionDatabase(B)).toMatchObject({ mode: 'online', onlineReason: 'db_unavailable' });
+    expect(await sessionDatabase.getLibraryRepository(B)).not.toBeNull();
+  });
+
   it('gives an online Biblioteca in a browser without isolation, with no outbox to count', async () => {
     mockOpen.behavior = 'unsupported';
     await sessionDatabase.openSessionDatabase(A);

@@ -21,6 +21,7 @@ export const APP_ERROR_CODES = [
   'profile_network',
   'profile_unknown',
   'sync_network',
+  'sync_session',
   'sync_unknown',
   'sync_rejected',
   'app_outdated',

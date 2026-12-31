@@ -190,6 +190,80 @@ describe.each(VARIANTS)('sync engine, %s', (_name, enqueueWrite) => {
     expect(sync.failures()).toBe(0);
   });
 
+  it('records sync_failed once per streak of failures', async () => {
+    await saveBooks(1);
+    remote.offline = true;
+    const sync = engine();
+    for (let i = 0; i < 4; i += 1) await sync.flush();
+    expect(tracked).toEqual([['sync_failed', { error_code: 'sync_network' }]]);
+    remote.offline = false;
+    await sync.flush();
+    await saveBooks(2);
+    remote.offline = true;
+    await sync.flush();
+    expect(tracked.filter(([event]) => event === 'sync_failed')).toHaveLength(2);
+  });
+
+  it('keeps one retry timer and its backoff when a write arrives during a failing upload', async () => {
+    await saveBooks(1);
+    let release: () => void = () => {};
+    const failing = async () => {
+      await new Promise<void>((resolve) => (release = resolve));
+      return { ok: false as const, error: { code: 'sync_network' as const } };
+    };
+    const sync = engine({ push: failing });
+    const first = sync.flush();
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    // A write while the push is on its way.
+    sync.request();
+    release();
+    expect(await first).toBe('failed');
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(timers.delays()).toEqual([2000]);
+    expect(sync.failures()).toBe(1);
+  });
+
+  it('ends failed on a partial answer, keeps the unanswered entries and waits once', async () => {
+    await saveBooks(3);
+    const partial = async (entries: PushEntry[]): Promise<Result<PushResponse>> => {
+      const answer = await remote.push(entries.slice(0, 1));
+      return answer;
+    };
+    const sync = engine({ push: partial });
+    expect(await sync.flush()).toBe('failed');
+    expect(await outboxSeqs(db)).toEqual([2, 3]);
+    expect(timers.delays()).toEqual([2000]);
+    expect(tracked).toEqual([['sync_failed', { error_code: 'sync_unknown' }]]);
+  });
+
+  it('schedules a retry when the outbox cannot be read while the database is open', async () => {
+    await saveBooks(1);
+    const broken = (async () => ({ ok: false, error: { code: 'db_write_failed' } })) as unknown as typeof enqueueWrite;
+    const sync = engine({ enqueueWrite: broken });
+    expect(await sync.flush()).toBe('failed');
+    expect(timers.delays()).toEqual([2000]);
+    expect(tracked).toEqual([['sync_failed', { error_code: 'db_unavailable' }]]);
+  });
+
+  it('stops retrying on sync_session until a reset, and says so', async () => {
+    await saveBooks(1);
+    const expired: boolean[] = [];
+    const session = async () => ({ ok: false as const, error: { code: 'sync_session' as const } });
+    let push: SyncEngineOptions['push'] = session;
+    const sync = engine({ push: (entries) => push(entries), onSessionExpired: (value) => expired.push(value) });
+    expect(await sync.flush()).toBe('session_expired');
+    expect(timers.delays()).toEqual([]);
+    expect(expired).toEqual([true]);
+    sync.request();
+    expect(timers.delays()).toEqual([]);
+    push = remote.push;
+    sync.request({ reset: true });
+    timers.runAll();
+    await sync.flush();
+    expect(await outboxSeqs(db)).toEqual([]);
+    expect(expired.at(-1)).toBe(false);
+  });
+
   it('caps the wait between retries', async () => {
     await saveBooks(1);
     remote.offline = true;
@@ -249,6 +323,20 @@ describe.each(VARIANTS)('sync engine, %s', (_name, enqueueWrite) => {
     const onAccountDeleted = jest.fn(async () => {});
     expect(await engine({ onAccountDeleted }).flush()).toBe('account_deleted');
     expect(onAccountDeleted).toHaveBeenCalledWith(USER);
+  });
+
+  it('ignores account_deleted when another Reader signed in during the upload', async () => {
+    await saveBooks(1);
+    remote.code = 'account_deleted';
+    let target: { db: NodeTestDatabase; userId: string } = { db, userId: USER };
+    const push = async (entries: PushEntry[]) => {
+      const answer = await remote.push(entries);
+      target = { db: openNodeDatabase(), userId: 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb' };
+      return answer;
+    };
+    const onAccountDeleted = jest.fn(async () => {});
+    expect(await engine({ getTarget: () => target, push, onAccountDeleted }).flush()).toBe('idle');
+    expect(onAccountDeleted).not.toHaveBeenCalled();
   });
 
   it('does nothing without a Reader, and drops an answer that arrives after sign-out', async () => {

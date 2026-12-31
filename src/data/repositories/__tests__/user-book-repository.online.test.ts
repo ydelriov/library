@@ -124,6 +124,25 @@ describe('createOnlineUserBookRepository', () => {
     expect(await repository().saveBook(BOOK, 'own')).toMatchObject({ ok: false, error: { code: 'sync_rejected' } });
   });
 
+  it('says the change did not land when the server answers stale, and the hooks read again', async () => {
+    await repository().saveBook(BOOK, 'want');
+    // Another phone wrote a newer Estado meanwhile.
+    remote.rows.get(ROW)!.field_clock = { status: '2027-01-01T00:00:00.000Z' };
+    const heard: string[] = [];
+    const off = onTableChange('user_books', () => heard.push('user_books'));
+    try {
+      clock += 1000;
+      expect(await repository().setStatus(BOOK.id, 'read')).toMatchObject({
+        ok: false,
+        error: { code: 'sync_rejected' },
+      });
+    } finally {
+      off();
+    }
+    expect(heard).toEqual(['user_books']);
+    expect(remote.rows.get(ROW)!.status).toBe('want');
+  });
+
   it('marks the app outdated on app_outdated', async () => {
     remote.code = 'app_outdated';
     expect(await repository().saveBook(BOOK, 'own')).toMatchObject({ ok: false, error: { code: 'app_outdated' } });

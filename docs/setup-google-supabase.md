@@ -314,7 +314,9 @@ función `sync_push`. Esta migración crea:
   solo por `sync_push`). Borrar el usuario borra sus filas.
 - `app_config`: una fila con `min_supported_version` (solo lectura para clientes).
 - `sync_push(p_schema_version, p_entries)`: aplica cada entrada con LWW por columna (`field_clock`),
-  fija `user_id = auth.uid()`, es idempotente y responde por entrada `applied` / `stale` o
+  fija `user_id = auth.uid()` (una fila nueva debe tener como id el UUID v5 de `user_id` + `book_id`,
+  con la extensión `uuid-ossp`; los relojes se limitan a 5 minutos en el futuro y en un empate gana el
+  valor guardado), es idempotente y responde por entrada `applied` / `stale` o
   `rejected` con un código estable (`invalid_value`, `book_not_found`, `row_not_found`,
   `unknown_column`, `invalid_entry`, `unknown_table`, `forbidden`); para todo el lote,
   `app_outdated` o `account_deleted`.

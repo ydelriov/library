@@ -2,7 +2,7 @@ import { useTranslation } from 'react-i18next';
 import { StyleSheet, View } from 'react-native';
 
 import { useLibrary } from '@/data/hooks/use-library';
-import { useSyncStatus } from '@/data/hooks/use-sync-status';
+import { useSignInAgain, useSyncStatus } from '@/data/hooks/use-sync-status';
 import type { LibraryEntry } from '@/domain/user-book';
 import { BookRow } from '@/ui/BookRow';
 import { EmptyState } from '@/ui/EmptyState';
@@ -29,8 +29,22 @@ function metaLine(entry: LibraryEntry): string | null {
 export function LibraryScreen({ onAdd }: LibraryScreenProps) {
   const { t } = useTranslation();
   const library = useLibrary();
-  const { dead } = useSyncStatus();
-  const deadNotice = dead > 0 ? <NoticeBanner icon tone="warning" text={t('sync.deadNotice')} /> : null;
+  const { dead, sessionExpired } = useSyncStatus();
+  const signInAgain = useSignInAgain();
+  const deadNotice =
+    dead > 0 || sessionExpired ? (
+      <>
+        {sessionExpired ? (
+          <NoticeBanner
+            icon
+            tone="error"
+            text={t('sync.sessionExpired')}
+            action={{ label: t('sync.signIn'), hint: t('sync.signInHint'), onPress: () => void signInAgain() }}
+          />
+        ) : null}
+        {dead > 0 ? <NoticeBanner icon tone="warning" text={t('sync.deadNotice')} /> : null}
+      </>
+    ) : null;
 
   const empty = (
     <EmptyState

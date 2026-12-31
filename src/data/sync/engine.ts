@@ -27,6 +27,11 @@ export interface SyncEngineOptions {
   onAppOutdated: () => void;
   /** The server said `account_deleted`: delete the Reader's local data and sign out. */
   onAccountDeleted: (userId: string) => Promise<void>;
+  /**
+   * The session expired (`sync_session`: true; the engine waits for a reset instead of retrying)
+   * or works again (false, after an answer from the server).
+   */
+  onSessionExpired?: (expired: boolean) => void;
   track?: typeof defaultTrack;
   /** Entries per `sync_push` call. */
   batchSize?: number;
@@ -39,9 +44,10 @@ export interface SyncEngineOptions {
 
 /**
  * How a run ended: `idle` (nothing to upload or no Reader), `done` (everything pending went up),
- * `failed` (a transient failure; a retry is scheduled), `app_outdated`, `account_deleted`.
+ * `failed` (a transient failure; a retry is scheduled), `session_expired` (no retry until a reset:
+ * the Reader has to sign in again), `app_outdated`, `account_deleted`.
  */
-export type SyncRunOutcome = 'idle' | 'done' | 'failed' | 'app_outdated' | 'account_deleted';
+export type SyncRunOutcome = 'idle' | 'done' | 'failed' | 'session_expired' | 'app_outdated' | 'account_deleted';
 
 export interface SyncEngine {
   /**
@@ -76,6 +82,7 @@ export function createSyncEngine(options: SyncEngineOptions): SyncEngine {
     push,
     onAppOutdated,
     onAccountDeleted,
+    onSessionExpired = () => {},
     track = defaultTrack,
     batchSize = SYNC_BATCH_SIZE,
     debounceMs = SYNC_DEBOUNCE_MS,
@@ -87,15 +94,26 @@ export function createSyncEngine(options: SyncEngineOptions): SyncEngine {
   let stopped = false;
   let outdated = false;
   let failures = 0;
+  // `sync_session`: nothing goes up until a reset (foreground, database opened, network back).
+  let expired = false;
   let running: Promise<SyncRunOutcome> | null = null;
-  // A request arrived while running: run again right after.
+  // A request arrived while running: run again right after (`againReset`: one of them was a reset).
   let again = false;
+  let againReset = false;
   let debounceTimer: Timer | null = null;
   let retryTimer: Timer | null = null;
 
-  const fail = (code: AppErrorCode | string): SyncRunOutcome => {
+  const fail = (code: AppErrorCode): SyncRunOutcome => {
     failures += 1;
-    track('sync_failed', { error_code: code });
+    // Once per streak of failures, not on every retry.
+    if (failures === 1) track('sync_failed', { error_code: code });
+    if (retryTimer) clearTimer(retryTimer);
+    retryTimer = null;
+    if (code === 'sync_session') {
+      expired = true;
+      onSessionExpired(true);
+      return 'session_expired';
+    }
     if (!stopped) {
       retryTimer = setTimer(() => {
         retryTimer = null;
@@ -105,6 +123,11 @@ export function createSyncEngine(options: SyncEngineOptions): SyncEngine {
     return 'failed';
   };
 
+  function isCurrent(target: SyncTarget): boolean {
+    const current = getTarget();
+    return current !== null && current.db === target.db && current.userId === target.userId;
+  }
+
   async function upload(): Promise<SyncRunOutcome> {
     let uploaded = false;
     for (;;) {
@@ -113,7 +136,8 @@ export function createSyncEngine(options: SyncEngineOptions): SyncEngine {
       if (!target) return 'idle';
       const read = await enqueueWrite(target.db, (tx) => readOutboxBatch(tx.db, batchSize));
       // The database closed meanwhile (sign-out): nothing to do; the next Reader starts afresh.
-      if (!read.ok) return 'idle';
+      // Still open: a local failure, tried again later.
+      if (!read.ok) return isCurrent(target) ? fail('db_unavailable') : 'idle';
       const batch = read.value;
       if (batch.length === 0) {
         failures = 0;
@@ -123,12 +147,16 @@ export function createSyncEngine(options: SyncEngineOptions): SyncEngine {
       const response = await push(batch.map(pushEntry));
       if (stopped) return 'idle';
       if (!response.ok) return fail(response.error.code);
+      expired = false;
+      onSessionExpired(false);
       if (response.value.kind === 'app_outdated') {
         outdated = true;
         onAppOutdated();
         return 'app_outdated';
       }
       if (response.value.kind === 'account_deleted') {
+        // Only for the Reader whose outbox this was (not one who signed in meanwhile).
+        if (!isCurrent(target)) return 'idle';
         await onAccountDeleted(target.userId);
         return 'account_deleted';
       }
@@ -139,10 +167,9 @@ export function createSyncEngine(options: SyncEngineOptions): SyncEngine {
         return result ? [result] : [];
       });
       // Still the same Reader and database (no sign-out while uploading)?
-      const current = getTarget();
-      if (!current || current.db !== target.db) return 'idle';
+      if (!isCurrent(target)) return 'idle';
       const settled = await enqueueWrite(target.db, (tx) => settleOutbox(tx, settlements));
-      if (!settled.ok) return 'idle';
+      if (!settled.ok) return isCurrent(target) ? fail('db_unavailable') : 'idle';
       for (const dead of settled.value) {
         track('outbox_dead_added', { table: dead.table, error_code: dead.code });
       }
@@ -163,8 +190,17 @@ export function createSyncEngine(options: SyncEngineOptions): SyncEngine {
       .finally(() => {
         running = null;
         if (again && !stopped) {
+          const reset = againReset;
           again = false;
-          schedule();
+          againReset = false;
+          if (reset) {
+            if (retryTimer) clearTimer(retryTimer);
+            retryTimer = null;
+            failures = 0;
+            expired = false;
+          }
+          // Waiting after a failure: the retry runs them; no second timer.
+          if (!retryTimer && !(expired && !reset)) schedule();
         }
       });
     running = current;
@@ -183,13 +219,23 @@ export function createSyncEngine(options: SyncEngineOptions): SyncEngine {
   return {
     request(requestOptions) {
       if (stopped || outdated) return;
+      if (running) {
+        // Decided when this run ends (it may fail and start a wait).
+        again = true;
+        if (requestOptions?.reset) againReset = true;
+        return;
+      }
+      if (expired && !requestOptions?.reset) return;
       if (retryTimer) {
         // Waiting after a failure: only a reset (foreground, network back) tries before the wait.
         if (!requestOptions?.reset) return;
         clearTimer(retryTimer);
         retryTimer = null;
       }
-      if (requestOptions?.reset) failures = 0;
+      if (requestOptions?.reset) {
+        failures = 0;
+        expired = false;
+      }
       schedule();
     },
     async flush() {

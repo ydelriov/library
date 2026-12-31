@@ -90,7 +90,8 @@ export interface OnlineUserBookRepositoryOptions {
  * a write the `user_books` listeners are told, so the hooks read again.
  *
  * Errors: `sync_network` (no connection), `sync_unknown` (anything else, retryable),
- * `sync_rejected` (the server refused the change for good), `app_outdated` (mandatory update; the
+ * `sync_rejected` (the server refused the change, or kept a newer value: `stale`), `sync_session`
+ * (the Reader must sign in again), `app_outdated` (mandatory update; the
  * app shows its screen) and `account_deleted` (the app signs out).
  */
 export function createOnlineUserBookRepository(
@@ -140,7 +141,10 @@ export function createOnlineUserBookRepository(
     const result = answer.results.find((item) => item.seq === 1);
     if (!result) return fail('sync_unknown');
     if (result.status === 'rejected') return err(appError('sync_rejected', new Error(result.code)));
+    // `stale`: the server keeps a newer value (or another one with the same clock), so this change
+    // did not land. The hooks read again to show what the server has.
     emitTableChange('user_books');
+    if (result.status === 'stale') return err(appError('sync_rejected', new Error('stale')));
     return ok(undefined);
   }
 

@@ -5,9 +5,11 @@
  */
 export interface SyncFlags {
   appOutdated: boolean;
+  /** The server refused the session (`sync_session`): Perfil and Biblioteca ask to sign in again. */
+  sessionExpired: boolean;
 }
 
-let flags: SyncFlags = { appOutdated: false };
+let flags: SyncFlags = { appOutdated: false, sessionExpired: false };
 const subscribers = new Set<() => void>();
 
 function publish(next: SyncFlags): void {
@@ -31,9 +33,14 @@ export function markAppOutdated(): void {
   if (!flags.appOutdated) publish({ ...flags, appOutdated: true });
 }
 
+/** The upload's session expired (true) or works again (false). */
+export function setSessionExpired(expired: boolean): void {
+  if (flags.sessionExpired !== expired) publish({ ...flags, sessionExpired: expired });
+}
+
 /** Tests only: back to the initial state. */
 export function resetSyncFlags(): void {
-  publish({ appOutdated: false });
+  publish({ appOutdated: false, sessionExpired: false });
 }
 
 type AccountDeletedListener = (userId: string) => void;

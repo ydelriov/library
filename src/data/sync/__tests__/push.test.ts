@@ -83,7 +83,10 @@ describe('pushBatch', () => {
     ['a 5xx', answer({ data: null, error: { message: 'boom' }, status: 503 }), 'sync_unknown'],
     ['a thrown TypeError', answer(new TypeError('Failed to fetch')), 'sync_network'],
     ['an unknown answer', answer({ data: { code: 'schema_unsupported' }, error: null, status: 200 }), 'sync_unknown'],
-  ])('fails transiently on %s', async (_name, value, code) => {
+    ['a 401', answer({ data: null, error: { message: 'Unauthorized' }, status: 401 }), 'sync_session'],
+    ['an expired JWT', answer({ data: null, error: { code: 'PGRST303', message: 'JWT expired' }, status: 401 }), 'sync_session'],
+    ['a JWT error without 401', answer({ data: null, error: { code: 'PGRST301', message: 'JWT invalid' }, status: 400 }), 'sync_session'],
+  ])('fails on %s', async (_name, value, code) => {
     mockRpc.mockReturnValue(value);
     expect(await pushBatch([ENTRY])).toMatchObject({ ok: false, error: { code } });
   });
