@@ -76,15 +76,17 @@ function bookFrom(value: unknown): CatalogBook | null {
  * session is not valid: 401; the Reader has to sign in again), `catalog_unknown` (anything else;
  * the Reader can retry). Every lookup that reaches the function records `catalog_lookup_completed`
  * with its source, duration and what started it (`trigger`: the Escáner or the ISBN written; no
- * ISBN, no title).
+ * ISBN, no title). `signal` cancels it: then `catalog_aborted`, and nothing is recorded.
  */
 export async function lookupIsbn(
   raw: string,
-  options: { trigger?: LookupTrigger } = {},
+  options: { trigger?: LookupTrigger; signal?: AbortSignal } = {},
 ): Promise<Result<CatalogLookup>> {
   const trigger = options.trigger ?? 'typed';
+  const { signal } = options;
   const isbn13 = normalizeIsbn(raw);
   if (!isbn13) return err(appError('catalog_invalid_isbn'));
+  if (signal?.aborted) return err(appError('catalog_aborted'));
   const supabase = getSupabase();
   if (!supabase) return err(appError('catalog_unknown', new Error('Supabase is not configured')));
 
@@ -106,11 +108,14 @@ export async function lookupIsbn(
     ({ data, error } = await supabase.functions.invoke(CATALOG_LOOKUP_FUNCTION, {
       body: { isbn: isbn13 },
       timeout: CATALOG_LOOKUP_TIMEOUT_MS,
+      ...(signal ? { signal } : {}),
     }));
   } catch (cause) {
     // Refreshing the session before the call can fail offline too.
     error = isNetworkFailure(cause) ? new FunctionsFetchError(cause) : cause;
   }
+  // Cancelled (a newer search replaced it): nothing is recorded.
+  if (signal?.aborted) return err(appError('catalog_aborted', error ?? undefined));
   if (error) {
     // By name, not instanceof: the error class may come from another copy of the package.
     const name = (error as { name?: unknown }).name;
@@ -199,7 +204,6 @@ export async function searchCatalog(
   }
   if (signal?.aborted) return err(appError('catalog_aborted'));
   const supabase = getSupabase();
-  if (!supabase) return err(appError('catalog_unknown', new Error('Supabase is not configured')));
 
   const started = Date.now();
   const finish = (result: Result<CatalogSearch>): Result<CatalogSearch> => {
@@ -216,6 +220,7 @@ export async function searchCatalog(
     return result;
   };
   const failure = (code: AppErrorCode, cause?: unknown) => finish(err<AppError>(appError(code, cause)));
+  if (!supabase) return failure('catalog_unknown', new Error('Supabase is not configured'));
 
   let data: unknown;
   let error: unknown;

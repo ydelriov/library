@@ -380,41 +380,46 @@ export const SEARCH_SOURCES: readonly SearchSource[] = [
   { name: 'openlibrary', search: searchOpenLibrary },
 ];
 
-/** Preference when two sources propose the same ISBN: the Catálogo, then Google, then Open Library. */
-const SEARCH_PREFERENCE: Record<SearchSourceName, number> = { catalog: 0, google: 1, openlibrary: 2 };
+/** At most this many Libros of the Catálogo in one answer, so external results always have room. */
+export const SEARCH_MAX_CATALOG = 10;
+
+const SEARCH_ORDER: readonly SearchSourceName[] = ['catalog', 'google', 'openlibrary'];
 
 /**
- * One list from the lists of each source, without repeated ISBNs: the preferred source's candidate
- * stays (with its `source` and `bookId`), its gaps filled like `mergeBooks`. Order: the lists in
- * order of preference, each in its own order; at most `max`. Candidates without ISBN (Libros of the
- * Catálogo created by hand) are never merged.
+ * One list from the lists of each source, without repeated ISBNs. The Catálogo wins (its fields are
+ * kept exactly as stored: they are what gets saved), then Google (its gaps filled with Open
+ * Library's, like `mergeBooks`), then Open Library. At most SEARCH_MAX_CATALOG Libros of the
+ * Catálogo; the sources are interleaved (Catálogo, Google, Open Library, Catálogo, …), each in its
+ * own order, so external results always appear; at most `max`. Candidates without ISBN (Libros of
+ * the Catálogo created by hand) are never merged.
  */
 export function mergeSearchResults(lists: readonly SearchCandidate[][], max = SEARCH_MAX_RESULTS): SearchCandidate[] {
-  const all = lists
-    .flat()
-    .map((candidate, index) => ({ candidate, index }))
-    .sort(
-      (a, b) =>
-        SEARCH_PREFERENCE[a.candidate.source] - SEARCH_PREFERENCE[b.candidate.source] || a.index - b.index,
-    )
-    .map(({ candidate }) => candidate);
-  const merged: SearchCandidate[] = [];
-  const byIsbn = new Map<string, number>();
-  for (const candidate of all) {
-    const at = candidate.isbn13 ? byIsbn.get(candidate.isbn13) : undefined;
-    if (at === undefined) {
-      if (candidate.isbn13) byIsbn.set(candidate.isbn13, merged.length);
-      merged.push(candidate);
-      continue;
+  const bySource = new Map<SearchSourceName, SearchCandidate[]>(SEARCH_ORDER.map((name) => [name, []]));
+  const seen = new Map<string, SearchCandidate>();
+  for (const name of SEARCH_ORDER) {
+    const own = lists.flat().filter((candidate) => candidate.source === name);
+    const kept = bySource.get(name)!;
+    for (const candidate of own) {
+      if (name === 'catalog' && kept.length >= SEARCH_MAX_CATALOG) break;
+      const winner = candidate.isbn13 ? seen.get(candidate.isbn13) : undefined;
+      if (!winner) {
+        const copy = { ...candidate };
+        if (candidate.isbn13) seen.set(candidate.isbn13, copy);
+        kept.push(copy);
+      } else if (winner.source !== 'catalog') {
+        // Google keeps its own data and takes what it lacks from Open Library.
+        const filled = mergeBooks(winner, candidate);
+        Object.assign(winner, filled, { isbn13: winner.isbn13, source: winner.source });
+      }
     }
-    const kept = merged[at];
-    const filled = mergeBooks(kept, candidate);
-    merged[at] = {
-      ...filled,
-      isbn13: kept.isbn13,
-      source: kept.source,
-      ...(kept.bookId ? { bookId: kept.bookId } : {}),
-    };
   }
-  return merged.slice(0, max);
+  const merged: SearchCandidate[] = [];
+  const queues = SEARCH_ORDER.map((name) => [...bySource.get(name)!]);
+  while (merged.length < max && queues.some((queue) => queue.length > 0)) {
+    for (const queue of queues) {
+      const next = queue.shift();
+      if (next && merged.length < max) merged.push(next);
+    }
+  }
+  return merged;
 }

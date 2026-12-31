@@ -9,6 +9,7 @@ type ScreenProps = {
   focused: boolean;
   onClose: () => void;
   onTypeIsbn: () => void;
+  onSearch: () => void;
   onCreate: (isbn: string) => void;
   onOpenBook: (id: string) => void;
 };
@@ -52,8 +53,13 @@ describe('app/escaner', () => {
     expect((await render()).focused).toBe(true);
   });
 
-  it('«Escribir ISBN» takes its place with Agregar', async () => {
+  it('«Escribir ISBN» takes its place with Agregar in ISBN mode (the ISBN keyboard)', async () => {
     (await render()).onTypeIsbn();
+    expect(mockRouter.replace).toHaveBeenCalledWith({ pathname: '/agregar', params: { modo: 'isbn' } });
+  });
+
+  it('«Buscar» takes its place with the Buscador of Agregar', async () => {
+    (await render()).onSearch();
     expect(mockRouter.replace).toHaveBeenCalledWith('/agregar');
   });
 
@@ -74,6 +80,17 @@ describe('app/escaner', () => {
     });
   });
 
+  it('«Buscar» also leaves only once', async () => {
+    const props = await render();
+    props.onSearch();
+    props.onSearch();
+    props.onTypeIsbn();
+    props.onClose();
+    expect(mockRouter.replace).toHaveBeenCalledTimes(1);
+    expect(mockRouter.replace).toHaveBeenCalledWith('/agregar');
+    expect(mockRouter.back).not.toHaveBeenCalled();
+  });
+
   it('opening the Ficha also leaves only once', async () => {
     const props = await render();
     props.onOpenBook('x');
@@ -88,6 +105,7 @@ describe('app/escaner', () => {
     props.onClose();
     props.onClose();
     props.onTypeIsbn();
+    props.onSearch();
     props.onOpenBook('x');
     expect(mockRouter.back).toHaveBeenCalledTimes(1);
     expect(mockRouter.replace).not.toHaveBeenCalled();

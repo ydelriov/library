@@ -3,7 +3,7 @@
 -- nunca borrados ni Pendientes ajenos; comodines literales; solo service_role).
 -- Ids fijos de prueba (la búsqueda no depende de ellos).
 begin;
-select plan(9);
+select plan(10);
 
 select has_function('public', 'catalog_search_books', array['uuid', 'text', 'integer'],
   'catalog_search_books existe');
@@ -17,6 +17,11 @@ select ok(
   (select prosecdef and proconfig @> array['search_path=""']
    from pg_proc where oid = 'public.catalog_search_books(uuid, text, integer)'::regprocedure),
   'catalog_search_books es security definer con search_path vacío'
+);
+select is(
+  (select provolatile::text from pg_proc where oid = 'public.catalog_search_fold(text)'::regprocedure),
+  'i',
+  'catalog_search_fold es inmutable (se puede indexar)'
 );
 
 -- Datos de prueba como postgres.

@@ -163,7 +163,7 @@ Deno.test('text: asks the Catálogo, Google (key, CO, 20) and Open Library (sear
   assert.equal(f.logs.at(-1)?.detail?.result_count, 0);
 });
 
-Deno.test('text: merges without repeated ISBNs (Catálogo > Google > Open Library) and fills gaps', async () => {
+Deno.test('text: merges without repeated ISBNs (Catálogo > Google > Open Library), interleaved', async () => {
   const f = fake({
     catalog: [catalogBook(ISBN_A, 'Cien años de soledad'), catalogBook(null, 'Cien cartas sin ISBN')],
     google: {
@@ -190,22 +190,70 @@ Deno.test('text: merges without repeated ISBNs (Catálogo > Google > Open Librar
     body.results.map((result) => [result.source, result.isbn13, result.title]),
     [
       ['catalog', ISBN_A, 'Cien años de soledad'],
-      ['catalog', null, 'Cien cartas sin ISBN'],
       ['google', ISBN_B, 'Cien años de soledad (edición conmemorativa)'],
       ['openlibrary', ISBN_C, 'Cien años en Open Library'],
+      ['catalog', null, 'Cien cartas sin ISBN'],
     ],
   );
-  // The Catálogo's candidate keeps its id and takes the cover it lacked (from Google, over https).
+  // The Catálogo's candidate keeps its id and its own data exactly (it is what gets saved).
   assert.equal(body.results[0].bookId, bookIdFromIsbn13(ISBN_A));
-  assert.equal(body.results[0].coverUrl, 'https://books.google.com/cover-a.jpg');
+  assert.equal(body.results[0].coverUrl, null);
+  assert.equal(body.results[0].publisher, null);
   assert.deepEqual(body.results[0].authors, ['Ana Pérez']);
   // Google's candidate takes Open Library's pages and cover (ISBN-10 0306406152 = ISBN_B).
-  assert.equal(body.results[2].pageCount, 471);
-  assert.equal(body.results[2].coverUrl, 'https://covers.openlibrary.org/b/id/12345-M.jpg');
-  assert.equal(body.results[2].bookId, undefined);
+  assert.equal(body.results[1].pageCount, 471);
+  assert.equal(body.results[1].coverUrl, 'https://covers.openlibrary.org/b/id/12345-M.jpg');
+  assert.equal(body.results[1].bookId, undefined);
   // Open Library's MARC language → ISO 639-1.
-  assert.equal(body.results[3].language, 'es');
+  assert.equal(body.results[2].language, 'es');
   assert.deepEqual(body.sources, ['catalog', 'google', 'openlibrary']);
+});
+
+Deno.test('text: an empty or null isbn with a valid query is a text search', async () => {
+  for (const isbn of [null, '', '  ']) {
+    const f = fake();
+    const response = await createHandler(f.deps)(request({ isbn, query: 'cien años' }));
+    assert.equal(response.status, 200);
+    assert.deepEqual(f.catalogQueries, [{ userId: USER_ID, query: 'cien años' }]);
+  }
+});
+
+Deno.test('text: external answers are reused for 60 s per text (the Catálogo is always asked)', async () => {
+  let clock = 1_000;
+  const f = fake({ google: { items: [googleVolume(ISBN_B, 'Cien')] } });
+  f.deps.now = () => clock;
+  const handler = createHandler(f.deps);
+  const external = () => f.requests.length;
+  await handler(request({ query: 'Cien años' }));
+  assert.equal(external(), 2);
+  clock += 59_000;
+  const again = await (await handler(request({ query: 'cien  AÑOS' }))).json();
+  assert.equal(external(), 2);
+  assert.equal(again.results.length, 1);
+  assert.equal(f.catalogQueries.length, 2);
+  clock += 2_000;
+  await handler(request({ query: 'Cien años' }));
+  assert.equal(external(), 4);
+});
+
+Deno.test('text: a failed source is not cached', async () => {
+  const f = fake({ google: 'error' });
+  const handler = createHandler(f.deps);
+  await handler(request({ query: 'cien' }));
+  await handler(request({ query: 'cien' }));
+  assert.equal(f.requests.filter((url) => url.hostname === 'www.googleapis.com').length, 2);
+});
+
+Deno.test('text: the Catálogo search gets an AbortSignal that fires on its time limit', async () => {
+  const f = fake();
+  let seen: AbortSignal | null = null;
+  f.deps.searchCatalog = (_userId, _query, signal) => {
+    seen = signal;
+    return new Promise(() => {});
+  };
+  await createHandler(f.deps)(request({ query: 'cien' }));
+  assert.ok(seen);
+  assert.equal((seen as AbortSignal).aborted, true);
 });
 
 Deno.test('text: a failing or slow source → results of the others', async () => {
@@ -319,5 +367,27 @@ Deno.test('mergeSearchResults: never merges Libros without ISBN, keeps order wit
     [candidate('google', ISBN_B, 'G B')],
     [candidate('catalog', null, 'C 1'), candidate('catalog', null, 'C 2')],
   ]);
-  assert.deepEqual(merged.map((c) => c.title), ['C 1', 'C 2', 'G B', 'OL A']);
+  assert.deepEqual(merged.map((c) => c.title), ['C 1', 'G B', 'OL A', 'C 2']);
+});
+
+Deno.test('mergeSearchResults: at most 10 of the Catálogo, so external results always appear', () => {
+  const candidate = (source: SearchCandidate['source'], title: string): SearchCandidate => ({
+    isbn13: null,
+    title,
+    subtitle: null,
+    authors: [],
+    publisher: null,
+    publishedYear: null,
+    pageCount: null,
+    coverUrl: null,
+    language: null,
+    source,
+  });
+  const merged = mergeSearchResults([
+    Array.from({ length: 20 }, (_, i) => candidate('catalog', `C ${i}`)),
+    Array.from({ length: 20 }, (_, i) => candidate('google', `G ${i}`)),
+  ]);
+  assert.equal(merged.length, 20);
+  assert.equal(merged.filter((c) => c.source === 'catalog').length, 10);
+  assert.deepEqual(merged.slice(0, 4).map((c) => c.title), ['C 0', 'G 0', 'C 1', 'G 1']);
 });

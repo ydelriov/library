@@ -17,8 +17,9 @@ describe('classifySearch', () => {
     ['978-958-42-7113-7', true],
     ['9789584200109', true],
     ['0306406153', true],
-    ['97895842', false],
-    ['12345', false],
+    ['978-958-42', false],
+    ['ISBN 97895', false],
+    ['978 958-42', false],
   ])('«%s» is an invalid ISBN (complete: %s), never searched as text', (raw, complete) => {
     expect(classifySearch(raw)).toEqual({ kind: 'invalid_isbn', complete });
   });
@@ -32,6 +33,9 @@ describe('classifySearch', () => {
     ['  Cien   años ', 'Cien años'],
     ['1984', '1984'],
     ['2666', '2666'],
+    ['12345', '12345'],
+    ['97895842', '97895842'],
+    ['100 años', '100 años'],
     ['ab', 'ab'],
   ])('«%s» is the text «%s»', (raw, query) => {
     expect(classifySearch(raw)).toEqual({ kind: 'text', query });

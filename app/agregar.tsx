@@ -16,14 +16,15 @@ import { useDocumentTitle } from '@/ui/useDocumentTitle';
 /**
  * Agregar: a modal flow over the tabs (app/_layout.tsx). The Buscador (Historia 2.11): a title, an
  * author or an ISBN; an ISBN finds its Libro in the Catálogo (Historia 2.2), a text the Libros that
- * match it; the Libro chosen is saved with a Estado (Historia 2.3). On the web the Botón Agregar opens this screen; on iPhone and Android it opens the Escáner
- * (app/escaner.tsx, Historia 2.10), whose «Escribir ISBN», «Buscar» and «Crearlo a mano» come here
- * in its place. Closing (or saving) returns to the tab it came from; opened directly (no history), it goes
- * to Leyendo. With `?libro=<book_id>` (the Ficha's «Agregar a mi Biblioteca», Historia 2.8) it shows
- * that Libro ready to save instead of the Buscador. With `?crear=1` (and `&isbn=…` or `&titulo=…`),
- * «Crear Libro» (Historia 2.9): from «Créalo a mano» when the ISBN was not found (filled in), from
- * «Crearlo a mano» when a search found nothing (the text as the title, 2.11), from the «Crear a
- * mano» link, or from the Escáner's «Crearlo a mano» (2.10).
+ * match it; the Libro chosen is saved with a Estado (Historia 2.3). On the web the Botón Agregar
+ * opens this screen; on iPhone and Android it opens the Escáner (app/escaner.tsx, Historia 2.10),
+ * whose «Escribir ISBN» (`?modo=isbn`: the field takes the focus with the ISBN keyboard), «Buscar»
+ * and «Crearlo a mano» come here in its place. Closing (or saving) returns to the tab it came from;
+ * opened directly (no history), it goes to Leyendo. With `?libro=<book_id>` (the Ficha's «Agregar a
+ * mi Biblioteca», Historia 2.8) it shows that Libro ready to save instead of the Buscador. With
+ * `?crear=1` (and `&isbn=…` or `&titulo=…`), «Crear Libro» (Historia 2.9): from «Crearlo a mano»
+ * when the ISBN was not found (filled in) or when a search found nothing (the text as the title,
+ * 2.11), from the «Crear a mano» link, or from the Escáner's «Crearlo a mano» (2.10).
  */
 export default function AgregarScreen() {
   const { t } = useTranslation();
@@ -34,12 +35,14 @@ export default function AgregarScreen() {
     crear?: string | string[];
     isbn?: string | string[];
     titulo?: string | string[];
+    modo?: string | string[];
   }>();
   const first = (value: string | string[] | undefined) => (Array.isArray(value) ? value[0] : value)?.trim() || null;
   const libro = first(params.libro);
   const crear = first(params.crear) === '1';
   const isbn = first(params.isbn);
   const titulo = first(params.titulo);
+  const isbnMode = first(params.modo) === 'isbn';
   // In place (no new screen): closing still returns to the tab Agregar came from.
   const openCreate = useCallback(
     (prefill: { isbn?: string; title?: string }) =>
@@ -100,7 +103,7 @@ export default function AgregarScreen() {
           <Text variant="body" color="inkSecondary">
             {t('agregar.body')}
           </Text>
-          <BookSearch onSaved={close} onCreate={openCreate} onOpenBook={openBook} />
+          <BookSearch onSaved={close} onCreate={openCreate} onOpenBook={openBook} isbnMode={isbnMode} />
           <TextLink
             role="button"
             label={t('agregar.createLink')}

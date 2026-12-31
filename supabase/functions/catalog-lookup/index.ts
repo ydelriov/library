@@ -62,8 +62,8 @@ const handler = createHandler({
     if (!stored) throw new Error(`${CATALOG_STORE_RPC} stored nothing`);
     return stored;
   },
-  async searchCatalog(userId, query) {
-    const { data, error } = await admin.rpc(CATALOG_SEARCH_RPC, catalogSearchArgs(userId, query));
+  async searchCatalog(userId, query, signal) {
+    const { data, error } = await admin.rpc(CATALOG_SEARCH_RPC, catalogSearchArgs(userId, query)).abortSignal(signal);
     if (error) throw new Error(`${CATALOG_SEARCH_RPC} failed: ${error.code ?? 'unknown'}`);
     return ((data ?? []) as CatalogSearchRow[]).map(catalogSearchBook);
   },

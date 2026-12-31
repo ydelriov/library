@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { StyleSheet, View } from 'react-native';
+import { Platform, StyleSheet, View } from 'react-native';
 
 import { lookupIsbn, searchCatalog, type CatalogLookup, type CatalogSearch } from '@/data/catalog/catalog';
 import { useLibrary } from '@/data/hooks/use-library';
+import { useReadUserBook } from '@/data/hooks/use-user-book';
 import { useSignOut } from '@/data/hooks/use-sign-out';
 import { useSignInAgain } from '@/data/hooks/use-sync-status';
 import type { CatalogBook, CatalogSearchResult } from '@/domain/catalog';
@@ -41,6 +42,12 @@ type SearchState =
   | { status: 'results'; found: Found }
   | { status: 'failed'; code: AppErrorCode; isbn13: string | null; attempt: Attempt };
 
+// Digits first, but an ISBN-10 may end in X: iOS «numbers and punctuation» reaches it through the
+// letters key; Android's numeric keypad has no letters, so it gets a plain keyboard without
+// suggestions; the web keeps the normal keyboard.
+const ISBN_KEYBOARD =
+  Platform.OS === 'ios' ? 'numbers-and-punctuation' : Platform.OS === 'android' ? 'visible-password' : 'default';
+
 /** Remote loading shows the Esqueleto only past this wait (EXPERIENCE.md § Esqueleto). */
 const SKELETON_DELAY_MS = 300;
 
@@ -48,9 +55,13 @@ const SKELETON_DELAY_MS = 300;
 export const SEARCH_DEBOUNCE_MS = 300;
 
 /** Never throws: an unexpected failure is `catalog_unknown`, so the loading state always ends. */
-async function safeLookup(isbn13: string, trigger: 'typed' | 'search'): Promise<Result<CatalogLookup>> {
+async function safeLookup(
+  isbn13: string,
+  trigger: 'typed' | 'search',
+  signal: AbortSignal,
+): Promise<Result<CatalogLookup>> {
   try {
-    return await lookupIsbn(isbn13, { trigger });
+    return await lookupIsbn(isbn13, { trigger, signal });
   } catch (cause) {
     return err(appError('catalog_unknown', cause));
   }
@@ -90,12 +101,17 @@ export interface BookSearchProps {
   /** Called once the Libro found is saved in the Biblioteca. */
   onSaved: () => void;
   /**
-   * «Créalo a mano» / «Crearlo a mano» (Historia 2.9): «Crear Libro» with the ISBN that was not
+   * «Crearlo a mano» (Historia 2.9): «Crear Libro» with the ISBN that was not
    * found, or with the text searched as the title.
    */
   onCreate: (prefill: { isbn?: string; title?: string }) => void;
   /** Opens the Ficha of a Libro already in the Biblioteca. */
   onOpenBook: (bookId: string) => void;
+  /**
+   * «Escribir ISBN» (from the Escáner): the field takes the focus with the ISBN keyboard (digits,
+   * capital X). Otherwise the normal text keyboard.
+   */
+  isbnMode?: boolean;
 }
 
 /**
@@ -110,8 +126,11 @@ export interface BookSearchProps {
  * Nothing found: «No encontramos nada con "…".» and «Crearlo a mano» with the text as the title. No
  * connection or an error: an Aviso with «Reintentar».
  */
-export function BookSearch({ onSaved, onCreate, onOpenBook }: BookSearchProps) {
+export function BookSearch({ onSaved, onCreate, onOpenBook, isbnMode = false }: BookSearchProps) {
   const { t } = useTranslation();
+  const readUserBook = useReadUserBook();
+  // Changes with every answer, so the same count said twice is announced again.
+  const [answers, setAnswers] = useState(0);
   const [value, setValue] = useState('');
   const [fieldError, setFieldError] = useState<string | null>(null);
   const [state, setState] = useState<SearchState>({ status: 'idle' });
@@ -141,18 +160,22 @@ export function BookSearch({ onSaved, onCreate, onOpenBook }: BookSearchProps) {
   // Leaving Agregar: a pending answer has nowhere to go.
   useEffect(() => cancel, [cancel]);
 
+  /** Starts a search: the older ones are cancelled. Returns its number and its AbortSignal. */
   const begin = useCallback(() => {
     cancel();
     const request = latest.current;
+    const controller = new AbortController();
+    inFlight.current = controller;
     setState({ status: 'loading', request });
-    return request;
+    return { request, signal: controller.signal };
   }, [cancel]);
 
   const runIsbn = useCallback(
     async (isbn13: string) => {
-      const request = begin();
-      const result = await safeLookup(isbn13, 'typed');
+      const { request, signal } = begin();
+      const result = await safeLookup(isbn13, 'typed', signal);
       if (request !== latest.current) return;
+      inFlight.current = null;
       if (result.ok) setState({ status: 'book', book: result.value.book, from: null });
       else setState({ status: 'failed', code: result.error.code, isbn13, attempt: { kind: 'field' } });
     },
@@ -161,13 +184,12 @@ export function BookSearch({ onSaved, onCreate, onOpenBook }: BookSearchProps) {
 
   const runText = useCallback(
     async (query: string) => {
-      const request = begin();
-      const controller = new AbortController();
-      inFlight.current = controller;
-      const result = await safeSearch(query, controller.signal);
+      const { request, signal } = begin();
+      const result = await safeSearch(query, signal);
       if (request !== latest.current) return;
       inFlight.current = null;
       if (result.ok) {
+        setAnswers((count) => count + 1);
         setState({ status: 'results', found: { query, results: result.value.results } });
       } else if (result.error.code !== 'catalog_aborted') {
         setState({ status: 'failed', code: result.error.code, isbn13: null, attempt: { kind: 'field' } });
@@ -203,24 +225,42 @@ export function BookSearch({ onSaved, onCreate, onOpenBook }: BookSearchProps) {
     }
   }, [runIsbn, runText, state.status, t, value]);
 
-  /** A result touched: its Ficha when it is in the Biblioteca; otherwise the Libro ready to save. */
+  /**
+   * A result touched: its Ficha when it is in the Biblioteca; otherwise the Libro ready to save. The
+   * Biblioteca may not be loaded yet (no Chip shown): the Reader's row is read again first, so a
+   * Libro already there is never offered to save.
+   */
   const pick = useCallback(
     async (result: CatalogSearchResult, from: Found, libraryStatus: ReadingStatus | null) => {
       const bookId = resultBookId(result);
-      if (bookId && libraryStatus) {
+      if (!bookId) return;
+      if (libraryStatus) {
+        onOpenBook(bookId);
+        return;
+      }
+      const { request, signal } = begin();
+      let row: Awaited<ReturnType<typeof readUserBook>> | null = null;
+      try {
+        row = await readUserBook(bookId);
+      } catch {
+        // Unknown: the Selector de Estado reads it again before «Guardar».
+      }
+      if (request !== latest.current) return;
+      if (row?.ok && row.value && !row.value.deletedAt) {
+        setState({ status: 'idle' });
         onOpenBook(bookId);
         return;
       }
       if (result.source === 'catalog' && result.bookId) {
-        cancel();
+        inFlight.current = null;
         setState({ status: 'book', book: catalogBookOf(result, result.bookId), from });
         return;
       }
       if (!result.isbn13) return;
       // External: looked up by ISBN (Historia 2.2), which keeps it in the Catálogo.
-      const request = begin();
-      const lookup = await safeLookup(result.isbn13, 'search');
+      const lookup = await safeLookup(result.isbn13, 'search', signal);
       if (request !== latest.current) return;
+      inFlight.current = null;
       if (lookup.ok) setState({ status: 'book', book: lookup.value.book, from });
       else {
         setState({
@@ -231,7 +271,7 @@ export function BookSearch({ onSaved, onCreate, onOpenBook }: BookSearchProps) {
         });
       }
     },
-    [begin, cancel, onOpenBook],
+    [begin, onOpenBook, readUserBook],
   );
 
   const retry = useCallback(() => {
@@ -239,9 +279,16 @@ export function BookSearch({ onSaved, onCreate, onOpenBook }: BookSearchProps) {
       void pick(state.attempt.result, state.attempt.from, null);
       return;
     }
-    // The field as it is now (the Reader may have corrected it).
+    // The field as it is now (the Reader may have corrected it); emptied or too short: nothing to
+    // search again.
+    const kind = classifySearch(value).kind;
+    if (kind === 'empty' || kind === 'short') {
+      cancel();
+      setState({ status: 'idle' });
+      return;
+    }
     submit();
-  }, [pick, state, submit]);
+  }, [cancel, pick, state, submit, value]);
 
   // «Volver a entrar»: the app's sign-out flow (Historia 2.6); the session guard (app/_layout.tsx)
   // then takes the Reader to the sign-in screen.
@@ -278,7 +325,10 @@ export function BookSearch({ onSaved, onCreate, onOpenBook }: BookSearchProps) {
   const short = classifySearch(value).kind === 'short';
   const loading = state.status === 'loading';
   const noResults = state.status === 'results' && state.found.results.length === 0;
-  const notFound = state.status === 'failed' && state.code === 'catalog_not_found';
+  const failedPick = state.status === 'failed' && state.attempt.kind === 'pick' ? state.attempt.from : null;
+  // Not found by ISBN when written (offer to create it); when chosen from the results, the Libro
+  // could not be loaded.
+  const notFound = state.status === 'failed' && state.code === 'catalog_not_found' && !failedPick;
   const announcement =
     state.status === 'book'
       ? t('agregar.found', { title: state.book.title })
@@ -292,6 +342,7 @@ export function BookSearch({ onSaved, onCreate, onOpenBook }: BookSearchProps) {
       <TextField
         id="book-search"
         label={t('agregar.searchLabel')}
+        autoFocus={isbnMode}
         help={short ? t('agregar.searchShort') : t('agregar.searchHelp')}
         value={value}
         onChangeText={onChangeText}
@@ -299,7 +350,8 @@ export function BookSearch({ onSaved, onCreate, onOpenBook }: BookSearchProps) {
         onSubmit={submit}
         error={fieldError}
         placeholder={t('agregar.searchPlaceholder')}
-        autoCapitalize="sentences"
+        keyboardType={isbnMode ? ISBN_KEYBOARD : 'default'}
+        autoCapitalize={isbnMode ? 'characters' : 'sentences'}
         autoComplete="off"
         autoCorrect={false}
         returnKeyType="search"
@@ -309,7 +361,7 @@ export function BookSearch({ onSaved, onCreate, onOpenBook }: BookSearchProps) {
         label={t('agregar.search')}
         hint={t('agregar.searchHint')}
         // One primary button per screen: with a Libro shown, «Guardar» is the primary one; nothing
-        // found, «Créalo a mano» / «Crearlo a mano».
+        // found, «Crearlo a mano».
         variant={state.status === 'book' || notFound || noResults ? 'secondary' : 'primary'}
         align="stretch"
         loading={loading}
@@ -317,7 +369,13 @@ export function BookSearch({ onSaved, onCreate, onOpenBook }: BookSearchProps) {
         onPress={submit}
       />
 
-      <Text role="status" aria-live="polite" accessibilityLiveRegion="polite" style={visuallyHidden}>
+      <Text
+        key={answers}
+        role="status"
+        aria-live="polite"
+        accessibilityLiveRegion="polite"
+        style={visuallyHidden}
+      >
         {announcement}
       </Text>
 
@@ -349,7 +407,7 @@ export function BookSearch({ onSaved, onCreate, onOpenBook }: BookSearchProps) {
         <View style={styles.result}>
           <NoticeBanner icon text={t('agregar.noResults', { query: state.found.query })} />
           <Button
-            label={t('escaner.createManually')}
+            label={t('agregar.createManually')}
             hint={t('agregar.noResultsCreateHint')}
             onPress={() => onCreate({ title: state.found.query })}
           />
@@ -385,8 +443,19 @@ export function BookSearch({ onSaved, onCreate, onOpenBook }: BookSearchProps) {
         <NoticeBanner
           icon
           tone={state.code === 'catalog_network' ? 'ink' : 'error'}
-          text={t(`errors.${state.code}`)}
+          text={
+            failedPick && state.code === 'catalog_not_found' ? t('agregar.pickNotFound') : t(`errors.${state.code}`)
+          }
           action={{ label: t('agregar.retry'), hint: t('agregar.retryHint'), onPress: retry }}
+        />
+      ) : null}
+
+      {failedPick ? (
+        <TextLink
+          role="button"
+          label={t('agregar.backToResults')}
+          hint={t('agregar.backToResultsHint')}
+          onPress={() => setState({ status: 'results', found: failedPick })}
         />
       ) : null}
     </View>
@@ -430,7 +499,7 @@ function SearchResults({ found, onPick }: SearchResultsProps) {
             : t('agregar.resultRowNoAuthor', { title: result.title });
         return (
           <BookRow
-            key={bookId ?? `${result.source}-${index}`}
+            key={`${result.source}-${bookId ?? result.isbn13 ?? ''}-${index}`}
             title={result.title}
             meta={meta || null}
             author={result.authors[0] ?? null}

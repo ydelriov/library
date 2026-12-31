@@ -1670,7 +1670,7 @@ describe('main navigation and design system (Historia 2.1, Supabase simulated)',
       await page.goto(`${baseUrl}/escaner`);
       await waitForPath(page, '/agregar');
       await page.getByRole('heading', { name: 'Agregar un libro', level: 1 }).waitFor();
-      await page.getByRole('textbox', { name: 'ISBN' }).waitFor();
+      await page.getByRole('textbox', { name: 'Buscar por título, autor o ISBN', exact: true }).waitFor();
       assert.equal(await page.getByRole('button', { name: 'Escribir ISBN' }).count(), 0);
       assert.equal(await page.getByRole('button', { name: 'Linterna' }).count(), 0);
     } finally {
@@ -1917,7 +1917,7 @@ describe('main navigation and design system (Historia 2.1, Supabase simulated)',
       await page.getByRole('button', { name: 'Agregar', exact: true }).click();
       await waitForPath(page, '/library/agregar');
       // The ISBN lookup works from the sub-path too, with the keyboard only (Historia 2.2).
-      await page.getByRole('textbox', { name: 'ISBN' }).focus();
+      await page.getByRole('textbox', { name: 'Buscar por título, autor o ISBN', exact: true }).focus();
       await page.keyboard.type('9789584271136');
       await page.keyboard.press('Enter');
       await page.getByRole('heading', { name: 'Lo que no tiene nombre', level: 2 }).waitFor();
@@ -1958,7 +1958,7 @@ describe('Agregar: ISBN in the Catálogo (Historia 2.2, catalog-lookup simulated
   }
 
   function isbnField(page) {
-    return page.getByRole('textbox', { name: 'ISBN' });
+    return page.getByRole('textbox', { name: 'Buscar por título, autor o ISBN', exact: true });
   }
 
   it('looks up a typed ISBN with Enter and shows the Libro with its text cover', async () => {
@@ -2009,13 +2009,13 @@ describe('Agregar: ISBN in the Catálogo (Historia 2.2, catalog-lookup simulated
     }
   });
 
-  it('says when no source knows the ISBN and offers «Créalo a mano» (Historia 2.9)', async () => {
+  it('says when no source knows the ISBN and offers «Crearlo a mano» (Historia 2.9)', async () => {
     const { context, page, catalogRequests } = await openAgregar({ catalog: 'not_found' });
     try {
       await isbnField(page).fill('9780306406157');
       await page.getByRole('button', { name: 'Buscar' }).click();
       await page.getByText('No encontramos este ISBN. ¿Lo creas tú? Ya llenamos el número.').waitFor();
-      const create = page.getByRole('button', { name: 'Créalo a mano' });
+      const create = page.getByRole('button', { name: 'Crearlo a mano' });
       assert.notEqual(await create.getAttribute('aria-disabled'), 'true');
       assert.equal(catalogRequests.length, 1);
     } finally {
@@ -2107,7 +2107,7 @@ describe('Agregar: ISBN in the Catálogo (Historia 2.2, catalog-lookup simulated
 
 describe('Guardar un Libro en mi Biblioteca (Historia 2.3, catalog-lookup simulated)', () => {
   function isbnField(page) {
-    return page.getByRole('textbox', { name: 'ISBN' });
+    return page.getByRole('textbox', { name: 'Buscar por título, autor o ISBN', exact: true });
   }
 
   /** From Biblioteca, opens Agregar and looks up the simulated ISBN. */
@@ -2293,7 +2293,7 @@ describe('Guardar un Libro en mi Biblioteca (Historia 2.3, catalog-lookup simula
 
 describe('Subir mis cambios al servidor (Historia 2.4, Supabase simulated)', () => {
   function isbnField(page) {
-    return page.getByRole('textbox', { name: 'ISBN' });
+    return page.getByRole('textbox', { name: 'Buscar por título, autor o ISBN', exact: true });
   }
 
   async function saveFromAgregar(page) {
@@ -2507,7 +2507,7 @@ describe('Ver mi Biblioteca en otro teléfono (Historia 2.5, Supabase simulated)
 
 describe('Cerrar sesión sin perder cambios (Historia 2.6, Supabase simulated)', () => {
   function isbnField(page) {
-    return page.getByRole('textbox', { name: 'ISBN' });
+    return page.getByRole('textbox', { name: 'Buscar por título, autor o ISBN', exact: true });
   }
 
   function libraryRow(page) {
@@ -3165,7 +3165,7 @@ describe('Ficha del libro (Historia 2.8, Supabase simulated)', () => {
 
       // Adding it again from Agregar with the same ISBN: op restore on the same id.
       await page.getByRole('button', { name: 'Agregar', exact: true }).click();
-      const isbn = page.getByRole('textbox', { name: 'ISBN' });
+      const isbn = page.getByRole('textbox', { name: 'Buscar por título, autor o ISBN', exact: true });
       await isbn.fill('9789584271136');
       await isbn.press('Enter');
       await page.getByRole('heading', { name: TITLE, level: 2 }).waitFor();
@@ -3228,13 +3228,13 @@ describe('Crear un Libro a mano (Historia 2.9, Supabase simulated)', () => {
     await page.getByRole('heading', { name: 'Agregar un libro', level: 1 }).waitFor();
   }
 
-  /** Agregar → an ISBN no source knows → «Créalo a mano». */
+  /** Agregar → an ISBN no source knows → «Crearlo a mano». */
   async function createFromNotFound(page) {
     await openAgregar(page);
     await field(page, 'Buscar por título, autor o ISBN').fill(ISBN);
     await field(page, 'Buscar por título, autor o ISBN').press('Enter');
     await page.getByText('No encontramos este ISBN. ¿Lo creas tú? Ya llenamos el número.').waitFor();
-    await page.getByRole('button', { name: 'Créalo a mano' }).click();
+    await page.getByRole('button', { name: 'Crearlo a mano' }).click();
     await page.getByRole('heading', { name: 'Crear Libro', level: 2 }).waitFor();
   }
 
@@ -3655,6 +3655,73 @@ describe('Buscar Libros por título o autor (Historia 2.11, catalog-lookup simul
       assert.equal(await page.getByRole('button', { name: 'Resultado de García, de Piedad Bonnett' }).count(), 0);
       await page.getByRole('button', { name: 'Resultado de García Márquez, de Piedad Bonnett' }).waitFor();
       assert.deepEqual(searches(catalogRequests), ['Cien años', 'García', 'García Márquez']);
+    } finally {
+      await context.close();
+    }
+  });
+
+  it('a chosen result that fails to load: Reintentar loads it by ISBN; «Volver a los resultados» from the failure', async () => {
+    const { context, page, catalogRequests, auth } = await openAgregar({ catalog: 'offline' });
+    try {
+      await searchField(page).fill('Piedad');
+      const row = page.getByRole('button', { name: 'Lo que no tiene nombre, de Piedad Bonnett' });
+      await row.click();
+      await page.getByText(NETWORK_MESSAGE).waitFor();
+      // Back to the list from the failure, without searching again.
+      await page.getByRole('button', { name: 'Volver a los resultados' }).click();
+      await results(page).first().waitFor();
+      assert.deepEqual(searches(catalogRequests), ['Piedad']);
+
+      await row.click();
+      await page.getByText(NETWORK_MESSAGE).waitFor();
+      auth.catalog = 'found';
+      await page.getByRole('button', { name: 'Reintentar' }).click();
+      await page.getByRole('heading', { name: 'Lo que no tiene nombre', level: 2 }).waitFor();
+      assert.deepEqual(catalogRequests.at(-1).body, { isbn: '9789584271136' });
+      assert.deepEqual(searches(catalogRequests), ['Piedad']);
+    } finally {
+      await context.close();
+    }
+  });
+
+  it('a chosen result the Catálogo no longer finds: «No pudimos cargar este Libro.», not «Crearlo a mano»', async () => {
+    const { context, page } = await openAgregar({ catalog: 'not_found' });
+    try {
+      await searchField(page).fill('Piedad');
+      await page.getByRole('button', { name: 'Lo que no tiene nombre, de Piedad Bonnett' }).click();
+      await page.getByText('No pudimos cargar este Libro.').waitFor();
+      await page.getByRole('button', { name: 'Reintentar' }).waitFor();
+      await page.getByRole('button', { name: 'Volver a los resultados' }).waitFor();
+      assert.equal(await page.getByRole('button', { name: 'Crearlo a mano' }).count(), 0);
+    } finally {
+      await context.close();
+    }
+  });
+
+  it('when the sources fail (502): the notice with Reintentar', async () => {
+    const { context, page, catalogRequests, auth } = await openAgregar({ search: 'error' });
+    try {
+      await searchField(page).fill('Piedad');
+      await page.getByText('No pudimos consultar el Catálogo. Inténtalo de nuevo.').waitFor();
+      auth.search = 'ok';
+      await page.getByRole('button', { name: 'Reintentar' }).click();
+      await results(page).first().waitFor();
+      assert.deepEqual(searches(catalogRequests), ['Piedad', 'Piedad']);
+    } finally {
+      await context.close();
+    }
+  });
+
+  it('a whole ISBN mistyped is said in the field after the pause and never searched', async () => {
+    const { context, page, catalogRequests } = await openAgregar();
+    try {
+      await searchField(page).fill('978-958-42-7113-7');
+      await page
+        .getByText('Este ISBN no es válido. Revisa que tenga 10 o 13 dígitos, como aparece en la contraportada.')
+        .waitFor();
+      assert.equal(await searchField(page).getAttribute('aria-invalid'), 'true');
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      assert.equal(catalogRequests.length, 0);
     } finally {
       await context.close();
     }

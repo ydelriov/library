@@ -85,12 +85,13 @@ async function safeLookup(isbn13: string): Promise<Result<CatalogLookup>> {
 
 /**
  * The Escáner (Historia 2.10, iPhone and Android only): the camera on the whole screen with a guide,
- * «Cerrar», «Linterna», «Escribir ISBN» and «Buscar» (Historia 2.11) always there. Reading an ISBN pauses the camera, vibrates
- * and looks it up in the Catálogo; the answer opens in a Hoja (the Libro with its Estado and
- * «Guardar»; not found or without connection, «Crearlo a mano» with the ISBN filled), and closing
- * it goes on scanning. A Libro already in the Biblioteca opens its Ficha with a Toast. A code that
- * is not an ISBN says so and the camera goes on. Without the camera permission: why, «Abrir
- * ajustes» (or, when the system may ask again, «Permitir cámara»), «Escribir ISBN» and «Buscar». What is read and what is found is announced to screen readers.
+ * «Cerrar», «Linterna», «Escribir ISBN» and «Buscar» (Historia 2.11) always there. Reading an ISBN
+ * pauses the camera, vibrates and looks it up in the Catálogo; the answer opens in a Hoja (the Libro
+ * with its Estado and «Guardar»; not found or without connection, «Crearlo a mano» with the ISBN
+ * filled), and closing it goes on scanning. A Libro already in the Biblioteca opens its Ficha with a
+ * Toast. A code that is not an ISBN says so and the camera goes on. Without the camera permission:
+ * why, «Abrir ajustes» (or, when the system may ask again, «Permitir cámara»), «Escribir ISBN» and
+ * «Buscar». What is read and what is found is announced to screen readers.
  */
 export function ScannerScreen({
   focused,

@@ -80,7 +80,7 @@ export interface HandlerDeps {
    * The Libros of the Catálogo the Reader may see whose title or author contains `query`
    * (`catalog_search_books`, secret key). Throws on failure.
    */
-  searchCatalog(userId: string, query: string): Promise<CatalogSearchBook[]>;
+  searchCatalog(userId: string, query: string, signal: AbortSignal): Promise<CatalogSearchBook[]>;
   /** fetch for the external sources (tests inject a fake). */
   fetch: typeof fetch;
   googleApiKey?: string | null;
@@ -90,6 +90,14 @@ export interface HandlerDeps {
   sources?: readonly CatalogSource[];
   /** External search sources in order of preference. Default SEARCH_SOURCES. */
   searchSources?: readonly SearchSource[];
+  /**
+   * How long an external source's answer to a text is reused (per source and text, case and spaces
+   * ignored), so typing pauses and repeated searches do not spend the sources' quota. Default 60 s;
+   * 0 turns it off. The Catálogo is always asked (its answer depends on the Reader).
+   */
+  searchCacheMs?: number;
+  /** Clock for the search cache (tests). Default Date.now. */
+  now?: () => number;
   /** CORS headers added to every response (the web app calls this function). */
   corsHeaders?: Record<string, string>;
   /** Logs an outcome. Codes and durations only: never tokens, ids, ISBNs or titles. */
@@ -97,6 +105,8 @@ export interface HandlerDeps {
 }
 
 const DEFAULT_SOURCE_TIMEOUT_MS = 4000;
+const DEFAULT_SEARCH_CACHE_MS = 60_000;
+const SEARCH_CACHE_MAX_ENTRIES = 500;
 
 const NOT_FOUND = { book: null, source: 'none', code: 'catalog_not_found' } as const;
 
@@ -129,7 +139,10 @@ type Input =
   | { ok: true; mode: 'text'; query: string }
   | { ok: false; reason: string };
 
-/** `{ isbn }` (normalized to ISBN-13) or, without `isbn`, `{ query }` (cleaned). */
+/**
+ * `{ isbn }` (normalized to ISBN-13) or, with `query` and no `isbn` (absent, null or empty),
+ * `{ query }` (cleaned).
+ */
 async function readInput(request: Request): Promise<Input> {
   let body: unknown;
   try {
@@ -139,7 +152,8 @@ async function readInput(request: Request): Promise<Input> {
   }
   if (typeof body !== 'object' || body === null) return { ok: false, reason: 'invalid_json' };
   const { isbn, query } = body as { isbn?: unknown; query?: unknown };
-  if (isbn === undefined && query !== undefined) {
+  const noIsbn = isbn === undefined || isbn === null || (typeof isbn === 'string' && isbn.trim() === '');
+  if (noIsbn && 'query' in body) {
     const cleaned = cleanQuery(query);
     return cleaned ? { ok: true, mode: 'text', query: cleaned } : { ok: false, reason: 'invalid_query' };
   }
@@ -252,16 +266,38 @@ export function createHandler(deps: HandlerDeps): (request: Request) => Promise<
   }
 
   const searchSources = deps.searchSources ?? SEARCH_SOURCES;
+  const searchCacheMs = deps.searchCacheMs ?? DEFAULT_SEARCH_CACHE_MS;
+  const now = deps.now ?? Date.now;
+  // External answers by source and text, while this instance of the function lives.
+  const searchCache = new Map<string, { expires: number; results: SearchCandidate[] }>();
+  function remember(key: string, results: SearchCandidate[]) {
+    searchCache.delete(key);
+    searchCache.set(key, { expires: now() + searchCacheMs, results });
+    // Oldest first (insertion order): a bounded cache.
+    while (searchCache.size > SEARCH_CACHE_MAX_ENTRIES) {
+      searchCache.delete(searchCache.keys().next().value as string);
+    }
+  }
 
   /** Search by text (Historia 2.11): the Catálogo and the external sources, merged; nothing stored. */
   async function search(query: string, userId: string, started: number): Promise<Response> {
     const answers = await Promise.all([
-      askSearch('catalog', timeoutMs, async () => (await deps.searchCatalog(userId, query)).map(catalogCandidate)),
-      ...searchSources.map((source) =>
-        askSearch(source.name, timeoutMs, (signal) =>
-          source.search(query, { fetch: deps.fetch, signal, googleApiKey: deps.googleApiKey }),
-        ),
+      askSearch('catalog', timeoutMs, async (signal) =>
+        (await deps.searchCatalog(userId, query, signal)).map(catalogCandidate),
       ),
+      ...searchSources.map((source) => {
+        const key = `${source.name}:${query.toLowerCase()}`;
+        const cached = searchCache.get(key);
+        if (cached && cached.expires > now()) {
+          return Promise.resolve<SearchAnswer>({ name: source.name, status: 'ok', results: cached.results });
+        }
+        return askSearch(source.name, timeoutMs, (signal) =>
+          source.search(query, { fetch: deps.fetch, signal, googleApiKey: deps.googleApiKey }),
+        ).then((answer) => {
+          if (answer.status === 'ok' && searchCacheMs > 0) remember(key, answer.results);
+          return answer;
+        });
+      }),
     ]);
     for (const answer of answers) {
       if (answer.status === 'failed') log('source_failed', { source: answer.name, reason: answer.reason, mode: 'text' });

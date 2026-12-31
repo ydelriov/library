@@ -450,8 +450,21 @@ La migración `20270102000000_catalog_search.sql` crea:
 
 - la extensión `unaccent` en el esquema `extensions` (si el proyecto la ofrece; Supabase sí): así
   «garcia» encuentra «García». Sin ella la búsqueda solo ignora mayúsculas;
-- `catalog_search_fold(text)` y `catalog_search_books(p_user_id, p_query, p_limit)`: la búsqueda por
-  título o autor en el Catálogo, solo para `service_role`.
+- `catalog_search_fold(text)` (inmutable: minúsculas y, con `unaccent`, sin acentos, con el
+  diccionario explícito) y `catalog_search_books(p_user_id, p_query, p_limit)`: la búsqueda por
+  título o autor en el Catálogo, solo para `service_role`;
+- la extensión `pg_trgm` (si está disponible) y dos índices GIN de trigramas sobre el texto plegado:
+  `books_title_fold_trgm_idx` y `authors_name_fold_trgm_idx`.
+
+La respuesta mezcla como mucho 10 Libros del Catálogo, intercalados con los externos para que estos
+siempre aparezcan. Los Libros del Catálogo se devuelven tal como están guardados.
+
+**Cuota de Google Books.** Cada búsqueda por texto puede llamar a Google Books y a Open Library (la
+app espera 300 ms sin escribir antes de buscar). Para no gastar la cuota diaria de Google (baja
+sin clave), la función reutiliza durante 60 s la respuesta de cada fuente externa
+para el mismo texto (sin distinguir mayúsculas ni espacios), mientras la instancia siga viva. El
+Catálogo se consulta siempre. Con mucho uso, configura `GOOGLE_BOOKS_API_KEY` y revisa la cuota en
+Google Cloud Console → APIs → Books API → Cuotas.
 
 ### 11.1 Aplicar la migración y volver a desplegar `catalog-lookup`
 
@@ -464,6 +477,28 @@ supabase db push
 # El mismo comando de la sección 8: el modo texto va en la misma función.
 supabase functions deploy catalog-lookup --no-verify-jwt
 ```
+
+Para comprobar si `unaccent` quedó activa (y en qué esquema), en **SQL Editor**:
+
+```sql
+select e.extname, n.nspname from pg_extension e join pg_namespace n on n.oid = e.extnamespace
+where e.extname in ('unaccent', 'pg_trgm');
+select public.catalog_search_fold('García');  -- «garcia» con unaccent; «garcía» sin ella
+```
+
+Si `unaccent` se activó **después** de aplicar la migración (la búsqueda solo ignoraba mayúsculas),
+recrea la función con el diccionario explícito y reconstruye los índices que dependen de ella:
+
+```sql
+create or replace function public.catalog_search_fold(p_text text) returns text
+language sql immutable set search_path = ''
+as $$ select lower(extensions.unaccent('extensions.unaccent'::regdictionary, coalesce(p_text, ''))) $$;
+reindex index public.books_title_fold_trgm_idx;
+reindex index public.authors_name_fold_trgm_idx;
+```
+
+(Cambia `extensions` por el esquema que mostró la primera consulta; omite los `reindex` si no hay
+`pg_trgm`.)
 
 ### 11.2 Verificar
 

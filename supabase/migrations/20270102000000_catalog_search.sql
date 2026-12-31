@@ -1,6 +1,9 @@
 -- Historia 2.11: buscar Libros del Catálogo por título o autor (catalog-lookup en modo texto).
 --   catalog_search_fold    el texto como se compara: minúsculas y, si la extensión unaccent está
---                          disponible, sin acentos («García» = «garcia»).
+--                          disponible, sin acentos («García» = «garcia»). Inmutable (diccionario
+--                          explícito) para poder indexarla.
+--   índices pg_trgm        GIN sobre el título y el nombre del autor plegados, si pg_trgm está
+--                          disponible (aceleran el `like '%…%'`).
 --   catalog_search_books   los Libros que el Lector puede ver (aprobados, o sus propios Pendientes;
 --                          nunca borrados) cuyo título o algún autor contiene el texto buscado. Solo
 --                          catalog-lookup (clave secret, rol service_role); no escribe nada.
@@ -37,7 +40,7 @@ begin
     v_body := 'select lower(coalesce(p_text, ''''))';
   end if;
   execute format(
-    'create function public.catalog_search_fold(p_text text) returns text language sql stable '
+    'create function public.catalog_search_fold(p_text text) returns text language sql immutable '
     'set search_path = %L as $fold$ %s $fold$',
     '', v_body
   );
@@ -49,6 +52,35 @@ comment on function public.catalog_search_fold(text) is
 
 revoke all on function public.catalog_search_fold(text) from public, anon, authenticated;
 grant execute on function public.catalog_search_fold(text) to service_role;
+
+-- Índices de trigramas sobre el texto plegado, si pg_trgm está disponible (Supabase la ofrece). Sin
+-- ella la búsqueda funciona igual, recorriendo la tabla.
+do $$
+declare
+  v_schema text;
+begin
+  begin
+    create extension if not exists pg_trgm with schema extensions;
+  exception when others then
+    raise notice 'pg_trgm no disponible: la búsqueda del Catálogo no tendrá índices';
+  end;
+  select n.nspname into v_schema
+  from pg_extension e join pg_namespace n on n.oid = e.extnamespace
+  where e.extname = 'pg_trgm';
+  if v_schema is not null then
+    execute format(
+      'create index books_title_fold_trgm_idx on public.books using gin '
+      '(public.catalog_search_fold(title) %I.gin_trgm_ops) where deleted_at is null',
+      v_schema
+    );
+    execute format(
+      'create index authors_name_fold_trgm_idx on public.authors using gin '
+      '(public.catalog_search_fold(name) %I.gin_trgm_ops)',
+      v_schema
+    );
+  end if;
+end
+$$;
 
 -- Los Libros de p_user_id (siempre auth.uid() del JWT que validó catalog-lookup) que coinciden con
 -- p_query (2 a 200 caracteres tras limpiar espacios; si no, ninguno) en el título o en algún autor,

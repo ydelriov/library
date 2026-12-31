@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import { PGlite } from '@electric-sql/pglite';
+import { pg_trgm } from '@electric-sql/pglite/contrib/pg_trgm';
 import { unaccent } from '@electric-sql/pglite/contrib/unaccent';
 
 import { authorIdFromName, bookIdFromIsbn13 } from '../../src/domain/ids';
@@ -68,7 +69,8 @@ async function open(withUnaccent: boolean): Promise<PGlite> {
   delete g.window;
   let db: PGlite;
   try {
-    db = withUnaccent ? new PGlite({ extensions: { unaccent } }) : new PGlite();
+    // With the extensions (as on Supabase), or without them (the migration then skips both).
+    db = withUnaccent ? new PGlite({ extensions: { unaccent, pg_trgm } }) : new PGlite();
     await db.waitReady;
   } finally {
     g.window = savedWindow;
@@ -245,6 +247,17 @@ describe('catalog_search_books (with unaccent)', () => {
     expect(rows[0]).toEqual({ service: true, authenticated: false, anon: false, definer: true });
   });
 
+  it('the fold is immutable and the folded title and author names have trigram indexes', async () => {
+    const { rows } = await db.query<{ volatile: string; indexes: string[] }>(`
+      select
+        (select provolatile from pg_proc where oid = 'public.catalog_search_fold(text)'::regprocedure) as volatile,
+        array(select indexname::text from pg_indexes
+              where indexname in ('books_title_fold_trgm_idx', 'authors_name_fold_trgm_idx')
+              order by indexname) as indexes
+    `);
+    expect(rows[0]).toEqual({ volatile: 'i', indexes: ['authors_name_fold_trgm_idx', 'books_title_fold_trgm_idx'] });
+  });
+
   it('writes nothing', async () => {
     const before = await db.query<{ n: number }>('select count(*)::int as n from public.books');
     await search(db, 'cartas');
@@ -267,6 +280,13 @@ describe('catalog_search_books (without unaccent)', () => {
 
   afterAll(async () => {
     await db.close();
+  });
+
+  it('has no trigram indexes without pg_trgm', async () => {
+    const { rows } = await db.query<{ n: number }>(
+      `select count(*)::int as n from pg_indexes where indexname like '%_fold_trgm_idx'`,
+    );
+    expect(rows[0].n).toBe(0);
   });
 
   it('still ignores case (accents must match)', async () => {

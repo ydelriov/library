@@ -160,6 +160,20 @@ describe('lookupIsbn', () => {
   });
 });
 
+describe('lookupIsbn with a signal', () => {
+  it('passes it; once aborted it answers catalog_aborted and records nothing', async () => {
+    const controller = new AbortController();
+    mockInvoke.mockImplementation(async (_name: string, options: { signal?: AbortSignal }) => {
+      expect(options.signal).toBe(controller.signal);
+      controller.abort();
+      return { data: null, error: new FunctionsFetchError(new DOMException('aborted', 'AbortError')) };
+    });
+    const result = await lookupIsbn('9789584271136', { signal: controller.signal });
+    expect(result.ok || result.error.code).toBe('catalog_aborted');
+    expect(mockTrack).not.toHaveBeenCalled();
+  });
+});
+
 describe('searchCatalog', () => {
   const EXTERNAL = {
     isbn13: '9780306406157',
@@ -308,6 +322,18 @@ describe('searchCatalog', () => {
     const result = await searchCatalog('cien años', { signal: controller.signal });
     expect(result.ok || result.error.code).toBe('catalog_aborted');
     expect(mockInvoke).not.toHaveBeenCalled();
+  });
+
+  it('records catalog_unknown when Supabase is not configured', async () => {
+    mockConfigured = false;
+    const result = await searchCatalog('cien años');
+    expect(result.ok || result.error.code).toBe('catalog_unknown');
+    expect(mockTrack).toHaveBeenCalledWith('catalog_search_completed', {
+      result_count: 0,
+      duration_ms: expect.any(Number),
+      sources: '',
+      error_code: 'catalog_unknown',
+    });
   });
 
   it('cleanSearchQuery collapses spaces', () => {

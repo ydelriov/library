@@ -42,6 +42,8 @@ export interface TextFieldProps {
    * `onChangeText('')` and gives the focus back to the field.
    */
   clearLabel?: string;
+  /** Takes the focus when it appears (and opens the keyboard on the phone). */
+  autoFocus?: boolean;
 }
 
 /**
@@ -65,6 +67,7 @@ export function TextField({
   onBlur,
   id,
   clearLabel,
+  autoFocus,
 }: TextFieldProps) {
   const input = useRef<ComponentRef<typeof TextInput>>(null);
   const colors = useColors();
@@ -89,6 +92,7 @@ export function TextField({
       <View style={styles.row}>
         <TextInput
           ref={input}
+          autoFocus={autoFocus}
           nativeID={id}
           value={value}
           onChangeText={onChangeText}
