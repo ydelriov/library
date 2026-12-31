@@ -118,7 +118,8 @@ export function IsbnLookup({ onSaved }: IsbnLookupProps) {
   // «Volver a entrar»: the app's sign-out flow (Historia 2.6); the session guard (app/_layout.tsx)
   // then takes the Reader to the sign-in screen.
   const signInAgain = useSignInAgain();
-  const signingOut = useSignOut().state.phase === 'signing-out';
+  // Busy while any sign-out step runs (counting, signing out, or the Hoja asking).
+  const signingOut = useSignOut().state.phase !== 'idle';
 
   const onChangeText = useCallback((text: string) => {
     setValue(text);

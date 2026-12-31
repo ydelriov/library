@@ -180,3 +180,11 @@ describe.each(['light', 'dark'] as const)('contrast in %s mode (WCAG AA)', (mode
     expect(contrast(colors[foreground], colors[background])).toBeGreaterThanOrEqual(minimum);
   });
 });
+
+describe.each(['light', 'dark'] as const)('destructive Button in %s mode', (mode) => {
+  it('has error text (≥ 4.5:1) and an error border (≥ 3:1) on the Hoja (surface-lifted)', () => {
+    const colors = palette[mode];
+    expect(contrast(colors.error, colors.surfaceLifted)).toBeGreaterThanOrEqual(TEXT);
+    expect(contrast(colors.error, colors.surfaceLifted)).toBeGreaterThanOrEqual(UI);
+  });
+});

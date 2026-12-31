@@ -36,17 +36,30 @@
   },
   "signOutSheet": {
     "title": "Cambios sin subir",
-    "body": "Tienes cambios sin subir. Si cierras sesión sin conexión, se perderán.",
-    "pending_one": "{{count}} cambio sin subir",
-    "pending_other": "{{count}} cambios sin subir",
+    "titleOtherTab": "¿Cerrar sesión aquí?",
+    "body": {
+      "offline": "Tienes cambios sin subir. Si cierras sesión sin conexión, se perderán.",
+      "upload_failed": "No pudimos subir tus cambios. Si cierras sesión ahora, se perderán.",
+      "session_expired": "Tu sesión venció y hay cambios sin subir. Si vuelves a entrar ahora, se perderán.",
+      "other_tab": "Readi está abierta en otra pestaña y puede tener cambios sin subir. Si cierras sesión aquí, esa pestaña también se cerrará.",
+      "refused": "Algunos cambios no se pudieron guardar en tu cuenta. Si cierras sesión, se perderán."
+    },
     "dead_one": "y {{count}} cambio que no se pudo guardar",
     "dead_other": "y {{count}} cambios que no se pudieron guardar",
+    "deadOnly_one": "{{count}} cambio que no se pudo guardar",
+    "deadOnly_other": "{{count}} cambios que no se pudieron guardar",
     "confirm": "Cerrar sesión y perderlos",
+    "confirmOtherTab": "Cerrar sesión",
     "confirmHint": "Sales de tu cuenta y se borran de este dispositivo",
+    "confirmOtherTabHint": "Sales de tu cuenta en esta pestaña y en la otra",
     "signingOut": "Cerrando sesión…",
+    "retry": "Reintentar subir",
+    "retryHint": "Vuelve a intentar subir tus cambios antes de salir",
+    "retrying": "Subiendo tus cambios…",
     "cancel": "Cancelar",
     "cancelHint": "Sigues en tu cuenta con tus cambios",
-    "close": "Cerrar"
+    "close": "Cerrar",
+    "failed": "No pudimos cerrar sesión. Inténtalo de nuevo."
   },
   "onboarding": {
     "title": "Antes de empezar",

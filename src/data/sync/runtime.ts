@@ -1,8 +1,8 @@
 import { AppState } from 'react-native';
 
-import { signOut } from '../auth/google';
+import { signOutFlow } from '../auth/sign-out-flow';
 import { onTableChange } from '../db/change-bus';
-import { deleteSessionDatabase, getDatabaseState, getSyncTarget, subscribeDatabaseState } from '../db/session-database';
+import { getDatabaseState, getSyncTarget, subscribeDatabaseState } from '../db/session-database';
 import { enqueueWrite } from '../db/write-queue';
 import { isAppOutdated } from './app-config';
 import { onConnectivityChange } from './connectivity';
@@ -13,7 +13,6 @@ import {
   markAppOutdated,
   onAccountDeleted,
   reportAccountDeleted,
-  forgetInitialPull,
   setInitialPull,
   setSessionExpired,
 } from './status';
@@ -38,16 +37,12 @@ export function noteInitialPull(userId: string, end: SyncRunEnd): void {
   }
 }
 
-/** Deletes the Reader's local data and signs out (the root layout then shows the entry). */
-async function forgetAccount(userId: string): Promise<void> {
-  forgetInitialPull(userId);
-  try {
-    await deleteSessionDatabase(userId);
-  } catch {
-    // Signing out matters more: the account is gone either way.
-  } finally {
-    await signOut();
-  }
+/**
+ * Deletes the Reader's local data and signs out (the root layout then shows the entry), through the
+ * sign-out flow's lock so it never runs alongside a «Cerrar sesión» (Historia 2.6).
+ */
+function forgetAccount(userId: string): Promise<void> {
+  return signOutFlow.accountDeleted(userId);
 }
 
 function wire(): () => void {

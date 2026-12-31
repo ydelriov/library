@@ -2,7 +2,7 @@ import { useCallback, useSyncExternalStore } from 'react';
 
 import type { AppErrorCode } from '@/domain/result';
 
-import { signOutFlow } from '../auth/sign-out-flow';
+import { signOutFlow, type SignOutFlow } from '../auth/sign-out-flow';
 import { getDatabaseState, readOutboxCounts, subscribeDatabaseState } from '../db/session-database';
 import { retrySync } from '../sync/runtime';
 import { getSyncFlags, subscribeSyncFlags } from '../sync/status';
@@ -44,10 +44,11 @@ export function useSyncStatus(): SyncStatus {
  * asks first; otherwise it signs out and the session guard shows the entry. A second press while one
  * runs does nothing.
  */
-export function useSignInAgain(): () => Promise<void> {
+export function useSignInAgain(flow: SignOutFlow = signOutFlow): () => Promise<void> {
   return useCallback(async () => {
-    await signOutFlow.startSignOut({ skipUpload: true });
-  }, []);
+    // A failure shows its Toast from SignOutConfirmSheet (the flow's failure listeners).
+    await flow.startSignOut({ skipUpload: true });
+  }, [flow]);
 }
 
 /** Whether the server said this app is too old (`app_outdated`). */

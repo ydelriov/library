@@ -14,7 +14,8 @@ export interface ButtonProps {
   disabled?: boolean;
   /**
    * `primary` (yellow, one per screen), `secondary` (lavender tint) or `destructive` (irreversible
-   * actions in a confirmation: `error` text, never an `error` fill). Default `primary`.
+   * actions in a confirmation: `error` text and a 2 px `error` border on `surface-lifted`, never an
+   * `error` fill). Default `primary`.
    */
   variant?: 'primary' | 'secondary' | 'destructive';
   /** Duotone icon before the label (e.g. «+» of Agregar in the side rail). */
@@ -53,7 +54,7 @@ export function Button({
     : primary
       ? colors.primary
       : destructive
-        ? colors.surfaceRaised
+        ? colors.surfaceLifted
         : colors.accentTint;
   const foreground = disabled ? 'inkSecondary' : primary ? 'onPrimary' : destructive ? 'error' : 'accent';
   const glow = primary && !disabled ? elevation.primaryGlow : null;
@@ -70,6 +71,8 @@ export function Button({
         styles.button,
         (align ?? (primary ? 'stretch' : 'start')) === 'start' ? styles.start : null,
         { backgroundColor: background, opacity: !inactive && pressed ? 0.85 : 1 },
+        // Destructive: `error` text with a 2 px `error` border, so it never reads as disabled.
+        destructive && !disabled ? { borderWidth: 2, borderColor: colors.error } : null,
         glow ? { boxShadow: glow } : null,
         focused ? [focusStyles.ring, { outlineColor: colors.focusRing }] : null,
         style,

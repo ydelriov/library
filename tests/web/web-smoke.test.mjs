@@ -1206,6 +1206,32 @@ describe('local database per Reader (Historia 1.7, Supabase simulated)', () => {
     }
   });
 
+  it('the second tab can sign out after the Hoja warns about the other tab (Historia 2.6)', async () => {
+    const { context, page, auth } = await newPage();
+    try {
+      await seedSession(page);
+      await page.goto(`${baseUrl}/`);
+      await profileLink(page).waitFor();
+
+      const second = await context.newPage();
+      await routeSupabase(second, auth);
+      await second.goto(`${baseUrl}/`);
+      await second.getByRole('heading', { name: TAB_LOCKED_TITLE }).waitFor();
+      await second.getByRole('button', { name: 'Cerrar sesión' }).click();
+      const sheet = second.getByRole('dialog', { name: '¿Cerrar sesión aquí?' });
+      await sheet
+        .getByText(
+          'Readi está abierta en otra pestaña y puede tener cambios sin subir. Si cierras sesión aquí, esa pestaña también se cerrará.',
+        )
+        .waitFor();
+      await sheet.getByRole('button', { name: 'Cerrar sesión' }).click();
+      await second.getByRole('button', { name: 'Continuar con Google' }).waitFor();
+      assert.equal(await second.evaluate((key) => localStorage.getItem(key), SESSION_KEY), null);
+    } finally {
+      await context.close();
+    }
+  });
+
   it('opens Reader B’s database after Reader A signs out; B sees only B’s country', async () => {
     const { context, page, auth } = await newPage(1440, {
       userId: 'reader-b',
@@ -2418,7 +2444,7 @@ describe('Cerrar sesión sin perder cambios (Historia 2.6, Supabase simulated)',
       const sheet = signOutSheet(page);
       await sheet.waitFor();
       await sheet.getByText('Tienes cambios sin subir. Si cierras sesión sin conexión, se perderán.').waitFor();
-      await sheet.getByText('1 cambio sin subir.').waitFor();
+      await sheet.getByText('1 cambio por subir.').waitFor();
       assert.equal(await sheet.getAttribute('aria-modal'), 'true');
       // The focus goes to the Hoja's title.
       await page.waitForFunction(() => document.activeElement?.textContent === 'Cambios sin subir');
@@ -2443,6 +2469,38 @@ describe('Cerrar sesión sin perder cambios (Historia 2.6, Supabase simulated)',
       await signInAgain(page);
       await page.getByRole('heading', { name: 'Tu Biblioteca está vacía.' }).waitFor();
       assert.equal(auth.serverRows.size, 0);
+      assert.deepEqual(errors, []);
+    } finally {
+      await context.close();
+    }
+  });
+
+  it('«Volver a entrar» after a Catálogo 401 with a pending change asks first, without uploading (OPFS)', async () => {
+    const { context, page, auth, errors, syncPushRequests } = await newPage(390, { syncPush: 'offline' });
+    try {
+      await seedSession(page);
+      await page.goto(`${baseUrl}/biblioteca`);
+      await page.getByRole('heading', { name: 'Tu Biblioteca está vacía.' }).waitFor();
+      await saveFromAgregar(page);
+      await waitFor(() => syncPushRequests.length >= 1);
+
+      auth.catalog = 'session';
+      await page.getByRole('button', { name: 'Agregar', exact: true }).click();
+      await isbnField(page).fill('9789584271136');
+      await isbnField(page).press('Enter');
+      await page.getByText('Tu sesión venció. Vuelve a entrar para buscar libros.').waitFor();
+      await page.getByRole('button', { name: 'Volver a entrar' }).click();
+      const sheet = signOutSheet(page);
+      await sheet
+        .getByText('Tu sesión venció y hay cambios sin subir. Si vuelves a entrar ahora, se perderán.')
+        .waitFor();
+      await sheet.getByText('1 cambio por subir.').waitFor();
+      // The session-expired text is only reached without uploading first (the session cannot upload),
+      // and there is no «Reintentar subir». (A background retry of the engine may still call sync_push.)
+      assert.equal(await sheet.getByRole('button', { name: 'Reintentar subir' }).count(), 0);
+      await sheet.getByRole('button', { name: 'Cancelar' }).click();
+      await sheet.waitFor({ state: 'detached' });
+      assert.notEqual(await page.evaluate((key) => localStorage.getItem(key), SESSION_KEY), null);
       assert.deepEqual(errors, []);
     } finally {
       await context.close();
