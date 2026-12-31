@@ -2,7 +2,8 @@
 title: 'Historia 2.10: Escanear el ISBN con la cámara (solo móvil)'
 type: 'feature'
 created: '2026-12-31'
-status: 'draft'
+status: 'in-progress'
+baseline_revision: 'e568a73b50887cb0843475bfec194014c8bb8f81'
 review_loop_iteration: 0
 followup_review_recommended: false
 context:
