@@ -1,26 +1,39 @@
 // Biblioteca with the data hooks simulated: the first download (Historia 2.5) pending or failed,
-// with an empty or a partial list.
+// with an empty or a partial list; the Chips de filtro and «Cambiar Estado» (Historia 2.7).
 import '@/i18n';
 
 import { act } from 'react';
-import { Text } from 'react-native';
+import { AccessibilityInfo, Text } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer';
 
+import type { ReadingStatus } from '@/domain/reading-status';
+import { appError, err, ok } from '@/domain/result';
 import type { LibraryEntry } from '@/domain/user-book';
+import { hideToast, ToastHost } from '@/ui/Toast';
 
+import { resetRememberedFilters } from '../library-filter';
 import { LibraryScreen } from '../LibraryScreen';
 
 const mockRetry = jest.fn();
+const mockSetStatus = jest.fn();
 const mockState: {
   library: { status: 'ready'; value: LibraryEntry[] };
   pull: { state: 'pending' } | { state: 'done' } | { state: 'failed'; code: string };
   sync: { pending: number; dead: number; appOutdated: boolean; sessionExpired: boolean };
+  database: { userId: string | null; mode: 'local' | 'online' };
+  online: boolean;
 } = {
   library: { status: 'ready', value: [] },
   pull: { state: 'pending' },
   sync: { pending: 0, dead: 0, appOutdated: false, sessionExpired: false },
+  database: { userId: 'u', mode: 'local' },
+  online: true,
 };
+
+jest.mock('@/data/hooks/use-user-book', () => ({ useSetStatus: () => mockSetStatus }));
+jest.mock('@/data/hooks/use-database-mode', () => ({ useDatabaseState: () => mockState.database }));
+jest.mock('@/data/hooks/use-connectivity', () => ({ useOnline: () => mockState.online }));
 
 jest.mock('@/data/hooks/use-library', () => ({
   useLibrary: () => ({ ...mockState.library, reload: () => {} }),
@@ -65,6 +78,7 @@ async function render() {
     renderer = create(
       <SafeAreaProvider initialMetrics={METRICS}>
         <LibraryScreen onAdd={() => {}} />
+        <ToastHost closeLabel="Cerrar" />
       </SafeAreaProvider>,
     );
   });
@@ -86,11 +100,18 @@ beforeEach(() => {
   mockState.library = { status: 'ready', value: [] };
   mockState.pull = { state: 'pending' };
   mockState.sync = { pending: 0, dead: 0, appOutdated: false, sessionExpired: false };
+  mockState.database = { userId: 'u', mode: 'local' };
+  mockState.online = true;
   mockRetry.mockClear();
+  mockSetStatus.mockReset();
+  resetRememberedFilters();
 });
 
 afterEach(async () => {
-  await act(async () => renderer?.unmount());
+  await act(async () => {
+    hideToast();
+    renderer?.unmount();
+  });
 });
 
 describe('LibraryScreen and the first download', () => {
@@ -139,5 +160,161 @@ describe('LibraryScreen and the first download', () => {
     await render();
     expect(has('Tu Biblioteca está vacía.')).toBe(true);
     expect(has('Trayendo')).toBe(false);
+  });
+});
+
+function entry(id: string, title: string, status: ReadingStatus, authors: string[] = ['Laura Restrepo']): LibraryEntry {
+  return { ...ENTRY, userBook: { ...ENTRY.userBook, id: `ub-${id}`, bookId: `b-${id}`, status }, title, authors };
+}
+
+/** The radio chip whose accessible name starts with `name` («Quiero, 2 Libros»). */
+function chip(name: string): ReactTestInstance | undefined {
+  return renderer!.root.findAll(
+    (node) =>
+      node.props.accessibilityRole === 'radio' &&
+      typeof node.props.onPress === 'function' &&
+      typeof node.props.accessibilityLabel === 'string' &&
+      node.props.accessibilityLabel.startsWith(name),
+  )[0];
+}
+
+function rowLabels(): string[] {
+  return renderer!.root
+    .findAll(
+      (node) =>
+        typeof node.type === 'string' &&
+        node.props.testID === 'book-row' &&
+        typeof node.props.onAccessibilityAction === 'function',
+    )
+    .map((node) => node.props.accessibilityLabel as string);
+}
+
+function row(title: string): ReactTestInstance {
+  return renderer!.root.findAll(
+    (node) =>
+      node.props.testID === 'book-row' &&
+      typeof node.props.onAccessibilityAction === 'function' &&
+      String(node.props.accessibilityLabel).startsWith(title),
+  )[0];
+}
+
+async function openSheet(title: string) {
+  const target = row(title);
+  expect(target.props.accessibilityActions).toEqual([{ name: 'changeStatus', label: 'Cambiar Estado' }]);
+  await act(async () => target.props.onAccessibilityAction({ nativeEvent: { actionName: 'changeStatus' } }));
+}
+
+function statusButton(label: string): ReactTestInstance {
+  return renderer!.root.findAll(
+    (node) =>
+      node.props.accessibilityRole === 'button' &&
+      node.props.accessibilityLabel === label &&
+      'aria-pressed' in node.props &&
+      typeof node.props.onPress === 'function',
+  )[0];
+}
+
+describe('LibraryScreen: Chips de filtro and «Cambiar Estado» (Historia 2.7)', () => {
+  const LIBRARY = [
+    entry('1', 'Delirio', 'want'),
+    entry('2', 'La perra', 'read', ['Pilar Quintana']),
+    entry('3', 'Mandíbula', 'want', []),
+  ];
+
+  beforeEach(() => {
+    mockState.pull = { state: 'done' };
+    mockState.library = { status: 'ready', value: LIBRARY };
+  });
+
+  it('shows «Todos» chosen and a chip per Estado with its count (0 too)', async () => {
+    await render();
+    expect(chip('Todos')!.props.accessibilityLabel).toBe('Todos, 3 Libros');
+    expect(chip('Todos')!.props.accessibilityState).toEqual({ checked: true });
+    expect(chip('Quiero')!.props.accessibilityLabel).toBe('Quiero, 2 Libros');
+    expect(chip('Leído')!.props.accessibilityLabel).toBe('Leído, 1 Libro');
+    expect(chip('Tengo')!.props.accessibilityLabel).toBe('Tengo, 0 Libros');
+    expect(chip('Abandonado')!.props.accessibilityLabel).toBe('Abandonado, 0 Libros');
+    expect(chip('Prestado')).toBeUndefined();
+    expect(rowLabels()).toEqual([
+      'Delirio, de Laura Restrepo, Estado: Quiero',
+      'La perra, de Pilar Quintana, Estado: Leído',
+      'Mandíbula, Estado: Quiero',
+    ]);
+  });
+
+  it('filters, announces the result and remembers the chip when the screen comes back', async () => {
+    const announce = jest.spyOn(AccessibilityInfo, 'announceForAccessibility');
+    await render();
+    await act(async () => chip('Quiero')!.props.onPress());
+    expect(chip('Quiero')!.props.accessibilityState).toEqual({ checked: true });
+    expect(rowLabels()).toHaveLength(2);
+    expect(announce).toHaveBeenCalledWith('2 Libros en Quiero');
+    announce.mockRestore();
+
+    await act(async () => renderer?.unmount());
+    await render();
+    expect(chip('Quiero')!.props.accessibilityState).toEqual({ checked: true });
+    expect(rowLabels()).toHaveLength(2);
+  });
+
+  it('a chip without Libros says so, keeps the chips, and «Ver todos» goes back to «Todos»', async () => {
+    await render();
+    await act(async () => chip('Abandonado')!.props.onPress());
+    expect(has('No tienes Libros en Abandonado.')).toBe(true);
+    expect(chip('Todos')).toBeDefined();
+    await act(async () => pressable('Ver todos')!.props.onPress());
+    expect(chip('Todos')!.props.accessibilityState).toEqual({ checked: true });
+    expect(rowLabels()).toHaveLength(3);
+  });
+
+  it('changes the Estado from the Hoja, shows the Toast with «Deshacer», and undoes', async () => {
+    mockSetStatus.mockResolvedValue(ok({ userBookId: 'ub-1', change: 'status' }));
+    await render();
+    await openSheet('Delirio');
+    expect(statusButton('Quiero').props['aria-pressed']).toBe(true);
+    await act(async () => statusButton('Leyendo').props.onPress());
+    expect(mockSetStatus).toHaveBeenCalledWith('b-1', 'reading');
+    // The Hoja closed.
+    expect(renderer!.root.findAll((node) => 'aria-pressed' in node.props)).toHaveLength(0);
+    expect(has('Guardado en ')).toBe(true);
+    const undo = pressable('Deshacer');
+    expect(undo).toBeDefined();
+    await act(async () => undo!.props.onPress());
+    expect(mockSetStatus).toHaveBeenLastCalledWith('b-1', 'want');
+    expect(mockSetStatus).toHaveBeenCalledTimes(2);
+  });
+
+  it('choosing the same Estado writes nothing', async () => {
+    await render();
+    await openSheet('Delirio');
+    await act(async () => statusButton('Quiero').props.onPress());
+    expect(mockSetStatus).not.toHaveBeenCalled();
+  });
+
+  it('a failed write shows the notice with «Reintentar», which writes again', async () => {
+    mockSetStatus.mockResolvedValueOnce(err(appError('db_write_failed')));
+    mockSetStatus.mockResolvedValueOnce(ok({ userBookId: 'ub-1', change: 'status' }));
+    await render();
+    await openSheet('Delirio');
+    await act(async () => statusButton('Leído').props.onPress());
+    expect(has('No pudimos guardar el cambio en este dispositivo. Inténtalo de nuevo.')).toBe(true);
+    await act(async () => pressable('Reintentar')!.props.onPress());
+    expect(mockSetStatus).toHaveBeenCalledTimes(2);
+    expect(mockSetStatus).toHaveBeenLastCalledWith('b-1', 'read');
+    expect(has('No pudimos guardar el cambio en este dispositivo.')).toBe(false);
+  });
+
+  it('online only without connection: says why and «Cambiar Estado» does nothing', async () => {
+    mockState.database = { userId: 'u', mode: 'online' };
+    mockState.online = false;
+    await render();
+    expect(has('Sin conexión: no puedes guardar cambios ahora.')).toBe(true);
+    const swipeAction = renderer!.root.findAll(
+      (node) => node.props.testID === 'book-row-swipe-action' && typeof node.props.onPress === 'function',
+    )[0];
+    expect(swipeAction.props.accessibilityState).toEqual({ disabled: true });
+    await openSheet('Delirio');
+    expect(renderer!.root.findAll((node) => 'aria-pressed' in node.props)).toHaveLength(0);
+    expect(mockSetStatus).not.toHaveBeenCalled();
   });
 });

@@ -1,12 +1,37 @@
-import { Platform, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { useEffect, useState, type ReactNode } from 'react';
+import {
+  Animated,
+  PanResponder,
+  Platform,
+  Pressable,
+  StyleSheet,
+  useWindowDimensions,
+  View,
+  type AccessibilityActionEvent,
+} from 'react-native';
 
 import type { ReadingStatus } from '@/domain/reading-status';
 
+import { useReducedMotion, visuallyHidden } from './accessibility';
 import { Cover } from './Cover';
+import { IconButton } from './IconButton';
 import { StatusChip } from './StatusChip';
 import { Text } from './Text';
-import { useColors } from './theme';
+import { focusStyles, useColors, type FocusableState } from './theme';
 import { rounded, spacing } from './tokens';
+
+/** «Cambiar Estado» of a Fila de libro. */
+export interface BookRowAction {
+  /** The action's name («Cambiar Estado»): revealed by the swipe and offered to screen readers. */
+  label: string;
+  /** The «…» button's name, with its object («Cambiar Estado de Delirio»). */
+  buttonLabel: string;
+  onPress: () => void;
+  /** Not usable now (online only without connection): the action does nothing, said by `describedBy`. */
+  disabled?: boolean;
+  /** Web id of the text that says why it is disabled. */
+  describedBy?: string;
+}
 
 export interface BookRowProps {
   title: string;
@@ -19,24 +44,43 @@ export interface BookRowProps {
   language: string | null;
   status: ReadingStatus;
   statusLabel: string;
+  /** The whole row as one element for screen readers («Delirio, de Laura Restrepo, Estado: Tengo»). */
+  accessibilityLabel?: string;
+  /** «Cambiar Estado»: swipe on the phone, «…» on the web, an accessibility action for screen readers. */
+  action?: BookRowAction;
 }
+
+/** A swipe opens the action once it passes this share of its width (or with a quick fling). */
+const OPEN_SHARE = 0.5;
+const FLING_VELOCITY = 0.5;
 
 /**
  * Fila de libro (`book-row`, DESIGN.md § Components): `surface` with a border and 24 corners,
  * padding 10/12, mini Portada, title in Literata (up to 3 lines; unlimited from 150 % of the font
- * size), authors · year, and the Chip de Estado on the right (under the authors from 150 %).
- * Opening the Ficha and «Cambiar Estado» come with Historias 2.7 and 2.8.
+ * size), authors · year, and the Chip de Estado on the right (under the authors from 150 %). It is
+ * read as one element (`accessibilityLabel`). With an `action` («Cambiar Estado», EXPERIENCE.md §
+ * Fila de libro): on the phone swiping left reveals it and screen readers find it among the row's
+ * actions; on the web a «…» Botón de ícono at the right opens it. Opening the Ficha comes with 2.8.
  */
-export function BookRow({ title, meta, author, coverUrl, language, status, statusLabel }: BookRowProps) {
+export function BookRow({
+  title,
+  meta,
+  author,
+  coverUrl,
+  language,
+  status,
+  statusLabel,
+  accessibilityLabel,
+  action,
+}: BookRowProps) {
   const colors = useColors();
   const large = useWindowDimensions().fontScale >= 1.5;
   const lang =
     language === null ? {} : Platform.OS === 'web' ? { lang: language } : { accessibilityLanguage: language };
-  return (
-    <View
-      role="listitem"
-      style={[styles.row, { backgroundColor: colors.surface, borderColor: colors.border }]}
-    >
+  const web = Platform.OS === 'web';
+
+  const content = (
+    <>
       <Cover uri={coverUrl} title={title} author={author} size="mini" />
       <View style={[styles.body, large ? styles.stacked : null]}>
         <View style={[styles.text, large ? null : styles.grow]}>
@@ -51,6 +95,154 @@ export function BookRow({ title, meta, author, coverUrl, language, status, statu
         </View>
         <StatusChip status={status} label={statusLabel} />
       </View>
+    </>
+  );
+
+  if (web) {
+    // The visible text is hidden from screen readers in favor of the whole label, said once.
+    return (
+      <View role="listitem" style={[styles.row, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+        {accessibilityLabel ? <Text style={visuallyHidden}>{accessibilityLabel}</Text> : null}
+        <View style={styles.webContent} {...(accessibilityLabel ? { 'aria-hidden': true } : {})}>
+          {content}
+        </View>
+        {action ? (
+          <IconButton
+            icon="mas"
+            label={action.buttonLabel}
+            disabled={action.disabled}
+            describedBy={action.disabled ? action.describedBy : undefined}
+            onPress={action.onPress}
+          />
+        ) : null}
+      </View>
+    );
+  }
+
+  return (
+    <SwipeRow accessibilityLabel={accessibilityLabel} action={action}>
+      {content}
+    </SwipeRow>
+  );
+}
+
+interface SwipeRowProps {
+  accessibilityLabel?: string;
+  action?: BookRowAction;
+  children: ReactNode;
+}
+
+interface SwipeSettings {
+  actionWidth: number;
+  reducedMotion: boolean;
+  enabled: boolean;
+}
+
+/**
+ * The swipe of one row: its offset, a `snap` that opens or closes it, and the pan handlers (a
+ * horizontal drag to the left; vertical drags stay with the list's scroll).
+ */
+function createSwipe(onOpenChange: (open: boolean) => void) {
+  const offset = new Animated.Value(0);
+  const settings: SwipeSettings & { open: boolean } = {
+    actionWidth: 140,
+    reducedMotion: false,
+    enabled: false,
+    open: false,
+  };
+  const snap = (toOpen: boolean) => {
+    const to = toOpen ? -settings.actionWidth : 0;
+    settings.open = toOpen;
+    onOpenChange(toOpen);
+    if (settings.reducedMotion) offset.setValue(to);
+    else Animated.timing(offset, { toValue: to, duration: 150, useNativeDriver: true }).start();
+  };
+  const position = (dx: number) => (settings.open ? -settings.actionWidth : 0) + dx;
+  const { panHandlers } = PanResponder.create({
+    onMoveShouldSetPanResponder: (_event, gesture) =>
+      settings.enabled && Math.abs(gesture.dx) > 12 && Math.abs(gesture.dx) > Math.abs(gesture.dy) * 1.5,
+    onPanResponderMove: (_event, gesture) => {
+      offset.setValue(Math.max(-settings.actionWidth, Math.min(0, position(gesture.dx))));
+    },
+    onPanResponderRelease: (_event, gesture) => {
+      snap(position(gesture.dx) < -settings.actionWidth * OPEN_SHARE || gesture.vx < -FLING_VELOCITY);
+    },
+    onPanResponderTerminate: () => snap(settings.open),
+    onPanResponderTerminationRequest: () => false,
+  });
+  const update = (next: SwipeSettings) => Object.assign(settings, next);
+  return { offset, snap, panHandlers, update };
+}
+
+/** The phone's row: one accessible element whose front slides left to reveal the action. */
+function SwipeRow({ accessibilityLabel, action, children }: SwipeRowProps) {
+  const colors = useColors();
+  const reducedMotion = useReducedMotion();
+  const [open, setOpen] = useState(false);
+  const [actionWidth, setActionWidth] = useState(140);
+  const [swipe] = useState(() => createSwipe(setOpen));
+  // The pan handlers are created once: they read the latest values given here after each render.
+  useEffect(() => {
+    swipe.update({ actionWidth, reducedMotion, enabled: Boolean(action) });
+  });
+  const { offset, snap } = swipe;
+
+  // Without an action (it went away), the row closes.
+  useEffect(() => {
+    if (!action && open) snap(false);
+  }, [action, open, snap]);
+
+  const run = () => {
+    snap(false);
+    if (action && !action.disabled) action.onPress();
+  };
+
+  const onAccessibilityAction = (event: AccessibilityActionEvent) => {
+    if (event.nativeEvent.actionName === 'changeStatus') run();
+  };
+
+  return (
+    <View role="listitem" style={styles.swipe}>
+      {action ? (
+        // Behind the row; hidden from screen readers (they use the row's action) until revealed.
+        <View
+          style={[styles.behind, { backgroundColor: colors.accentTint }]}
+          accessibilityElementsHidden={!open}
+          importantForAccessibility={open ? 'auto' : 'no-hide-descendants'}
+        >
+          <Pressable
+            testID="book-row-swipe-action"
+            accessibilityRole="button"
+            accessibilityLabel={action.buttonLabel}
+            accessibilityState={action.disabled ? { disabled: true } : undefined}
+            onLayout={(event) => setActionWidth(Math.max(120, event.nativeEvent.layout.width))}
+            onPress={run}
+            style={({ pressed, focused }: FocusableState) => [
+              styles.behindButton,
+              { opacity: pressed ? 0.8 : 1 },
+              focused ? [focusStyles.ring, { outlineColor: colors.focusRing }] : null,
+            ]}
+          >
+            <Text variant="button" color={action.disabled ? 'inkSecondary' : 'accent'}>
+              {action.label}
+            </Text>
+          </Pressable>
+        </View>
+      ) : null}
+      <Animated.View
+        testID="book-row"
+        {...swipe.panHandlers}
+        accessible={Boolean(accessibilityLabel)}
+        accessibilityLabel={accessibilityLabel}
+        accessibilityActions={action ? [{ name: 'changeStatus', label: action.label }] : undefined}
+        onAccessibilityAction={action ? onAccessibilityAction : undefined}
+        style={[
+          styles.row,
+          { backgroundColor: colors.surface, borderColor: colors.border, transform: [{ translateX: offset }] },
+        ]}
+      >
+        {children}
+      </Animated.View>
     </View>
   );
 }
@@ -64,6 +256,25 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing['3'],
     borderRadius: rounded.card,
     borderWidth: 1,
+  },
+  webContent: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: spacing['3'] },
+  swipe: { borderRadius: rounded.card, overflow: 'hidden' },
+  behind: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    borderRadius: rounded.card,
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    alignItems: 'stretch',
+  },
+  behindButton: {
+    minHeight: spacing['target-min'],
+    paddingHorizontal: spacing['4'],
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   body: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: spacing['3'] },
   stacked: { flexDirection: 'column', alignItems: 'flex-start', gap: spacing['2'] },

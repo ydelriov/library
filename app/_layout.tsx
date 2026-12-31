@@ -3,6 +3,7 @@ import '@/i18n';
 import { DarkTheme, DefaultTheme, SplashScreen, Stack, ThemeProvider } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
+import { useTranslation } from 'react-i18next';
 
 import { useDatabaseState } from '@/data/hooks/use-database-mode';
 import { useOnboarding } from '@/data/hooks/use-onboarding';
@@ -22,6 +23,7 @@ import { TypographyProvider } from '@/ui/typography';
 void SplashScreen.preventAutoHideAsync();
 
 export default function RootLayout() {
+  const { t } = useTranslation();
   const session = useSession();
   const signedIn = session.status === 'signedIn';
   const onboarding = useOnboarding(session.status === 'signedIn' ? session.userId : null);
@@ -111,7 +113,7 @@ export default function RootLayout() {
           </Stack>
         )}
         {/* One Toast over every screen: it outlives Agregar, which closes as it appears. */}
-        {tabLocked ? null : <ToastHost />}
+        {tabLocked ? null : <ToastHost closeLabel={t('toast.close')} />}
         {/* Historia 2.6: the Hoja that asks before a sign-out loses changes (every sign-out button). */}
         <SignOutConfirmSheet />
         <StatusBar style="auto" />

@@ -43,3 +43,19 @@ export function useSaveBook(): (book: CatalogBook, status: ReadingStatus) => Pro
     return repository.saveBook(book, status);
   }, []);
 }
+
+/**
+ * Sets the Estado of a Libro already in the signed-in Reader's Biblioteca (its Catálogo copy is on
+ * the device, or on the server in online mode), through the repository: the write queue and the
+ * outbox with a local database (works without connection), or `sync_push` at once in online mode.
+ * Same errors as `useSaveBook`. Undoing is just another call with the previous Estado.
+ */
+export function useSetStatus(): (bookId: string, status: ReadingStatus) => Promise<Result<SaveOutcome>> {
+  return useCallback(async (bookId, status) => {
+    const { userId, mode } = getDatabaseState();
+    const usable = userId && (mode === 'local' || mode === 'online');
+    const repository = usable ? await getLibraryRepository(userId) : null;
+    if (!repository) return err(appError('db_unavailable'));
+    return repository.setStatus(bookId, status);
+  }, []);
+}

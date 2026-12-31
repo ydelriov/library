@@ -13,6 +13,7 @@ import { after, before, describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import { chromium } from 'playwright';
+import { v5 as uuidv5 } from 'uuid';
 
 import { createWebServer } from '../../scripts/serve-web.mjs';
 
@@ -361,13 +362,15 @@ async function routeSupabase(page, auth) {
       userBooksRequests.push(url);
       const id = url.searchParams.get('id')?.replace(/^eq\./, '');
       const userId = url.searchParams.get('user_id')?.replace(/^eq\./, '');
-      const book = auth.catalogBook ?? CATALOG_BOOK;
+      const catalog = [auth.catalogBook ?? CATALOG_BOOK, ...(auth.serverBooks ?? [])];
       const rows = [...auth.serverRows.values()]
         .filter((row) => (!id || row.id === id) && (!userId || row.user_id === userId) && row.deleted_at === null)
-        .map((row) => ({
+        .sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)))
+        .map((row) => ({ row, book: catalog.find((item) => item.id === row.book_id) }))
+        .map(({ row, book }) => ({
           ...row,
           books:
-            row.book_id === book.id
+            book
               ? {
                   title: book.title,
                   published_year: book.publishedYear,
@@ -2098,7 +2101,8 @@ describe('Guardar un Libro en mi Biblioteca (Historia 2.3, catalog-lookup simula
       await page.getByText('Ya está en tu Biblioteca, en Tengo.').waitFor();
       await context.setOffline(true);
       const reason = 'Sin conexión: no puedes guardar cambios ahora.';
-      await page.getByText(reason).waitFor();
+      // The Biblioteca under Agregar says it too (Historia 2.7), out of sight.
+      await page.getByText(reason).filter({ visible: true }).waitFor();
       const offlineSave = page.getByRole('button', { name: 'Guardar' });
       assert.equal(await offlineSave.getAttribute('aria-disabled'), 'true');
       const describedBy = await offlineSave.getAttribute('aria-describedby');
@@ -2108,7 +2112,7 @@ describe('Guardar un Libro en mi Biblioteca (Historia 2.3, catalog-lookup simula
       assert.equal(new URL(page.url()).pathname, '/agregar');
       assert.equal(syncPushRequests.length, 1);
       await context.setOffline(false);
-      await page.getByText(reason).waitFor({ state: 'detached' });
+      await page.getByText(reason).first().waitFor({ state: 'detached' });
       assert.deepEqual(errors, []);
     } finally {
       await context.close();
@@ -2530,6 +2534,217 @@ describe('Cerrar sesión sin perder cambios (Historia 2.6, Supabase simulated)',
       await signInAgain(page);
       await page.getByRole('heading', { name: 'Tu Biblioteca está vacía.' }).waitFor();
       assert.equal(await page.getByRole('list', { name: 'Tus libros' }).count(), 0);
+      assert.deepEqual(errors, []);
+    } finally {
+      await context.close();
+    }
+  });
+});
+
+describe('Filtrar mi Biblioteca y cambiar Estados (Historia 2.7, Supabase simulated)', () => {
+  const SECOND_BOOK = {
+    id: '0b6f1f43-55a5-5b0c-9a52-3d0f7c2d7a11',
+    isbn13: '9789587438703',
+    title: 'Delirio',
+    subtitle: null,
+    authors: ['Laura Restrepo'],
+    publisher: null,
+    publishedYear: 2004,
+    pageCount: null,
+    coverUrl: null,
+    language: 'es',
+  };
+
+  function libraryRow(page) {
+    return page.getByRole('list', { name: 'Tus libros' }).getByRole('listitem');
+  }
+
+  function chips(page) {
+    return page.getByRole('radiogroup', { name: 'Filtrar por Estado' });
+  }
+
+  function chip(page, name) {
+    return chips(page).getByRole('radio', { name, exact: true });
+  }
+
+  function statusSheet(page) {
+    return page.getByRole('dialog', { name: 'Cambiar Estado' });
+  }
+
+  /** The id the app gives the Reader's row of a Libro (src/domain/ids.ts `userBookId`). */
+  function userBookId(userId, bookId) {
+    return uuidv5(`${userId}:${bookId}`, '5951e64e-367e-40eb-ac52-dedc480f62be');
+  }
+
+  /** A row the server already has, as another phone of the Reader uploaded it (with its real id). */
+  function serverRow(auth, book, status, clock) {
+    auth.serverSeq += 1;
+    const id = userBookId(auth.userId, book.id);
+    auth.serverRows.set(id, {
+      id,
+      user_id: auth.userId,
+      book_id: book.id,
+      status,
+      created_at: clock.replace('Z', '+00:00'),
+      client_updated_at: clock.replace('Z', '+00:00'),
+      field_clock: { book_id: clock, created_at: clock, status: clock },
+      server_seq: auth.serverSeq,
+      deleted_at: null,
+    });
+    return id;
+  }
+
+  /** The Libro's Estado on the server, once the change went up. */
+  function serverStatus(auth, book) {
+    return [...auth.serverRows.values()].find((row) => row.book_id === book.id)?.status;
+  }
+
+  it('filters with counts and changes the Estado with «…», Ctrl+Z and the remembered chip (OPFS)', async () => {
+    const { context, page, auth, errors, syncPushRequests } = await newPage(390, { serverBooks: [SECOND_BOOK] });
+    serverRow(auth, CATALOG_BOOK, 'want', '2026-12-30T10:00:00.000Z');
+    serverRow(auth, SECOND_BOOK, 'read', '2026-12-30T11:00:00.000Z');
+    try {
+      await seedSession(page);
+      await page.goto(`${baseUrl}/biblioteca`);
+      await page.getByRole('heading', { name: 'Biblioteca', level: 1 }).waitFor();
+      assert.equal(await page.evaluate(() => globalThis.crossOriginIsolated), true);
+      await libraryRow(page).filter({ hasText: 'Delirio' }).waitFor();
+      assert.equal(await libraryRow(page).count(), 2);
+
+      // «Todos» by default; a chip per Estado with its count, 0 too; no Prestado yet.
+      assert.equal(await chips(page).getByRole('radio').count(), 6);
+      assert.equal(await chip(page, 'Todos, 2 Libros').getAttribute('aria-checked'), 'true');
+      assert.equal(await chip(page, 'Quiero, 1 Libro').getAttribute('aria-checked'), 'false');
+      await chip(page, 'Leído, 1 Libro').waitFor();
+      await chip(page, 'Tengo, 0 Libros').waitFor();
+      await chip(page, 'Abandonado, 0 Libros').waitFor();
+      // Each row is read whole: title, author and Estado.
+      await libraryRow(page).filter({ hasText: 'Delirio, de Laura Restrepo, Estado: Leído' }).waitFor();
+
+      // Filtering announces the result.
+      await chip(page, 'Quiero, 1 Libro').click();
+      assert.equal(await chip(page, 'Quiero, 1 Libro').getAttribute('aria-checked'), 'true');
+      await page.getByRole('status').filter({ hasText: '1 Libro en Quiero' }).waitFor();
+      assert.equal(await libraryRow(page).count(), 1);
+      await libraryRow(page).filter({ hasText: 'Lo que no tiene nombre' }).waitFor();
+
+      // Arrows move the choice; a chip without Libros says so, with «Ver todos».
+      await page.keyboard.press('ArrowRight');
+      assert.equal(await chip(page, 'Tengo, 0 Libros').getAttribute('aria-checked'), 'true');
+      await page.getByText('No tienes Libros en Tengo.').waitFor();
+      await page.getByRole('status').filter({ hasText: '0 Libros en Tengo' }).waitFor();
+      assert.equal(await page.getByRole('list', { name: 'Tus libros' }).count(), 0);
+      await page.getByRole('button', { name: 'Ver todos' }).click();
+      assert.equal(await chip(page, 'Todos, 2 Libros').getAttribute('aria-checked'), 'true');
+      assert.equal(await libraryRow(page).count(), 2);
+
+      // «…» opens the Hoja de Estado: buttons, the current one pressed; arrows move only the focus.
+      await chip(page, 'Quiero, 1 Libro').click();
+      const more = page.getByRole('button', { name: 'Cambiar Estado de Lo que no tiene nombre' });
+      await more.click();
+      const sheet = statusSheet(page);
+      await sheet.waitFor();
+      assert.equal(await sheet.getByRole('radio').count(), 0);
+      assert.equal(await sheet.getByRole('button', { name: 'Quiero', exact: true }).getAttribute('aria-pressed'), 'true');
+      assert.equal(await sheet.getByRole('button', { name: 'Leyendo', exact: true }).getAttribute('aria-pressed'), 'false');
+      await sheet.getByRole('button', { name: 'Quiero', exact: true }).focus();
+      await page.keyboard.press('ArrowRight');
+      await page.keyboard.press('ArrowRight');
+      assert.equal(await page.evaluate(() => document.activeElement?.textContent), 'Leyendo');
+      assert.equal(await sheet.getByRole('button', { name: 'Quiero', exact: true }).getAttribute('aria-pressed'), 'true');
+      // Enter chooses: saved at once, the Hoja closes, the Toast offers «Deshacer».
+      await page.keyboard.press('Enter');
+      await sheet.waitFor({ state: 'detached' });
+      await page.getByRole('status').filter({ hasText: 'Guardado en Leyendo. Deshacer disponible.' }).waitFor();
+      await page.getByRole('button', { name: 'Deshacer' }).waitFor();
+      // It left «Quiero»: the list is empty for that chip, and the counts moved.
+      await page.getByText('No tienes Libros en Quiero.').waitFor();
+      await chip(page, 'Quiero, 0 Libros').waitFor();
+      await chip(page, 'Leyendo, 1 Libro').waitFor();
+      await waitFor(() => serverStatus(auth, CATALOG_BOOK) === 'reading');
+
+      // Ctrl+Z undoes while the Toast is there: another write with the previous Estado.
+      await page.keyboard.press('Control+z');
+      await libraryRow(page).filter({ hasText: 'Lo que no tiene nombre' }).waitFor();
+      await chip(page, 'Quiero, 1 Libro').waitFor();
+      await page.getByRole('status').filter({ hasText: 'Guardado en Quiero.' }).waitFor();
+      assert.equal(await page.getByRole('button', { name: 'Deshacer' }).count(), 0);
+      await waitFor(() => serverStatus(auth, CATALOG_BOOK) === 'want');
+      const statuses = syncPushRequests.flatMap((request) => request.body.p_entries.map((entry) => entry.columns.status));
+      assert.deepEqual(statuses, ['reading', 'want']);
+
+      // Without connection it works the same (SQLite + outbox).
+      await context.setOffline(true);
+      await more.click();
+      await statusSheet(page).getByRole('button', { name: 'Tengo', exact: true }).click();
+      await page.getByRole('status').filter({ hasText: 'Guardado en Tengo.' }).waitFor();
+      await chip(page, 'Tengo, 1 Libro').waitFor();
+      await context.setOffline(false);
+      await waitFor(() => serverStatus(auth, CATALOG_BOOK) === 'own');
+
+      // The chip is remembered when coming back to the tab.
+      await chip(page, 'Leído, 1 Libro').click();
+      await page.getByRole('link', { name: 'Perfil' }).click();
+      await page.getByRole('heading', { name: 'Perfil' }).waitFor();
+      await page.getByRole('link', { name: 'Biblioteca' }).click();
+      await page.getByRole('heading', { name: 'Biblioteca', level: 1 }).waitFor();
+      assert.equal(await chip(page, 'Leído, 1 Libro').getAttribute('aria-checked'), 'true');
+      assert.equal(await libraryRow(page).count(), 1);
+      await libraryRow(page).filter({ hasText: 'Delirio' }).waitFor();
+      assert.deepEqual(errors, []);
+    } finally {
+      await context.close();
+    }
+  });
+
+  it('online only: changes the Estado through sync_push, «Deshacer» writes it back; offline it is disabled', async () => {
+    const { context, page, auth, errors, syncPushRequests } = await newPage(390, { serverBooks: [SECOND_BOOK] });
+    serverRow(auth, CATALOG_BOOK, 'want', '2026-12-30T10:00:00.000Z');
+    serverRow(auth, SECOND_BOOK, 'read', '2026-12-30T11:00:00.000Z');
+    try {
+      await seedSession(page);
+      await page.goto(`${plainUrl}/biblioteca`);
+      await page.getByRole('heading', { name: 'Biblioteca', level: 1 }).waitFor();
+      assert.equal(await page.evaluate(() => globalThis.crossOriginIsolated), false);
+      await libraryRow(page).filter({ hasText: 'Delirio' }).waitFor();
+      await chip(page, 'Quiero, 1 Libro').waitFor();
+
+      await page.getByRole('button', { name: 'Cambiar Estado de Delirio' }).click();
+      await statusSheet(page).getByRole('button', { name: 'Abandonado', exact: true }).click();
+      // A quick pick closes the Hoja at once, and the focus goes back to «…».
+      await statusSheet(page).waitFor({ state: 'detached' });
+      await page.getByRole('status').filter({ hasText: 'Guardado en Abandonado.' }).waitFor();
+      await chip(page, 'Abandonado, 1 Libro').waitFor();
+      await chip(page, 'Leído, 0 Libros').waitFor();
+      assert.equal(serverStatus(auth, SECOND_BOOK), 'abandoned');
+
+      await page.getByRole('button', { name: 'Deshacer' }).click();
+      await chip(page, 'Leído, 1 Libro').waitFor();
+      await libraryRow(page).filter({ hasText: 'Delirio, de Laura Restrepo, Estado: Leído' }).waitFor();
+      assert.equal(serverStatus(auth, SECOND_BOOK), 'read');
+      assert.deepEqual(
+        syncPushRequests.map((request) => request.body.p_entries[0].columns),
+        [{ status: 'abandoned' }, { status: 'read' }],
+      );
+      assert.deepEqual(await opfsEntries(page), []);
+
+      // Without connection nothing can be saved: «…» is disabled with the reason.
+      await context.setOffline(true);
+      const reason = 'Sin conexión: no puedes guardar cambios ahora.';
+      await page.getByText(reason).first().waitFor();
+      const more = page.getByRole('button', { name: 'Cambiar Estado de Delirio' });
+      assert.equal(await more.getAttribute('aria-disabled'), 'true');
+      const describedBy = await more.getAttribute('aria-describedby');
+      assert.ok(describedBy);
+      assert.equal(await page.locator(`[id="${describedBy}"]`).textContent(), reason);
+      // Still a Tab stop, so the reason can be read; pressing it opens nothing.
+      await more.focus();
+      assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('aria-label')), 'Cambiar Estado de Delirio');
+      await more.click({ force: true });
+      assert.equal(await statusSheet(page).count(), 0);
+      await context.setOffline(false);
+      await page.getByText(reason).first().waitFor({ state: 'detached' });
+      assert.equal(syncPushRequests.length, 2);
       assert.deepEqual(errors, []);
     } finally {
       await context.close();

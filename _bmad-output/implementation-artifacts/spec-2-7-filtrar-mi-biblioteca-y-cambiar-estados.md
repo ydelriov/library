@@ -2,7 +2,7 @@
 title: 'Historia 2.7: Filtrar mi Biblioteca y cambiar Estados'
 type: 'feature'
 created: '2026-12-31'
-status: 'in-progress'
+status: 'in-review'
 baseline_revision: '1cd84b96f06fad08468c054c22959922f6ddc649'
 review_loop_iteration: 0
 followup_review_recommended: false
@@ -54,14 +54,14 @@ deferred: []
 ## Tasks & Acceptance
 
 **Execution:**
-- [ ] `src/data/hooks/use-library.ts` (o selector puro en `src/features/library/`) -- conteos por Estado y lista filtrada a partir de la misma lectura -- conteos
-- [ ] `src/ui/FilterChips.tsx` -- grupo de radios accesible con conteos y anuncio del resultado -- chips
-- [ ] `src/ui/StatusSheet.tsx` (lista de botones con `aria-pressed`, flechas mueven foco) sobre `Sheet` -- Hoja de Estado
-- [ ] `src/ui/BookRow.tsx` -- acción «Cambiar Estado»: deslizar (react-native-gesture-handler `Swipeable` si ya está; si no, `PanResponder` simple), Botón de ícono «…» en web, `accessibilityActions` + etiqueta completa -- Fila
-- [ ] `src/ui/Toast.tsx` -- acción opcional (Deshacer) con duración ≥ 10 s, pausa con foco/puntero, sin ocultarse solo con lector de pantalla activo, Ctrl/Cmd+Z en web -- Toast
-- [ ] `src/features/library/LibraryScreen.tsx` -- chips, filtro recordado (estado de sesión por Lector), lista filtrada, vacío del filtro, Hoja y Toast con Deshacer -- pantalla
-- [ ] `src/i18n/locales/es-CO.json` -- textos -- i18n
-- [ ] pruebas Jest de conteos/filtro, StatusSheet y Toast con acción; `tests/web/web-smoke.test.mjs` (OPFS y online): filtrar, cambiar Estado por «…», conteos actualizados, Deshacer, filtro recordado -- verificación
+- [x] `src/data/hooks/use-library.ts` (o selector puro en `src/features/library/`) -- conteos por Estado y lista filtrada a partir de la misma lectura -- conteos
+- [x] `src/ui/FilterChips.tsx` -- grupo de radios accesible con conteos y anuncio del resultado -- chips
+- [x] `src/ui/StatusSheet.tsx` (lista de botones con `aria-pressed`, flechas mueven foco) sobre `Sheet` -- Hoja de Estado
+- [x] `src/ui/BookRow.tsx` -- acción «Cambiar Estado»: deslizar (react-native-gesture-handler `Swipeable` si ya está; si no, `PanResponder` simple), Botón de ícono «…» en web, `accessibilityActions` + etiqueta completa -- Fila
+- [x] `src/ui/Toast.tsx` -- acción opcional (Deshacer) con duración ≥ 10 s, pausa con foco/puntero, sin ocultarse solo con lector de pantalla activo, Ctrl/Cmd+Z en web -- Toast
+- [x] `src/features/library/LibraryScreen.tsx` -- chips, filtro recordado (estado de sesión por Lector), lista filtrada, vacío del filtro, Hoja y Toast con Deshacer -- pantalla
+- [x] `src/i18n/locales/es-CO.json` -- textos -- i18n
+- [x] pruebas Jest de conteos/filtro, StatusSheet y Toast con acción; `tests/web/web-smoke.test.mjs` (OPFS y online): filtrar, cambiar Estado por «…», conteos actualizados, Deshacer, filtro recordado -- verificación
 
 **Acceptance Criteria:**
 - Given `npm run lint`, `npm test`, `npm run typecheck`, `npm run test:functions`, `npm run test:web`, when se ejecutan, then pasan.

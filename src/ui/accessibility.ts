@@ -64,3 +64,17 @@ export function useReducedMotion(): boolean {
 export function useBoldText(): boolean {
   return useAccessibilitySetting(readBoldText, 'boldTextChanged');
 }
+
+/**
+ * Web: marks a Pressable `aria-disabled` while it stays a Tab stop (EXPERIENCE.md § Botón primario:
+ * the reason is read next to it). react-native-web draws Pressable's `disabled` as a native
+ * `disabled` button, which leaves the Tab order, and overwrites an `aria-disabled` prop, so the
+ * attribute is set on the element itself. Call it from the Pressable's ref; no-op off the web.
+ */
+export function setWebAriaDisabled(node: unknown, disabled: boolean): void {
+  if (Platform.OS !== 'web') return;
+  const element = node as { setAttribute?: (name: string, value: string) => void; removeAttribute?: (name: string) => void } | null;
+  if (!element?.setAttribute || !element.removeAttribute) return;
+  if (disabled) element.setAttribute('aria-disabled', 'true');
+  else element.removeAttribute('aria-disabled');
+}

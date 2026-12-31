@@ -6,10 +6,11 @@ import { create, type ReactTestRenderer } from 'react-test-renderer';
 
 import type { CatalogBook } from '@/domain/catalog';
 
+import { readOutboxBatch } from '../../db/outbox';
 import * as sessionDatabase from '../../db/session-database';
 import { createFakeRemote, type FakeRemote } from '../../repositories/__tests__/fake-remote';
 import { useLibrary } from '../use-library';
-import { useSaveBook, useUserBook } from '../use-user-book';
+import { useSaveBook, useSetStatus, useUserBook } from '../use-user-book';
 
 const USER = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
 
@@ -46,13 +47,16 @@ const BOOK: CatalogBook = {
 
 let renderer: ReactTestRenderer | null;
 const save: { current: ReturnType<typeof useSaveBook> | null } = { current: null };
+const setStatus: { current: ReturnType<typeof useSetStatus> | null } = { current: null };
 
 function Probe() {
   const library = useLibrary();
   const userBook = useUserBook(BOOK.id);
   const saveBook = useSaveBook();
+  const setBookStatus = useSetStatus();
   useEffect(() => {
     save.current = saveBook;
+    setStatus.current = setBookStatus;
   });
   const libraryText =
     library.status === 'ready'
@@ -152,6 +156,41 @@ describe('useLibrary and useUserBook', () => {
     } finally {
       mockSupabase.remote = null;
     }
+  });
+
+  it('useSetStatus changes the Estado through the write queue and undoes with another write (Historia 2.7)', async () => {
+    await sessionDatabase.openSessionDatabase(USER);
+    await render();
+    await waitForText('empty|none');
+    await act(async () => {
+      await save.current!(BOOK, 'want');
+    });
+    await waitForText('Lo que no tiene nombre:want|want');
+    let result: Awaited<ReturnType<ReturnType<typeof useSetStatus>>> | undefined;
+    await act(async () => {
+      result = await setStatus.current!(BOOK.id, 'reading');
+    });
+    expect(result).toMatchObject({ ok: true, value: { change: 'status' } });
+    await waitForText('Lo que no tiene nombre:reading|reading');
+    // «Deshacer»: the previous Estado, written again.
+    await act(async () => {
+      result = await setStatus.current!(BOOK.id, 'want');
+    });
+    expect(result).toMatchObject({ ok: true, value: { change: 'status' } });
+    await waitForText('Lo que no tiene nombre:want|want');
+    // Each change waits in the outbox, in order: created, then the Estado twice.
+    const target = sessionDatabase.getSyncTarget()!;
+    const entries = await readOutboxBatch(target.db, 10);
+    expect(entries.map((entry) => entry.columns.status)).toEqual(['want', 'reading', 'want']);
+  });
+
+  it('useSetStatus says db_unavailable without a Reader', async () => {
+    await render();
+    let result: Awaited<ReturnType<ReturnType<typeof useSetStatus>>> | undefined;
+    await act(async () => {
+      result = await setStatus.current!(BOOK.id, 'read');
+    });
+    expect(result).toMatchObject({ ok: false, error: { code: 'db_unavailable' } });
   });
 
   it('never show the Biblioteca of a Reader who signed out', async () => {

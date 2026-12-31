@@ -11,7 +11,8 @@ export type IconName =
   | 'perfil'
   | 'cerrar'
   | 'check'
-  | 'alerta';
+  | 'alerta'
+  | 'mas';
 
 export interface IconProps {
   name: IconName;
@@ -102,4 +103,6 @@ const SHAPES: Record<IconName, (fill: Paint, stroke: Paint) => ReactNode> = {
       <Path d="M12 7.5v5.5M12 16.5v.01" {...NONE} {...stroke} />
     </>
   ),
+  // «…»: three dots (the Fila de libro's and the Ficha's menu).
+  mas: (_fill, stroke) => <Path d="M5.5 12h.01M12 12h.01M18.5 12h.01" {...NONE} {...stroke} strokeWidth={3.4} />,
 };

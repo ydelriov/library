@@ -239,7 +239,30 @@
       "db_unavailable": "No pudimos guardarla en este dispositivo. Inténtalo de nuevo.",
       "other": "Inténtalo de nuevo."
     },
-    "pullRetryHint": "Vuelve a traer tu Biblioteca de tu cuenta"
+    "pullRetryHint": "Vuelve a traer tu Biblioteca de tu cuenta",
+    "filterLabel": "Filtrar por Estado",
+    "filterAll": "Todos",
+    "filterChip_one": "{{label}}, {{count}} Libro",
+    "filterChip_other": "{{label}}, {{count}} Libros",
+    "filterResult_one": "{{count}} Libro en {{label}}",
+    "filterResult_other": "{{count}} Libros en {{label}}",
+    "filterResultAll_one": "{{count}} Libro en tu Biblioteca",
+    "filterResultAll_other": "{{count}} Libros en tu Biblioteca",
+    "filterEmpty": "No tienes Libros en {{status}}.",
+    "showAll": "Ver todos",
+    "showAllHint": "Muestra todos los Libros de tu Biblioteca",
+    "rowLabel": "{{title}}, de {{author}}, Estado: {{status}}",
+    "rowLabelNoAuthor": "{{title}}, Estado: {{status}}",
+    "changeStatus": "Cambiar Estado",
+    "changeStatusOf": "Cambiar Estado de {{title}}",
+    "statusSheetTitle": "Cambiar Estado",
+    "close": "Cerrar",
+    "savedIn": "Guardado en {{status}}.",
+    "undo": "Deshacer",
+    "undoHint": "Vuelve al Estado anterior",
+    "undoAvailable": "Deshacer disponible.",
+    "offlineChange": "Sin conexión: no puedes guardar cambios ahora.",
+    "changeRetryHint": "Vuelve a guardar el Estado"
   },
   "descubrir": {
     "title": "Descubrir",
@@ -285,5 +308,8 @@
     "reading": "Leyendo",
     "read": "Leído",
     "abandoned": "Abandonado"
+  },
+  "toast": {
+    "close": "Cerrar"
   }
 }
