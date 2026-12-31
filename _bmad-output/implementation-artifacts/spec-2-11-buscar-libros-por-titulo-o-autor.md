@@ -1,17 +1,34 @@
 ---
 title: 'Historia 2.11: Buscar Libros por título o autor'
-type: 'feature'
+type: feature
 created: '2026-12-31'
-status: 'in-review'
-baseline_revision: 'a457abfa32e9b0aa8346023d594f55ecdfed0f3b'
+status: done
+baseline_revision: a457abfa32e9b0aa8346023d594f55ecdfed0f3b
 review_loop_iteration: 0
 followup_review_recommended: false
 context:
-  - '{project-root}/_bmad-output/implementation-artifacts/epic-2-context.md'
-  - '{project-root}/_bmad-output/implementation-artifacts/spec-2-2-consultar-un-libro-por-isbn.md'
-  - '{project-root}/_bmad-output/planning-artifacts/ux-designs/ux-library-2026-12-29/EXPERIENCE.md'
-warnings: [oversized]
-deferred: []
+- '{project-root}/_bmad-output/implementation-artifacts/epic-2-context.md'
+- '{project-root}/_bmad-output/implementation-artifacts/spec-2-2-consultar-un-libro-por-isbn.md'
+- '{project-root}/_bmad-output/planning-artifacts/ux-designs/ux-library-2026-12-29/EXPERIENCE.md'
+warnings:
+- oversized
+deferred:
+- summary: Buscador dentro de la Biblioteca propia y «Buscar en el Catálogo» desde la Biblioteca sin resultados.
+  evidence: EXPERIENCE lo describe; no hay historia que lo cubra.
+  location: src/features/library
+  severity: medium
+- summary: Toast «Ya está en tu Biblioteca» al elegir; campo con estilo search-field de DESIGN (píldora y lupa).
+  evidence: Hoy se indica con Chip y abre la Ficha; TextField genérico.
+  location: src/features/add-book/BookSearch.tsx
+  severity: low
+- summary: Límite por Lector en catalog-lookup y medición del objetivo < 2 s en 4G.
+  evidence: Solo caché de 60 s por consulta.
+  location: supabase/functions/catalog-lookup
+  severity: medium
+- summary: Prueba de componente de BookSearch (trigger search en analítica).
+  evidence: Cubierto por pruebas de navegador.
+  location: src/features/add-book
+  severity: low
 ---
 
 <intent-contract>
@@ -75,6 +92,23 @@ deferred: []
 
 ## Review Triage Log
 
+### 2026-12-31 — Review pass
+- verdicts: 38 findings — high 1, medium 14, low 11, false 1, descriptive 11 (+4 deferred)
+- findings:
+  - `[high]` `[patch]` Libro ya guardado ofrecido para guardar mientras carga la Biblioteca (EC) — relectura de la fila antes de la consulta y de Guardar.
+  - `[medium]` `[patch]` Elección fallida sin volver a resultados; not_found tras elegir mostraba crear a mano (EC, BH, VG) — «Volver a los resultados» y mensaje propio; pruebas.
+  - `[medium]` `[patch]` Candidatos del Catálogo rellenados con datos externos (BH) — sin relleno.
+  - `[medium]` `[patch]` El Catálogo tapaba los resultados externos (EC, BH) — tope de 10 e intercalado.
+  - `[medium]` `[patch]` Títulos numéricos tratados como ISBN inválido (EC, BH) — solo 10/13 dígitos o etiqueta.
+  - `[medium]` `[patch]` Teclado de ISBN perdido desde el Escáner (BH) — `?modo=isbn`.
+  - `[medium]` `[patch]` Función sin índices; unaccent tardío (BH, EC) — plegado inmutable, índices pg_trgm, documentación.
+  - `[medium]` `[patch]` isbn null con query; RPC sin abort; consultas sin cancelar; sin caché de fuentes (EC, BH) — corregidos.
+  - `[medium]` `[patch]` Pruebas: elección fallida con Reintentar, 502, ISBN inválido, ruta Buscar del Escáner, etiquetas exactas (VG, BH) — agregadas.
+  - `[low]` `[patch]` claves React, analítica sin Supabase, región viva repetida, i18n muertas, comentarios (EC, BH) — corregidos.
+  - `[low]` `[defer]` Buscador en Biblioteca, Toast/estilo search-field, límite por Lector, prueba de componente.
+  - `[false]` `[reject]` Pendientes propios en resultados (EC, IA) — intencional: el creador ve sus Libros Pendientes.
+  - descriptivos de alineación (IA, 11): sin acción adicional.
+
 ## Design Notes
 
 La búsqueda por texto no escribe en el Catálogo: solo propone candidatos. El Libro entra al Catálogo cuando el Lector elige uno y la app lo consulta por ISBN (2.2), así se mantiene una sola forma de guardar Libros externos.
@@ -88,3 +122,9 @@ La búsqueda por texto no escribe en el Catálogo: solo propone candidatos. El L
 - `npm run test:functions` -- expected: verdes
 - `npm run test:web` -- expected: verdes
 - `EXPO_OFFLINE=1 npx expo export --platform android` y `--platform ios`, y `npm run web:build` -- expected: compilan
+
+## Auto Run Result
+
+- **Cambio:** Buscador único en Agregar (título, autor o ISBN) con espera de 300 ms y descarte de respuestas viejas; `catalog-lookup` en modo texto (Catálogo + Google + Open Library, dedupe por ISBN, intercalado, caché de 60 s); función SQL de búsqueda con índices de trigramas; elegir → guardar o Ficha; sin resultados → crear a mano con título; «Buscar» en el Escáner.
+- **Revisión:** 1 high, 14 medium y 11 low corregidos; 4 diferidos.
+- **Verificación:** lint, typecheck, `npm test` (1081), `test:functions` (204), `test:web` (91), export Android, iOS y web: verdes. Migración aplicada y `catalog-lookup` redesplegada en dev.
