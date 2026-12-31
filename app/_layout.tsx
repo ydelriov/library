@@ -11,6 +11,7 @@ import { TabLockedScreen } from '@/features/session/TabLockedScreen';
 import { useReducedMotion } from '@/ui/accessibility';
 import { useAppFonts } from '@/ui/fonts';
 import { useTheme } from '@/ui/theme';
+import { ToastHost } from '@/ui/Toast';
 import { TypographyProvider } from '@/ui/typography';
 
 // Keep the splash screen until the fonts, the stored session and the Reader's consent are read.
@@ -87,6 +88,8 @@ export default function RootLayout() {
             <Stack.Screen name="privacidad" />
           </Stack>
         )}
+        {/* One Toast over every screen: it outlives Agregar, which closes as it appears. */}
+        {tabLocked ? null : <ToastHost />}
         <StatusBar style="auto" />
       </ThemeProvider>
     </TypographyProvider>

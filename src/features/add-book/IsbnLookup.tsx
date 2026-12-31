@@ -15,6 +15,7 @@ import { spacing } from '@/ui/tokens';
 
 import { BookResult } from './BookResult';
 import { ResultSkeleton } from './ResultSkeleton';
+import { SaveToLibrary } from './SaveToLibrary';
 
 type LookupState =
   | { status: 'idle' }
@@ -39,13 +40,18 @@ async function safeLookup(raw: string): Promise<Result<CatalogLookup>> {
   }
 }
 
+export interface IsbnLookupProps {
+  /** Called once the Libro found is saved in the Biblioteca. */
+  onSaved: () => void;
+}
+
 /**
  * Agregar → ISBN escrito (Historia 2.2): a field for the ISBN (Enter looks it up), then the Libro
- * with its Portada, or what happened: invalid ISBN (said in the field, without calling the
- * network), not found (with «Créalo a mano», available from Historia 2.9), no connection or an
- * error, both with «Reintentar».
+ * with its Portada, the Selector de Estado and «Guardar» (Historia 2.3), or what happened: invalid
+ * ISBN (said in the field, without calling the network), not found (with «Créalo a mano»,
+ * available from Historia 2.9), no connection or an error, both with «Reintentar».
  */
-export function IsbnLookup() {
+export function IsbnLookup({ onSaved }: IsbnLookupProps) {
   const { t } = useTranslation();
   const [value, setValue] = useState('');
   const [fieldError, setFieldError] = useState<string | null>(null);
@@ -151,6 +157,9 @@ export function IsbnLookup() {
       <Button
         label={t('agregar.search')}
         hint={t('agregar.searchHint')}
+        // One primary button per screen: with a Libro found, «Guardar» is the primary one.
+        variant={state.status === 'found' ? 'secondary' : 'primary'}
+        align="stretch"
         loading={loading}
         loadingLabel={t('agregar.searching')}
         onPress={submit}
@@ -164,9 +173,7 @@ export function IsbnLookup() {
             {t('agregar.found', { title: state.lookup.book.title })}
           </Text>
           <BookResult book={state.lookup.book} />
-          <Text variant="meta" color="inkSecondary">
-            {t('agregar.saveSoon')}
-          </Text>
+          <SaveToLibrary key={state.lookup.book.id} book={state.lookup.book} onSaved={onSaved} />
         </View>
       ) : null}
 

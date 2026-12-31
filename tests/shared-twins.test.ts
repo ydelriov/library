@@ -59,6 +59,7 @@ describe('twins in src/domain and supabase/functions/_shared', () => {
     expect(code('supabase/functions/_shared/ids.ts')).toBe(code('src/domain/ids.ts'));
     expect(fnIds.BOOK_NAMESPACE).toBe(appIds.BOOK_NAMESPACE);
     expect(fnIds.AUTHOR_NAMESPACE).toBe(appIds.AUTHOR_NAMESPACE);
+    expect(fnIds.USER_BOOK_NAMESPACE).toBe(appIds.USER_BOOK_NAMESPACE);
     for (const { isbn13, id } of idsCases.books) {
       expect(fnIds.bookIdFromIsbn13(isbn13)).toBe(id);
       expect(appIds.bookIdFromIsbn13(isbn13)).toBe(id);
@@ -66,6 +67,10 @@ describe('twins in src/domain and supabase/functions/_shared', () => {
     for (const { name, id } of idsCases.authors) {
       expect(fnIds.authorIdFromName(name)).toBe(id);
       expect(appIds.authorIdFromName(name)).toBe(id);
+    }
+    for (const { userId, bookId, id } of idsCases.userBooks) {
+      expect(fnIds.userBookId(userId, bookId)).toBe(id);
+      expect(appIds.userBookId(userId, bookId)).toBe(id);
     }
   });
 

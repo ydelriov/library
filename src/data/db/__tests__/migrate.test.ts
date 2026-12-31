@@ -38,6 +38,66 @@ describe('migrations', () => {
     ]);
   });
 
+  it('create the Biblioteca tables (0002): user_books with the common columns, outbox and the Catálogo copy', async () => {
+    const db = openNodeDatabase();
+    await migrate(db);
+    expect(await columns(db, 'user_books')).toEqual([
+      'id',
+      'user_id',
+      'book_id',
+      'status',
+      'created_at',
+      'client_updated_at',
+      'field_clock',
+      'server_seq',
+      'deleted_at',
+    ]);
+    expect(await columns(db, 'outbox')).toEqual(['seq', 'table', 'row_id', 'op', 'columns', 'created_at']);
+    expect(await columns(db, 'outbox_dead')).toEqual([
+      'seq',
+      'table',
+      'row_id',
+      'op',
+      'columns',
+      'created_at',
+      'failed_at',
+      'error_code',
+    ]);
+    expect(await columns(db, 'books')).toContain('cover_url');
+    expect(await columns(db, 'authors')).toEqual(['id', 'name']);
+    expect(await columns(db, 'book_authors')).toEqual(['book_id', 'author_id', 'position']);
+    const indexes = await db.getAllAsync<{ name: string }>('PRAGMA index_list(user_books)', []);
+    expect(indexes.map((index) => index.name)).toContain('user_books_user_id_deleted_at_idx');
+  });
+
+  it('accept only Estado codes and outbox operations', async () => {
+    const db = openNodeDatabase();
+    await migrate(db);
+    const insert = (status: string) =>
+      db.runAsync(
+        `INSERT INTO user_books (id, user_id, book_id, status, created_at, client_updated_at)
+         VALUES (?, 'u', ?, ?, 'x', 'x')`,
+        [status, status, status],
+      );
+    for (const status of ['want', 'own', 'reading', 'read', 'abandoned']) await insert(status);
+    await expect(insert('Quiero')).rejects.toThrow();
+    await expect(
+      db.runAsync(`INSERT INTO outbox ("table", row_id, op, columns, created_at) VALUES ('user_books', 'a', 'merge', '{}', 'x')`, []),
+    ).rejects.toThrow();
+  });
+
+  it('bring a database of version 1 to the latest, keeping its profile', async () => {
+    const db = openNodeDatabase();
+    await migrate(db, MIGRATIONS.slice(0, 1));
+    await db.runAsync(
+      "INSERT INTO profiles (id, country, created_at, client_updated_at) VALUES ('a', 'CO', 'x', 'y')",
+      [],
+    );
+    expect(await migrate(db)).toEqual({ ok: true, value: { from: 1, to: LATEST_VERSION } });
+    expect(await db.getAllAsync('SELECT id FROM profiles', [])).toEqual([{ id: 'a' }]);
+    expect(await columns(db, 'user_books')).toContain('status');
+  });
+
   it('do nothing on a migrated database (reopening)', async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'library-migrate-'));
     const file = path.join(dir, 'library-reader.db');

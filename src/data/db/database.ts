@@ -15,6 +15,16 @@ export interface Database {
   /** All rows of a query. */
   getAllAsync<T>(source: string, params: SqlValue[]): Promise<T[]>;
   closeAsync(): Promise<void>;
+  /**
+   * Web (write-queue.web.ts): BEGIN, `task`, COMMIT (ROLLBACK if it throws) on this connection.
+   * Other statements on the connection may interleave: the write queue keeps writes one at a time.
+   */
+  withTransactionAsync(task: () => Promise<void>): Promise<void>;
+  /**
+   * iPhone and Android (write-queue.ts): an exclusive transaction on its own connection; `task`
+   * must run every statement on `txn`. Not available on the web.
+   */
+  withExclusiveTransactionAsync(task: (txn: Database) => Promise<void>): Promise<void>;
 }
 
 /**

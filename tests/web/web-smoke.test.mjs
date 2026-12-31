@@ -1762,3 +1762,112 @@ describe('Agregar: ISBN in the Catálogo (Historia 2.2, catalog-lookup simulated
     }
   });
 });
+
+describe('Guardar un Libro en mi Biblioteca (Historia 2.3, catalog-lookup simulated)', () => {
+  const ONLINE_SAVE_REASON = 'Pronto podrás guardar libros en este navegador.';
+
+  function isbnField(page) {
+    return page.getByRole('textbox', { name: 'ISBN' });
+  }
+
+  /** From Biblioteca, opens Agregar and looks up the simulated ISBN. */
+  async function lookUpFromLibrary(page) {
+    await page.getByRole('button', { name: 'Agregar', exact: true }).click();
+    await page.getByRole('heading', { name: 'Agregar un libro', level: 1 }).waitFor();
+    await isbnField(page).fill('9789584271136');
+    await isbnField(page).press('Enter');
+    await page.getByRole('heading', { name: 'Lo que no tiene nombre', level: 2 }).waitFor();
+  }
+
+  function statusGroup(page) {
+    return page.getByRole('radiogroup', { name: 'Estado' });
+  }
+
+  function libraryRow(page) {
+    return page.getByRole('list', { name: 'Tus libros' }).getByRole('listitem');
+  }
+
+  it('saves with Tengo in SQLite (OPFS), shows the Toast, goes back and lists it; Leído; reload', async () => {
+    const { context, page, errors } = await newPage(390);
+    try {
+      await seedSession(page);
+      await page.goto(`${baseUrl}/biblioteca`);
+      await page.getByRole('heading', { name: 'Biblioteca', level: 1 }).waitFor();
+      await page.getByRole('heading', { name: 'Tu Biblioteca está vacía.' }).waitFor();
+      assert.equal(await page.evaluate(() => globalThis.crossOriginIsolated), true);
+
+      await lookUpFromLibrary(page);
+      // Not in the Biblioteca yet: Quiero is offered; the five Estados are radios.
+      assert.equal(await statusGroup(page).getByRole('radio').count(), 5);
+      assert.equal(await statusGroup(page).getByRole('radio', { name: 'Quiero' }).getAttribute('aria-checked'), 'true');
+      await statusGroup(page).getByRole('radio', { name: 'Tengo' }).click();
+      assert.equal(await statusGroup(page).getByRole('radio', { name: 'Tengo' }).getAttribute('aria-checked'), 'true');
+      assert.equal(await statusGroup(page).getByRole('radio', { name: 'Quiero' }).getAttribute('aria-checked'), 'false');
+      await page.getByRole('button', { name: 'Guardar' }).click();
+
+      // Back to the tab it came from, with the Toast announced as a status.
+      await waitForPath(page, '/biblioteca');
+      await page.getByRole('status').filter({ hasText: 'Guardado en Tengo.' }).waitFor();
+      const row = libraryRow(page);
+      await row.filter({ hasText: 'Lo que no tiene nombre' }).waitFor();
+      assert.equal(await row.count(), 1);
+      await row.getByText('Piedad Bonnett · 2013').waitFor();
+      await row.getByText('Tengo', { exact: true }).waitFor();
+      assert.equal(await page.getByRole('heading', { name: 'Tu Biblioteca está vacía.' }).count(), 0);
+
+      // Already saved: the Selector shows Tengo; Leído changes only the Estado.
+      await lookUpFromLibrary(page);
+      await page.getByText('Ya está en tu Biblioteca, en Tengo.').waitFor();
+      assert.equal(await statusGroup(page).getByRole('radio', { name: 'Tengo' }).getAttribute('aria-checked'), 'true');
+      // Without connection the change is saved all the same (SQLite + outbox).
+      await context.setOffline(true);
+      // Arrows move the choice (Tengo → Leyendo → Leído).
+      await statusGroup(page).getByRole('radio', { name: 'Tengo' }).focus();
+      await page.keyboard.press('ArrowRight');
+      await page.keyboard.press('ArrowRight');
+      assert.equal(await statusGroup(page).getByRole('radio', { name: 'Leído' }).getAttribute('aria-checked'), 'true');
+      assert.equal(await page.evaluate(() => document.activeElement?.textContent), 'Leído');
+      await page.getByRole('button', { name: 'Guardar' }).click();
+      await waitForPath(page, '/biblioteca');
+      await page.getByRole('status').filter({ hasText: 'Guardado en Leído.' }).waitFor();
+      await libraryRow(page).getByText('Leído', { exact: true }).waitFor();
+      assert.equal(await libraryRow(page).count(), 1);
+      await context.setOffline(false);
+
+      // Kept on the device: after a reload the Libro is still there, read from SQLite.
+      await page.reload();
+      await page.getByRole('heading', { name: 'Biblioteca', level: 1 }).waitFor();
+      await libraryRow(page).filter({ hasText: 'Lo que no tiene nombre' }).waitFor();
+      await libraryRow(page).getByText('Leído', { exact: true }).waitFor();
+      assert.deepEqual(errors, []);
+    } finally {
+      await context.close();
+    }
+  });
+
+  it('online only (no isolation headers): «Guardar» is disabled with its reason; Biblioteca says so', async () => {
+    const { context, page, errors } = await newPage(390);
+    try {
+      await seedSession(page);
+      await page.goto(`${plainUrl}/biblioteca`);
+      await page.getByRole('heading', { name: 'Biblioteca', level: 1 }).waitFor();
+      assert.equal(await page.evaluate(() => globalThis.crossOriginIsolated), false);
+      await page.getByRole('heading', { name: 'Tu Biblioteca está vacía.' }).waitFor();
+      await page.getByText(ONLINE_SAVE_REASON).waitFor();
+
+      await lookUpFromLibrary(page);
+      const save = page.getByRole('button', { name: 'Guardar' });
+      assert.equal(await save.getAttribute('aria-disabled'), 'true');
+      // The reason is the text that describes the button (Biblioteca, under the modal, says it too).
+      const describedBy = await save.getAttribute('aria-describedby');
+      assert.ok(describedBy);
+      assert.equal(await page.locator(`[id="${describedBy}"]`).textContent(), ONLINE_SAVE_REASON);
+      await save.click({ force: true });
+      assert.equal(new URL(page.url()).pathname, '/agregar');
+      assert.equal(await page.getByTestId('toast').count(), 0);
+      assert.deepEqual(errors, []);
+    } finally {
+      await context.close();
+    }
+  });
+});

@@ -7,6 +7,10 @@ import {
   fetchRemoteProfile,
   type ProfileRepository,
 } from '../repositories/profile-repository';
+import {
+  createLocalUserBookRepository,
+  type UserBookRepository,
+} from '../repositories/user-book-repository';
 import type { Database } from './database';
 import { migrate } from './migrate';
 import { openReaderDatabase, releaseTabLock } from './open-database';
@@ -35,6 +39,8 @@ const CLOSED: DatabaseState = { userId: null, mode: 'closed', onlineReason: null
 let state: DatabaseState = CLOSED;
 let db: Database | null = null;
 let profiles: ProfileRepository = createOnlineProfileRepository();
+// The Biblioteca exists only with a local database (online mode saves from Historia 2.4).
+let library: UserBookRepository | null = null;
 const subscribers = new Set<() => void>();
 
 // Opening and closing run one after the other, so Reader A's file is always closed before Reader
@@ -70,6 +76,7 @@ async function closeCurrent(): Promise<void> {
   const current = db;
   db = null;
   profiles = createOnlineProfileRepository();
+  library = null;
   if (state.mode !== 'closed') publish(CLOSED);
   if (!current) return;
   try {
@@ -136,6 +143,7 @@ async function openFor(userId: string, startedAt: number): Promise<DatabaseState
   }
   db = opened.db;
   profiles = createLocalProfileRepository(opened.db);
+  library = createLocalUserBookRepository(opened.db, userId);
   publish({ userId, mode: 'local', onlineReason: null });
   return state;
 }
@@ -247,4 +255,15 @@ export async function loadProfile(userId: string): Promise<Result<Profile | null
   // Saving emits a `profiles` change: the hooks read again and find the row.
   await repository.save(remote.value);
   return ok(remote.value);
+}
+
+/**
+ * The Biblioteca of the current Reader `userId` when their local database is open. Null in online
+ * mode (no SQLite: saving needs `sync_push`, Historia 2.4), in a locked tab, or when `userId` is no
+ * longer the signed-in Reader.
+ */
+export async function getLibraryRepository(userId: string): Promise<UserBookRepository | null> {
+  const opened = await ensureOpen(userId);
+  if (opened.mode !== 'local' || state.userId !== userId || currentUserId !== userId) return null;
+  return library;
 }

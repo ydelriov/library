@@ -12,8 +12,11 @@ export interface CoverProps {
   title: string;
   /** First author, for the text cover. */
   author?: string | null;
-  /** `card` 92 × 138 (Tarjeta, Resultado) or `hero` 156 × 232 (Libro actual, Ficha). */
-  size?: 'card' | 'hero';
+  /**
+   * `card` 92 × 138 (Tarjeta, Resultado), `hero` 156 × 232 (Libro actual, Ficha) or `mini` 40 × 60
+   * (Fila de libro; its text cover is the plain block, too small for words).
+   */
+  size?: 'card' | 'hero' | 'mini';
 }
 
 /**
@@ -25,7 +28,8 @@ export interface CoverProps {
 export function Cover({ uri, title, author, size = 'card' }: CoverProps) {
   const { colors, elevation } = useTheme();
   const [failed, setFailed] = useState<string | null>(null);
-  const dimensions = components.cover[size];
+  const mini = size === 'mini';
+  const dimensions = mini ? components.coverMini : components.cover[size];
   const showImage = uri !== null && failed !== uri;
   return (
     <View
@@ -35,6 +39,7 @@ export function Cover({ uri, title, author, size = 'card' }: CoverProps) {
       style={[
         styles.cover,
         dimensions,
+        mini ? styles.mini : null,
         { backgroundColor: colors.surfaceRaised, boxShadow: elevation.cover },
       ]}
     >
@@ -47,7 +52,7 @@ export function Cover({ uri, title, author, size = 'card' }: CoverProps) {
           accessible={false}
           onError={() => setFailed(uri)}
         />
-      ) : (
+      ) : mini ? null : (
         <View style={styles.textCover}>
           <Text
             variant="book-title-sm"
@@ -69,5 +74,6 @@ export function Cover({ uri, title, author, size = 'card' }: CoverProps) {
 
 const styles = StyleSheet.create({
   cover: { borderRadius: rounded.cover, overflow: 'hidden' },
+  mini: { borderRadius: rounded['cover-sm'] },
   textCover: { flex: 1, padding: spacing['2'], gap: spacing['1'], justifyContent: 'space-between' },
 });

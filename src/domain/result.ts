@@ -17,6 +17,7 @@ export const APP_ERROR_CODES = [
   'consent_network',
   'consent_unknown',
   'db_unavailable',
+  'db_write_failed',
   'profile_network',
   'profile_unknown',
 ] as const;

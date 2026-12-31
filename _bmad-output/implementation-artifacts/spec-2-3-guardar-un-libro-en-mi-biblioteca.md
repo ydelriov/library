@@ -60,17 +60,17 @@ deferred: []
 ## Tasks & Acceptance
 
 **Execution:**
-- [ ] `src/domain/reading-status.ts` + prueba -- los cinco códigos y su guarda de tipo -- AC de Estados
-- [ ] `src/domain/ids.ts` + gemela + fixtures -- `userBookId(userId, bookId)` (UUID v5, namespace fijo nuevo) -- id determinista
-- [ ] `src/data/db/migrations/0002-library.ts` -- tablas locales `books`, `authors`, `book_authors` (copia de lectura del Catálogo), `user_books` (columnas comunes + `book_id`, `status` con check), `outbox` (`seq` autoincremental, `table`, `row_id`, `op`, `columns` JSON, `created_at`), `outbox_dead`; índices `user_books(user_id, deleted_at)` -- esquema local
-- [ ] `src/data/db/write-queue.ts` + `write-queue.web.ts` + pruebas para ambas -- `enqueueWrite(db, mutation)` serializado: fila + `field_clock` + outbox en una transacción; emite al bus tras confirmar -- AD-2
-- [ ] `src/data/repositories/user-book-repository.ts` + pruebas -- `saveBook(catalogBook, status)` (upsert/restore/cambio de Estado), `setStatus`, `listLibrary()`; copia del Libro y autores en la misma transacción -- filas de la matriz
-- [ ] `src/data/hooks/use-library.ts`, `use-user-book.ts` + pruebas -- lectura viva por bus; en modo online devuelven `unavailable` -- Biblioteca y Selector
-- [ ] `src/ui/{StatusChip,StatusSelector,BookRow,Toast}.tsx` -- según DESIGN/EXPERIENCE (Selector como grupo de radios accesible; Toast `role="status"`, 4 s) -- componentes
-- [ ] `src/features/add-book/` + `app/agregar.tsx` -- Selector de Estado y "Guardar" bajo el resultado; al guardar Toast y cierre a la pestaña de origen; modo online con "Guardar" deshabilitado y motivo -- UI de guardar
-- [ ] `app/(tabs)/biblioteca.tsx` + `src/features/library/` -- lista de Filas de libro desde el hook; vacía → estado vacío; online → aviso -- UI de Biblioteca
-- [ ] `src/i18n/locales/es-CO.json` -- etiquetas de Estado, "Guardar", Toast, avisos -- i18n
-- [ ] `tests/web/web-smoke.test.mjs` -- en el servidor de pruebas con COOP/COEP (OPFS): buscar ISBN simulado, elegir Tengo, Guardar → Toast y el Libro en Biblioteca con Chip «Tengo»; cambiar a Leído; recargar y sigue ahí; sin headers (online): "Guardar" deshabilitado con motivo -- matriz en navegador
+- [x] `src/domain/reading-status.ts` + prueba -- los cinco códigos y su guarda de tipo -- AC de Estados
+- [x] `src/domain/ids.ts` + gemela + fixtures -- `userBookId(userId, bookId)` (UUID v5, namespace fijo nuevo) -- id determinista
+- [x] `src/data/db/migrations/0002-library.ts` -- tablas locales `books`, `authors`, `book_authors` (copia de lectura del Catálogo), `user_books` (columnas comunes + `book_id`, `status` con check), `outbox` (`seq` autoincremental, `table`, `row_id`, `op`, `columns` JSON, `created_at`), `outbox_dead`; índices `user_books(user_id, deleted_at)` -- esquema local
+- [x] `src/data/db/write-queue.ts` + `write-queue.web.ts` + pruebas para ambas -- `enqueueWrite(db, mutation)` serializado: fila + `field_clock` + outbox en una transacción; emite al bus tras confirmar -- AD-2
+- [x] `src/data/repositories/user-book-repository.ts` + pruebas -- `saveBook(catalogBook, status)` (upsert/restore/cambio de Estado), `setStatus`, `listLibrary()`; copia del Libro y autores en la misma transacción -- filas de la matriz
+- [x] `src/data/hooks/use-library.ts`, `use-user-book.ts` + pruebas -- lectura viva por bus; en modo online devuelven `unavailable` -- Biblioteca y Selector
+- [x] `src/ui/{StatusChip,StatusSelector,BookRow,Toast}.tsx` -- según DESIGN/EXPERIENCE (Selector como grupo de radios accesible; Toast `role="status"`, 4 s) -- componentes
+- [x] `src/features/add-book/` + `app/agregar.tsx` -- Selector de Estado y "Guardar" bajo el resultado; al guardar Toast y cierre a la pestaña de origen; modo online con "Guardar" deshabilitado y motivo -- UI de guardar
+- [x] `app/(tabs)/biblioteca.tsx` + `src/features/library/` -- lista de Filas de libro desde el hook; vacía → estado vacío; online → aviso -- UI de Biblioteca
+- [x] `src/i18n/locales/es-CO.json` -- etiquetas de Estado, "Guardar", Toast, avisos -- i18n
+- [x] `tests/web/web-smoke.test.mjs` -- en el servidor de pruebas con COOP/COEP (OPFS): buscar ISBN simulado, elegir Tengo, Guardar → Toast y el Libro en Biblioteca con Chip «Tengo»; cambiar a Leído; recargar y sigue ahí; sin headers (online): "Guardar" deshabilitado con motivo -- matriz en navegador
 
 **Acceptance Criteria:**
 - Given `npm run lint`, `npm test`, `npm run typecheck`, `npm run test:functions`, `npm run test:web`, when se ejecutan, then pasan.

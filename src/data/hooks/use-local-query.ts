@@ -1,0 +1,83 @@
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
+
+import type { AppErrorCode, Result } from '@/domain/result';
+
+import { onTableChange, type LocalTable } from '../db/change-bus';
+import { getDatabaseState, subscribeDatabaseState } from '../db/session-database';
+
+/**
+ * `loading`: no Reader open yet (or the first read is on its way). `unavailable`: the app runs
+ * without a local database (online mode or a locked tab), where the Biblioteca cannot be kept yet.
+ */
+export type LocalQueryState<T> =
+  | { status: 'loading' }
+  | { status: 'ready'; value: T }
+  | { status: 'error'; code: AppErrorCode }
+  | { status: 'unavailable' };
+
+type Access = { userId: string; local: boolean } | null;
+
+let lastAccess: Access = null;
+
+/** A stable snapshot of who is signed in and whether their database is local. */
+function getAccess(): Access {
+  const { userId, mode } = getDatabaseState();
+  if (mode === 'closed' || !userId) return (lastAccess = null);
+  const local = mode === 'local';
+  if (lastAccess?.userId === userId && lastAccess.local === local) return lastAccess;
+  return (lastAccess = { userId, local });
+}
+
+/**
+ * Reads from the signed-in Reader's local database and reads again whenever one of `tables`
+ * changes (the change bus). `read` answers null when the database is no longer the Reader's (it
+ * stays loading). `key` identifies what is read: a new key reads again at once.
+ */
+export function useLocalQuery<T>(
+  tables: readonly LocalTable[],
+  key: string,
+  read: (userId: string) => Promise<Result<T> | null>,
+): LocalQueryState<T> & { reload: () => void } {
+  const access = useSyncExternalStore(subscribeDatabaseState, getAccess, getAccess);
+  const [attempt, setAttempt] = useState(0);
+  const [state, setState] = useState<{ owner: string | null; value: LocalQueryState<T> }>({
+    owner: null,
+    value: { status: 'loading' },
+  });
+  const reload = useCallback(() => setAttempt((value) => value + 1), []);
+  const owner = access ? `${access.userId}\u0000${key}` : null;
+  const tableList = tables.join(',');
+
+  useEffect(() => {
+    if (!access || !access.local) return;
+    let active = true;
+    // Each read bumps this, so a slow answer never overwrites a newer one.
+    let latest = 0;
+    const run = () => {
+      const current = ++latest;
+      void read(access.userId)
+        .catch(() => null)
+        .then((result) => {
+          if (!active || current !== latest || !result) return;
+          setState({
+            owner,
+            value: result.ok ? { status: 'ready', value: result.value } : { status: 'error', code: result.error.code },
+          });
+        });
+    };
+    run();
+    const offs = tableList.split(',').map((table) => onTableChange(table as LocalTable, run));
+    return () => {
+      active = false;
+      for (const off of offs) off();
+    };
+    // `read` is a closure over `key`; re-subscribing on every render would read in a loop.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [access, owner, tableList, attempt]);
+
+  if (!access) return { status: 'loading', reload };
+  if (!access.local) return { status: 'unavailable', reload };
+  // Never show another Reader's (or another key's) data while the new one loads.
+  if (state.owner !== owner) return { status: 'loading', reload };
+  return { ...state.value, reload };
+}
