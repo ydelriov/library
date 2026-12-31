@@ -61,7 +61,7 @@ set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"8d3c2f1e-5b6a-4c7d-9e8f-0a1b2c3d4e5f","role":"authenticated"}', true);
 
 select is(
-  public.sync_push(3, (select jsonb_build_array(entry) from entries where name = 'created')),
+  public.sync_push(2, (select jsonb_build_array(entry) from entries where name = 'created')),
   '{"results":[{"seq":1,"status":"applied"}]}'::jsonb,
   'crea la Lista'
 );
@@ -71,25 +71,25 @@ select results_eq(
   'user_id es auth.uid(), no el que manda el cliente'
 );
 create temporary table first_push as
-  select public.sync_push(3, (select jsonb_agg(entry order by name) from entries where name in ('created', 'renamed_t2'))) as r;
+  select public.sync_push(2, (select jsonb_agg(entry order by name) from entries where name in ('created', 'renamed_t2'))) as r;
 select is(
-  public.sync_push(3, (select jsonb_agg(entry order by name) from entries where name in ('created', 'renamed_t2'))),
+  public.sync_push(2, (select jsonb_agg(entry order by name) from entries where name in ('created', 'renamed_t2'))),
   (select r from first_push),
   'el mismo lote dos veces devuelve lo mismo'
 );
 select is(
-  public.sync_push(3, (select jsonb_build_array(entry) from entries where name = 'renamed_old')),
+  public.sync_push(2, (select jsonb_build_array(entry) from entries where name = 'renamed_old')),
   '{"results":[{"seq":3,"status":"stale"}]}'::jsonb,
   'un nombre más viejo es stale (LWW)'
 );
 select is((select name from public.lists), 'Regalos', 'el nombre más nuevo se conserva');
 select is(
-  public.sync_push(3, (select jsonb_agg(entry order by name) from entries where name in ('duplicate', 'empty'))),
+  public.sync_push(2, (select jsonb_agg(entry order by name) from entries where name in ('duplicate', 'empty'))),
   '{"results":[{"seq":4,"status":"rejected","code":"duplicate_name"},{"seq":5,"status":"rejected","code":"invalid_value"}]}'::jsonb,
   'un nombre repetido (sin mayúsculas ni acentos) o vacío se rechaza'
 );
 select is(
-  public.sync_push(3, (select jsonb_agg(entry order by name) from entries where name in ('user_book', 'deleted_t3'))),
+  public.sync_push(2, (select jsonb_agg(entry order by name) from entries where name in ('user_book', 'deleted_t3'))),
   '{"results":[{"seq":6,"status":"applied"},{"seq":7,"status":"applied"}]}'::jsonb,
   'despacha por tabla: user_books y lists en el mismo lote'
 );
@@ -100,7 +100,7 @@ select results_eq(
   'borrar la Lista no toca los Libros'
 );
 select is(
-  public.sync_push(3, (select jsonb_build_array(entry) from entries where name = 'duplicate')),
+  public.sync_push(2, (select jsonb_build_array(entry) from entries where name = 'duplicate')),
   '{"results":[{"seq":4,"status":"applied"}]}'::jsonb,
   'el nombre de una Lista borrada queda libre'
 );
@@ -111,7 +111,7 @@ set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"0f9e8d7c-6b5a-4938-8271-605f4e3d2c1b","role":"authenticated"}', true);
 select is((select count(*)::int from public.lists), 0, 'otro Lector no lee las Listas ajenas (RLS)');
 select is(
-  public.sync_push(3, (select jsonb_build_array(entry) from entries where name = 'other_rename')),
+  public.sync_push(2, (select jsonb_build_array(entry) from entries where name = 'other_rename')),
   '{"results":[{"seq":8,"status":"rejected","code":"forbidden"}]}'::jsonb,
   'otro Lector no renombra una Lista ajena'
 );

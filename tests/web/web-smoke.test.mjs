@@ -2244,8 +2244,8 @@ describe('Guardar un Libro en mi Biblioteca (Historia 2.3, catalog-lookup simula
       await waitFor(() => syncPushRequests.length >= 1);
       const [first] = syncPushRequests;
       assert.equal(first.authorization, 'Bearer smoke-access-token');
-      // Historia 3.1 raised the protocol to 2 (Prestado), Historia 3.2 to 3 (Listas).
-      assert.equal(first.body.p_schema_version, 3);
+      // Historia 3.1 raised the protocol to 2 (Prestado); Listas (3.2) are additive.
+      assert.equal(first.body.p_schema_version, 2);
       assert.equal(first.body.p_entries.length, 1);
       const created = first.body.p_entries[0];
       assert.equal(created.seq, 1);
@@ -2412,8 +2412,8 @@ describe('Subir mis cambios al servidor (Historia 2.4, Supabase simulated)', () 
   });
 
   it('shows the mandatory update screen when app_config asks for a newer version (online only)', async () => {
-    // Newer than this app's protocol (3 since Historia 3.2).
-    const { context, page } = await newPage(390, { minVersion: 4 });
+    // Newer than this app's protocol (2 since Historia 3.1).
+    const { context, page } = await newPage(390, { minVersion: 3 });
     try {
       await seedSession(page);
       await page.goto(`${plainUrl}/biblioteca`);

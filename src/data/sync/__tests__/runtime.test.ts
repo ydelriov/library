@@ -52,9 +52,19 @@ jest.mock('../push', () => ({
   },
 }));
 
-const mockPull: { cursor: number | null; fails: boolean; calls: number; listCalls: number } = {
+const mockPull: {
+  cursor: number | null;
+  /** The `lists` cursor on the device; undefined: the same as `cursor`. */
+  listsCursor: number | null | undefined;
+  fails: boolean;
+  listsFails: string | null;
+  calls: number;
+  listCalls: number;
+} = {
   cursor: null,
+  listsCursor: undefined,
   fails: false,
+  listsFails: null,
   calls: 0,
   listCalls: 0,
 };
@@ -70,8 +80,12 @@ jest.mock('../pull', () => ({
   // Historia 3.2: the Listas come down after the Biblioteca.
   pullLists: async () => {
     mockPull.listCalls += 1;
-    return { ok: true, value: { pulled: 0, skipped: 0 } };
+    return mockPull.listsFails
+      ? { ok: false, error: { code: mockPull.listsFails } }
+      : { ok: true, value: { pulled: 0, skipped: 0 } };
   },
+  LISTS_CURSOR: 'lists',
+  readCursor: async () => (mockPull.listsCursor === undefined ? mockPull.cursor : mockPull.listsCursor),
 }));
 
 // eslint-disable-next-line import/first -- after the mocks
@@ -125,7 +139,7 @@ beforeEach(() => {
   mockDb.deleteFails = false;
   mockPush.offline = false;
   mockPush.batches = [];
-  Object.assign(mockPull, { cursor: null, fails: false, calls: 0, listCalls: 0 });
+  Object.assign(mockPull, { cursor: null, listsCursor: undefined, fails: false, listsFails: null, calls: 0, listCalls: 0 });
   resetSyncFlags();
   appStateListener = null;
   jest.spyOn(AppState, 'addEventListener').mockImplementation(((_event: string, listener: (state: string) => void) => {
@@ -266,6 +280,45 @@ describe('startSync', () => {
         expect(getSyncFlags().initialPull[USER]).toBeUndefined();
         await settle(600);
         expect(getSyncFlags().initialPull[USER]).toEqual({ status: 'done' });
+      } finally {
+        stop();
+      }
+    });
+
+    it('fails with the code of the Listas’ download when only that fails (Historia 3.2)', async () => {
+      mockPull.listsFails = 'db_unavailable';
+      const stop = startSync();
+      try {
+        openDatabase(await migratedDatabase());
+        await settle(600);
+        expect(getSyncFlags().initialPull[USER]).toEqual({ status: 'failed', code: 'db_unavailable' });
+      } finally {
+        stop();
+      }
+    });
+
+    it('downloads the Listas even when the Biblioteca’s download fails', async () => {
+      mockPull.fails = true;
+      const stop = startSync();
+      try {
+        openDatabase(await migratedDatabase());
+        await settle(600);
+        expect(mockPull.listCalls).toBeGreaterThan(0);
+        expect(getSyncFlags().initialPull[USER]).toEqual({ status: 'failed', code: 'sync_network' });
+      } finally {
+        stop();
+      }
+    });
+
+    it('is not done early when only the Biblioteca was downloaded before (no lists cursor yet)', async () => {
+      mockPull.cursor = 0;
+      mockPull.listsCursor = null;
+      mockPull.listsFails = 'sync_network';
+      const stop = startSync();
+      try {
+        openDatabase(await migratedDatabase());
+        await settle(600);
+        expect(getSyncFlags().initialPull[USER]).toEqual({ status: 'failed', code: 'sync_network' });
       } finally {
         stop();
       }

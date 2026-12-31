@@ -16,6 +16,11 @@ describe('cleanListName', () => {
     expect(cleanListName('  Para \n\t regalar  ')).toBe('Para regalar');
   });
 
+  it('uses the server’s set of spaces: U+0085, U+2028 and U+2029 count, the no-break space does not', () => {
+    expect(cleanListName('Para\u0085\u2028regalar\u2029')).toBe('Para regalar');
+    expect(cleanListName('\u00a0Para\u00a0regalar')).toBe('\u00a0Para\u00a0regalar');
+  });
+
   it('keeps case and accents (it is the Reader’s name)', () => {
     expect(cleanListName('Pará Regalar')).toBe('Pará Regalar');
   });

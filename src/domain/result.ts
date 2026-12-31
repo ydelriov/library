@@ -39,6 +39,7 @@ export const APP_ERROR_CODES = [
   'list_name_invalid',
   'list_name_duplicate',
   'list_missing',
+  'list_changed_elsewhere',
 ] as const;
 
 export type AppErrorCode = (typeof APP_ERROR_CODES)[number];

@@ -124,6 +124,36 @@ describe.each(VARIANTS)('pullLists (%s queue)', (_name, enqueueWrite) => {
     expect(await db.getAllAsync('SELECT id FROM lists', [])).toEqual([{ id: good }]);
   });
 
+  it('skips (logs, no failure) a server without the lists table, marking the cursor at 0', async () => {
+    const db = await database();
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    const missing = { code: 'PGRST205', message: 'Could not find the table public.lists' };
+    const source = { fetchLists: async () => ({ ok: false as const, error: { code: 'sync_unknown' as const, cause: missing } }) };
+    expect(await pullLists({ db, userId: USER, enqueueWrite, source })).toEqual({ ok: true, value: { pulled: 0, skipped: 0 } });
+    expect(await readCursor(db, LISTS_CURSOR)).toBe(0);
+    expect(warn).toHaveBeenCalledWith(expect.any(String), { code: 'lists_missing' });
+    warn.mockRestore();
+  });
+
+  it('a local delete still pending is kept when the server row comes down live', async () => {
+    const db = await database();
+    const remote = createFakeRemote(USER);
+    const id = serverList(remote, 'Para regalar');
+    await pullLists({ db, userId: USER, enqueueWrite, source: remote.listSource });
+    await createLocalListRepository(db, USER, enqueueWrite).deleteList(id);
+    Object.assign(remote.lists.get(id)!, {
+      name: 'Regalos',
+      field_clock: { ...remote.lists.get(id)!.field_clock, name: '2026-12-30T11:00:00.000Z' },
+      server_seq: ++remote.seq,
+    });
+    await pullLists({ db, userId: USER, enqueueWrite, source: remote.listSource });
+    const row = await db.getFirstAsync<{ name: string; deleted_at: string | null; server_seq: number }>(
+      'SELECT name, deleted_at, server_seq FROM lists WHERE id = ?',
+      [id],
+    );
+    expect(row).toEqual({ name: 'Regalos', deleted_at: expect.any(String), server_seq: remote.seq });
+  });
+
   it('fails with sync_network without moving the cursor', async () => {
     const db = await database();
     const remote = createFakeRemote(USER);

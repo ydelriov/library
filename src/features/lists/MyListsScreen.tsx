@@ -5,6 +5,7 @@ import { StyleSheet, View } from 'react-native';
 import { useOnline } from '@/data/hooks/use-connectivity';
 import { useDatabaseState } from '@/data/hooks/use-database-mode';
 import { useCreateList, useDeleteList, useLists, useRenameList } from '@/data/hooks/use-lists';
+import { useInitialPull } from '@/data/hooks/use-sync-status';
 import type { ListItem } from '@/domain/list';
 import type { AppErrorCode } from '@/domain/result';
 import { headingProps } from '@/ui/accessibility';
@@ -25,8 +26,11 @@ import { ListNameSheet } from './ListNameSheet';
 export interface MyListsScreenProps {
   /** «Volver»: Mis Listas belongs to the Biblioteca. */
   onBack: () => void;
-  /** Opens «Crear una Lista» at once (the Biblioteca's row when there are no Listas). */
-  startCreating?: boolean;
+  /**
+   * A request to open «Crear una Lista» (the Biblioteca's row when there are no Listas): each new
+   * value opens it once; null or undefined, nothing.
+   */
+  createRequest?: string | null;
 }
 
 /** The scope of this screen's Toasts. */
@@ -48,10 +52,11 @@ type SheetState = { kind: 'create' } | { kind: 'rename'; list: ListItem['list'] 
  * created one with the same name) says so, to be renamed. Opening a Lista and its count of Libros
  * come with Historia 3.4.
  */
-export function MyListsScreen({ onBack, startCreating = false }: MyListsScreenProps) {
+export function MyListsScreen({ onBack, createRequest = null }: MyListsScreenProps) {
   const { t } = useTranslation();
   const colors = useColors();
   const lists = useLists();
+  const initialPull = useInitialPull();
   const create = useCreateList();
   const rename = useRenameList();
   const remove = useDeleteList();
@@ -60,7 +65,7 @@ export function MyListsScreen({ onBack, startCreating = false }: MyListsScreenPr
   const offline = database.mode === 'online' && !online;
   const offlineId = `lists-offline-${useId().replace(/[^A-Za-z0-9_-]/g, '')}`;
   const offlineReason = offline ? t('biblioteca.offlineChange') : null;
-  const [sheet, setSheet] = useState<SheetState | null>(startCreating ? { kind: 'create' } : null);
+  const [sheet, setSheet] = useState<SheetState | null>(null);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<Failure | null>(null);
   const writing = useRef(false);
@@ -75,6 +80,17 @@ export function MyListsScreen({ onBack, startCreating = false }: MyListsScreenPr
     };
   }, []);
 
+  // «Crear una Lista» asked from the Biblioteca: opened once per request.
+  const handled = useRef<string | null>(null);
+  useEffect(() => {
+    if (!createRequest || handled.current === createRequest || offline) return;
+    handled.current = createRequest;
+    live.current.session += 1;
+    setFailure(null);
+    setBusy(false);
+    setSheet({ kind: 'create' });
+  }, [createRequest, offline]);
+
   const open = (next: SheetState) => {
     if (offline) return;
     live.current.session += 1;
@@ -84,6 +100,8 @@ export function MyListsScreen({ onBack, startCreating = false }: MyListsScreenPr
   };
 
   const close = () => {
+    // Never while a write is on its way: its result decides (like the delete confirmation).
+    if (writing.current) return;
     live.current.session += 1;
     setSheet(null);
     setBusy(false);
@@ -101,8 +119,15 @@ export function MyListsScreen({ onBack, startCreating = false }: MyListsScreenPr
     const session = live.current.session;
     setBusy(true);
     setFailure(null);
-    const result = await run();
-    writing.current = false;
+    let result: Awaited<ReturnType<typeof run>>;
+    try {
+      result = await run();
+    } catch {
+      // A write that threw instead of answering: said like any local failure.
+      result = { ok: false, error: { code: 'db_write_failed' } };
+    } finally {
+      writing.current = false;
+    }
     if (!live.current.mounted || live.current.session !== session) return;
     setBusy(false);
     if (!result.ok) {
@@ -144,11 +169,14 @@ export function MyListsScreen({ onBack, startCreating = false }: MyListsScreenPr
     );
   };
 
-  const items = lists.status === 'ready' ? lists.value : [];
+  const items = lists.status === 'ready' ? lists.value.items : [];
+  // A new device before its first download of Listas: never a false «Aún no tienes Listas».
+  const waiting =
+    lists.status === 'ready' && !lists.value.downloaded && items.length === 0 && initialPull.state !== 'failed';
   const others = items.map((item) => item.list);
 
   let body;
-  if (lists.status === 'loading') {
+  if (lists.status === 'loading' || waiting) {
     body = <LoadingIndicator label={t('lists.loading')} />;
   } else if (lists.status === 'unavailable') {
     body = <NoticeBanner icon text={t('errors.db_unavailable')} />;
@@ -182,7 +210,7 @@ export function MyListsScreen({ onBack, startCreating = false }: MyListsScreenPr
           onPress={() => open({ kind: 'create' })}
         />
         <View role="list" aria-label={t('lists.listLabel')} style={styles.list}>
-          {items.map(({ list, nameConflict }) => (
+          {items.map(({ list, nameConflict, refused }) => (
             <View
               key={list.id}
               role="listitem"
@@ -194,6 +222,10 @@ export function MyListsScreen({ onBack, startCreating = false }: MyListsScreenPr
                 {nameConflict ? (
                   <Text variant="body-sm" color="error">
                     {t('lists.nameConflict')}
+                  </Text>
+                ) : refused ? (
+                  <Text variant="body-sm" color="error">
+                    {t('lists.refused')}
                   </Text>
                 ) : null}
               </View>

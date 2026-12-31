@@ -32,9 +32,9 @@ export interface ListNameSheetProps {
 }
 
 /** Failure codes that are about the name: said under the field. */
-const NAME_CODES: Partial<Record<AppErrorCode, ListNameProblem>> = {
+const NAME_CODES: Partial<Record<AppErrorCode, ListNameProblem | 'invalid'>> = {
   list_name_duplicate: 'name_duplicate',
-  list_name_invalid: 'name_required',
+  list_name_invalid: 'invalid',
 };
 
 /**
@@ -66,18 +66,34 @@ export function ListNameSheet({ mode, list, others, busy, failure, offlineReason
     onSave(checked.name);
   };
 
-  // A name problem found while saving (another phone's Lista arrived meanwhile) goes under the field.
-  const nameFailure = failure ? (NAME_CODES[failure.code] ?? null) : null;
+  // A name problem found while saving (another phone's Lista arrived meanwhile) goes under the field;
+  // `list_name_invalid` is checked again here to say which (empty, too long…).
+  const invalid = failure?.code === 'list_name_invalid' ? validateListName(name, []) : null;
+  const nameFailure = failure
+    ? invalid && !invalid.ok
+      ? invalid.problem
+      : (NAME_CODES[failure.code] ?? null)
+    : null;
   const failedName = failure !== answered ? nameFailure : null;
   const shown = problem ?? failedName;
   const otherFailure = failure && !nameFailure ? failure : null;
+  // The server refused a name this phone finds fine: its own words.
+  const errorText =
+    shown === 'invalid'
+      ? t('errors.list_name_invalid')
+      : shown
+        ? t(`lists.problem.${shown}`, { max: LIST_NAME_MAX })
+        : null;
 
   return (
     <Sheet
       visible
       title={t(mode === 'create' ? 'lists.createTitle' : 'lists.renameTitle')}
       closeLabel={t('lists.close')}
-      onClose={onClose}
+      onClose={() => {
+        // Not while «Guardar» is on its way: its result decides.
+        if (!busy) onClose();
+      }}
     >
       {offlineReason ? <NoticeBanner icon text={offlineReason} textId={offlineId} /> : null}
       {otherFailure ? (
@@ -115,7 +131,7 @@ export function ListNameSheet({ mode, list, others, busy, failure, offlineReason
           setProblem(checked.ok ? null : checked.problem);
         }}
         onSubmit={save}
-        error={shown ? t(`lists.problem.${shown}`, { max: LIST_NAME_MAX }) : null}
+        error={errorText}
         autoCapitalize="sentences"
         autoComplete="off"
         autoCorrect

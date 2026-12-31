@@ -16,24 +16,32 @@ import { MyListsScreen } from '../MyListsScreen';
 const mockCreate = jest.fn();
 const mockRename = jest.fn();
 const mockDelete = jest.fn();
+type Item = { list: { id: string; name: string }; nameConflict: boolean; refused: string | null };
+const mockReload = jest.fn();
 const mockState: {
-  lists: { status: 'ready'; value: { list: { id: string; name: string }; nameConflict: boolean }[] };
+  lists:
+    | { status: 'ready'; value: { items: Item[]; downloaded: boolean } }
+    | { status: 'unavailable' }
+    | { status: 'error'; code: string };
   database: { userId: string; mode: 'local' | 'online' };
   online: boolean;
+  pull: { state: 'done' } | { state: 'pending' } | { state: 'failed'; code: string };
 } = {
-  lists: { status: 'ready', value: [] },
+  lists: { status: 'ready', value: { items: [], downloaded: true } },
   database: { userId: 'u', mode: 'local' },
   online: true,
+  pull: { state: 'done' },
 };
 
 jest.mock('@/data/hooks/use-lists', () => ({
-  useLists: () => ({ ...mockState.lists, reload: () => {} }),
+  useLists: () => ({ ...mockState.lists, reload: mockReload }),
   useCreateList: () => mockCreate,
   useRenameList: () => mockRename,
   useDeleteList: () => mockDelete,
 }));
 jest.mock('@/data/hooks/use-database-mode', () => ({ useDatabaseState: () => mockState.database }));
 jest.mock('@/data/hooks/use-connectivity', () => ({ useOnline: () => mockState.online }));
+jest.mock('@/data/hooks/use-sync-status', () => ({ useInitialPull: () => ({ ...mockState.pull, retry: () => {} }) }));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -48,7 +56,7 @@ const mockBack = jest.fn();
 function tree(startCreating = false) {
   return (
     <SafeAreaProvider initialMetrics={METRICS}>
-      <MyListsScreen onBack={mockBack} startCreating={startCreating} />
+      <MyListsScreen onBack={mockBack} createRequest={startCreating ? '1' : null} />
       <ToastHost closeLabel="Cerrar" />
     </SafeAreaProvider>
   );
@@ -89,7 +97,10 @@ async function type(text: string) {
 
 const lists = (...names: string[]) => ({
   status: 'ready' as const,
-  value: names.map((name, index) => ({ list: { id: `l-${index}`, name }, nameConflict: false })),
+  value: {
+    items: names.map((name, index) => ({ list: { id: `l-${index}`, name }, nameConflict: false, refused: null })),
+    downloaded: true,
+  },
 });
 
 beforeEach(() => {
@@ -97,9 +108,11 @@ beforeEach(() => {
   mockRename.mockReset();
   mockDelete.mockReset();
   mockBack.mockReset();
-  mockState.lists = { status: 'ready', value: [] };
+  mockState.lists = { status: 'ready', value: { items: [], downloaded: true } };
   mockState.database = { userId: 'u', mode: 'local' };
   mockState.online = true;
+  mockState.pull = { state: 'done' };
+  mockReload.mockReset();
 });
 
 afterEach(async () => {
@@ -220,8 +233,99 @@ describe('MyListsScreen', () => {
   });
 
   it('marks a Lista the server refused for its name, so the Reader renames it', async () => {
-    mockState.lists = { status: 'ready', value: [{ list: { id: 'l-0', name: 'Club' }, nameConflict: true }] };
+    mockState.lists = {
+      status: 'ready',
+      value: { items: [{ list: { id: 'l-0', name: 'Club' }, nameConflict: true, refused: null }], downloaded: true },
+    };
     await render();
     expect(has('Ya tienes otra Lista con este nombre en otro dispositivo.')).toBe(true);
+  });
+
+  it('marks a Lista refused for another reason with its own message', async () => {
+    mockState.lists = {
+      status: 'ready',
+      value: { items: [{ list: { id: 'l-0', name: 'Club' }, nameConflict: false, refused: 'invalid_value' }], downloaded: true },
+    };
+    await render();
+    expect(has('No pudimos guardar esta Lista en tu cuenta.')).toBe(true);
+  });
+
+  it('waits (loading, not «Aún no tienes Listas») until this device downloaded its Listas', async () => {
+    mockState.lists = { status: 'ready', value: { items: [], downloaded: false } };
+    mockState.pull = { state: 'pending' };
+    await render();
+    expect(has('Aún no tienes Listas.')).toBe(false);
+    expect(has('Cargando tus Listas…')).toBe(true);
+    // The first download could not end: the empty state, so a Lista can still be created.
+    mockState.pull = { state: 'failed', code: 'sync_network' };
+    await act(async () => renderer!.update(tree()));
+    expect(has('Aún no tienes Listas.')).toBe(true);
+  });
+
+  it('says why when the Listas cannot be read: unavailable, or an error with «Reintentar»', async () => {
+    mockState.lists = { status: 'unavailable' };
+    await render();
+    expect(has('Aún no tienes Listas.')).toBe(false);
+    await act(async () => renderer!.unmount());
+    mockState.lists = { status: 'error', code: 'sync_network' };
+    await render();
+    await press('Reintentar');
+    expect(mockReload).toHaveBeenCalled();
+  });
+
+  it('retries a rename that failed, and keeps the Hoja open while it is on its way', async () => {
+    mockState.lists = lists('Para regalar');
+    let finish: (value: unknown) => void = () => {};
+    mockRename.mockResolvedValueOnce(err(appError('sync_network')));
+    mockRename.mockImplementationOnce(() => new Promise((resolve) => (finish = resolve)));
+    await render();
+    await press('Más opciones de la Lista Para regalar');
+    await press('Renombrar');
+    await type('Regalos');
+    await press('Guardar');
+    expect(pressable('Reintentar')).toBeDefined();
+    await press('Reintentar');
+    expect(mockRename).toHaveBeenCalledTimes(2);
+    // «Cerrar» while saving does nothing.
+    await press('Cerrar');
+    expect(nameField()).toBeDefined();
+    await act(async () => finish(ok({ listId: 'l-0', change: 'renamed' })));
+    expect(nameField()).toBeUndefined();
+  });
+
+  it('checks the name on leaving the field and says the limit when too long', async () => {
+    await render(true);
+    await type('x'.repeat(61));
+    await act(async () => nameField()!.props.onBlur?.());
+    expect(has('Escribe máximo 60 caracteres.')).toBe(true);
+    await type('Bien');
+    await act(async () => nameField()!.props.onBlur?.());
+    expect(has('Escribe máximo 60 caracteres.')).toBe(false);
+  });
+
+  it('says the real problem when the repository answers list_name_invalid', async () => {
+    mockCreate.mockResolvedValue(err(appError('list_name_invalid')));
+    await render(true);
+    await type('Club');
+    await press('Guardar');
+    // «Club» is fine here: the field says the server's refusal.
+    expect(has('Revisa el nombre de la Lista.')).toBe(true);
+    // A name too long for this phone says its limit.
+    await type('x'.repeat(61));
+    mockCreate.mockResolvedValue(err(appError('list_name_invalid')));
+    await act(async () => nameField()!.props.onSubmitEditing?.());
+    expect(has('Escribe máximo 60 caracteres.')).toBe(true);
+  });
+
+  it('a write that throws is a failure, and the next write works', async () => {
+    mockCreate.mockRejectedValueOnce(new Error('boom'));
+    mockCreate.mockResolvedValueOnce(ok({ id: 'l-new', name: 'Club' }));
+    await render(true);
+    await type('Club');
+    await press('Guardar');
+    expect(pressable('Reintentar')).toBeDefined();
+    await press('Reintentar');
+    expect(mockCreate).toHaveBeenCalledTimes(2);
+    expect(nameField()).toBeUndefined();
   });
 });

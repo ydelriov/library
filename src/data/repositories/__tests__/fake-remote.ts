@@ -50,6 +50,8 @@ export interface FakeRemote {
   push: PushBatch;
   /** The download's reads (Historia 2.5) over this server: by `server_seq`, as PostgREST with RLS. */
   source: PullSource;
+  /** Pages read with `range` (the online Listas). */
+  listPages: number;
   /** The download of `lists` over this server. */
   listSource: ListPullSource;
   /** The last `server_seq` given (global, as the `assign_server_seq` trigger). */
@@ -130,6 +132,7 @@ export function createFakeRemote(userId: string): FakeRemote {
     },
     source,
     listSource,
+    listPages: 0,
     seq: 0,
     userBookReads: [],
     bookReads: [],
@@ -160,7 +163,13 @@ export function createFakeRemote(userId: string): FakeRemote {
   function query(columns: string, source: Map<string, Row> = remote.rows) {
     const filters: ((row: Row) => boolean)[] = [(row) => row.user_id === userId];
     let single = false;
+    let range: [number, number] | null = null;
     const builder = {
+      /** As PostgREST's `range` (pages read in id order here). */
+      range(from: number, to: number) {
+        range = [from, to];
+        return builder;
+      },
       eq(column: string, value: unknown) {
         filters.push((row) => row[column] === value);
         return builder;
@@ -183,8 +192,12 @@ export function createFakeRemote(userId: string): FakeRemote {
         if (remote.offline) return Promise.resolve(offlineAnswer).then(resolve, reject);
         const rows = [...source.values()]
           .filter((row) => filters.every((filter) => filter(row)))
-          .sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)))
+          .sort((a, b) =>
+            range ? a.id.localeCompare(b.id) : String(b.created_at).localeCompare(String(a.created_at)),
+          )
+          .slice(range ? range[0] : 0, range ? range[1] + 1 : undefined)
           .map((row) => project(row, columns));
+        remote.listPages += range ? 1 : 0;
         const data = single ? (rows[0] ?? null) : rows;
         return Promise.resolve({ data, error: null, status: 200 }).then(resolve, reject);
       },

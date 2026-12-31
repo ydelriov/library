@@ -1,4 +1,4 @@
-# Conectar Google, Apple y Supabase (Historias 1.2, 1.3, 1.5, 1.6, 2.2, 2.4 y 2.9)
+# Conectar Google, Apple y Supabase (Historias 1.2, 1.3, 1.5, 1.6, 2.2, 2.4, 2.9 y 3.2)
 
 La app ya trae el código de "Continuar con Google". Para que funcione de verdad hay que crear el
 proyecto Supabase `dev` y los IDs de cliente OAuth de Google, y poner los valores en `.env.local`.
@@ -510,3 +510,31 @@ reindex index public.authors_name_fold_trgm_idx;
    «Crear Libro» con ese texto en el título.
 4. Opcional, en el Mac con Docker: `supabase test db` ejecuta también
    `supabase/tests/catalog_search.test.sql`.
+
+## 12. Listas (Historia 3.2)
+
+Las Listas del Lector viven en `public.lists` y se escriben solo por `sync_push` (que ahora despacha
+cada entrada por su `table`). El cambio es aditivo: el protocolo de sincronización sigue en la
+versión 2 y nadie vuelve a bajar su Biblioteca.
+
+### 12.1 Orden de publicación
+
+1. **Primero la migración** en el proyecto (dev y luego producción):
+
+   ```bash
+   supabase db push   # aplica supabase/migrations/20270104000000_lists.sql
+   ```
+
+2. **Después la app** que crea Listas. Una app nueva con un servidor sin `lists` no falla: la bajada
+   de Listas se salta (queda un aviso en el registro, sin datos personales) y las Listas creadas en
+   el teléfono esperan en el outbox; si `sync_push` las rechaza (`unknown_table`) quedan como
+   cambios rechazados. Por eso la migración va antes.
+
+### 12.2 Verificar
+
+1. En la Biblioteca toca «Crear una Lista», escribe «Para regalar» y «Guardar»: en **Table Editor**,
+   `lists` tiene la fila con tu `user_id`.
+2. Crea «para regalár»: la app dice «Ya tienes una Lista con ese nombre.».
+3. Renómbrala y bórrala desde su «…»: `name` cambia y luego `deleted_at` tiene la hora; tus Libros
+   siguen en la Biblioteca.
+4. Opcional, en el Mac con Docker: `supabase test db` ejecuta también `supabase/tests/lists.test.sql`.

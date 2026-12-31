@@ -16,7 +16,7 @@ import { createLocalListRepository, type ListRepository } from '../repositories/
 import { createOnlineListRepository } from '../repositories/list-repository.online';
 import type { Database } from './database';
 import { migrate } from './migrate';
-import { countOutbox, type OutboxCounts } from './outbox';
+import { countDeadListNames, countOutbox, type OutboxCounts } from './outbox';
 import { deleteReaderDatabase, openReaderDatabase, releaseTabLock } from './open-database';
 import { drainWrites } from './write-queue';
 
@@ -351,6 +351,22 @@ export async function readOutboxCounts(userId: string): Promise<Result<OutboxCou
   if (opened.mode === 'online' || !db) return ok({ pending: 0, dead: 0 });
   try {
     return ok(await countOutbox(db));
+  } catch (cause) {
+    return err(appError('db_unavailable', cause));
+  }
+}
+
+/**
+ * How many of the Reader's Listas the server refused because another of their Listas has the name
+ * (Historia 3.2). Zero in online mode. Null in a locked tab or for a Reader no longer signed in.
+ */
+export async function readDeadListNames(userId: string): Promise<Result<number> | null> {
+  const opened = await ensureOpen(userId);
+  if (opened.mode === 'closed' || opened.mode === 'locked') return null;
+  if (state.userId !== userId || currentUserId !== userId) return null;
+  if (opened.mode === 'online' || !db) return ok(0);
+  try {
+    return ok(await countDeadListNames(db));
   } catch (cause) {
     return err(appError('db_unavailable', cause));
   }

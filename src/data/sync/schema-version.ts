@@ -5,7 +5,7 @@
  * `server_schema_version` in the `sync_push` migration, only when that shape changes in a way old
  * apps cannot follow; then raise `min_supported_version` once the new apps are out.
  */
-export const SYNC_SCHEMA_VERSION = 3;
+export const SYNC_SCHEMA_VERSION = 2;
 
 // History:
 //   1  Historia 2.4: `user_books` with `status` and `deleted_at`.
@@ -13,7 +13,7 @@ export const SYNC_SCHEMA_VERSION = 3;
 //      those columns while downloading: with a new version its cursor counts as 0 (pull.ts
 //      `readCursor`), so the first download after updating brings every row again with them.
 //      `min_supported_version` stays 1: older apps can still upload (they never send Prestado).
-//   3  Historia 3.2: Listas (`lists`). `sync_push` dispatches each entry by its `table` and
-//      refuses a Lista whose name another live Lista of the Reader has (`duplicate_name`). An older
-//      app never sends nor downloads `lists`; with the new version its cursors count as 0 once, so
-//      the first download after updating brings every row again. `min_supported_version` stays 1.
+//   (Historia 3.2 adds `lists` without a new version: the change is additive. Old apps never send
+//   nor download `lists`; the new `lists` cursor starts at 0 on its own, so `user_books` is not
+//   downloaded again. The server must have the `lists` migration before the app that writes them
+//   ships: see docs/setup-google-supabase.md.)

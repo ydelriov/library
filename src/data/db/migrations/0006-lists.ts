@@ -8,9 +8,12 @@ import type { Migration } from './types';
  * and downloaded with its own cursor (`sync_cursors`, `lists`). Deleting a Lista is `deleted_at`
  * (sticky): its Libros (`list_books`, Historia 3.3) stay in the Biblioteca.
  *
- * The same rules as the server's check on `name` are triggers (1 to 60 characters, no spaces at the
- * ends nor doubled). That a name is used once among the Reader's live Listas (without case nor
- * accents) is checked by the repository: SQLite cannot fold accents like the server.
+ * Triggers keep the parts of the server's `list_name_is_clean` that SQLite can check: 1 to 60
+ * characters, no space at the ends nor doubled, none of the other characters the app treats as
+ * spaces (tab, line breaks, U+0085, U+2028, U+2029). The NFC form is not checked here: the
+ * repository writes names cleaned in JavaScript (src/domain/list.ts `cleanListName`) and the
+ * download takes only names already clean. That a name is used once among the Reader's live
+ * Listas (without case nor accents) is checked by the repository, like the server's unique index.
  */
 export const migration0006: Migration = {
   version: 6,
@@ -31,16 +34,22 @@ export const migration0006: Migration = {
 
     CREATE TRIGGER lists_name_check_insert BEFORE INSERT ON lists
     WHEN length(NEW.name) NOT BETWEEN 1 AND 60
-      OR trim(NEW.name) <> NEW.name
+      OR trim(NEW.name, ' ') <> NEW.name
       OR instr(NEW.name, '  ') > 0
+      OR instr(NEW.name, char(9)) > 0 OR instr(NEW.name, char(10)) > 0 OR instr(NEW.name, char(11)) > 0
+      OR instr(NEW.name, char(12)) > 0 OR instr(NEW.name, char(13)) > 0 OR instr(NEW.name, char(133)) > 0
+      OR instr(NEW.name, char(8232)) > 0 OR instr(NEW.name, char(8233)) > 0
     BEGIN
       SELECT RAISE(ABORT, 'invalid list name');
     END;
 
     CREATE TRIGGER lists_name_check_update BEFORE UPDATE OF name ON lists
     WHEN length(NEW.name) NOT BETWEEN 1 AND 60
-      OR trim(NEW.name) <> NEW.name
+      OR trim(NEW.name, ' ') <> NEW.name
       OR instr(NEW.name, '  ') > 0
+      OR instr(NEW.name, char(9)) > 0 OR instr(NEW.name, char(10)) > 0 OR instr(NEW.name, char(11)) > 0
+      OR instr(NEW.name, char(12)) > 0 OR instr(NEW.name, char(13)) > 0 OR instr(NEW.name, char(133)) > 0
+      OR instr(NEW.name, char(8232)) > 0 OR instr(NEW.name, char(8233)) > 0
     BEGIN
       SELECT RAISE(ABORT, 'invalid list name');
     END;

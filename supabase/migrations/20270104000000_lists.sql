@@ -1,6 +1,7 @@
 -- Historia 3.2: Listas (FR-11). Aditiva.
 --   lists               las Listas del Lector: columnas comunes de las tablas del Lector + name
---                       (1 a 60 caracteres, sin espacios en los extremos ni seguidos). id = UUID v7
+--                       (list_name_is_clean: 1 a 60 caracteres, NFC, sin espacios en los extremos
+--                       ni seguidos). id = UUID v7
 --                       que elige el teléfono que la crea (src/domain/ids.ts newListId). El Lector
 --                       lee solo las suyas (RLS) y nunca escribe directo: solo por sync_push. El
 --                       nombre es privado: nunca va a analítica ni a reportes de error.
@@ -14,18 +15,37 @@
 --                       vacío, largo o mal limpio).
 --   sync_entry_status   despacha por `table` (sync_user_book_entry_status / sync_list_entry_status).
 --   sync_push           despacha cada entrada por `table` (user_books → sync_apply_user_book,
---                       lists → sync_apply_list) y server_schema_version = 3
---                       (src/data/sync/schema-version.ts). min_supported_version sigue en 1.
+--                       lists → sync_apply_list). server_schema_version sigue en 2: el cambio es
+--                       aditivo (una app vieja nunca manda ni baja lists). Orden de publicación:
+--                       esta migración antes que la app que escribe Listas
+--                       (docs/setup-google-supabase.md).
 -- Borrar una Lista = op delete con deleted_at (pegajoso, AD-3). Sus Libros (list_books, Historia
 -- 3.3) quedan ocultos por las consultas que filtran el deleted_at de la Lista.
 -- La base local equivalente (SQLite): src/data/db/migrations/0006-lists.ts.
 
+-- Un nombre de Lista como lo guarda la app (src/domain/list.ts cleanListName): en NFC, sin los
+-- espacios de LIST_WHITESPACE salvo el espacio común, y sin espacios en los extremos ni seguidos.
+-- El conjunto es explícito (no `\s`, que depende del locale): tab, saltos de línea, \v, \f, \r,
+-- U+0085, U+2028 y U+2029; el espacio duro (U+00A0) no cuenta como espacio, igual que en la app.
+create function public.list_name_is_clean(p_name text)
+returns boolean
+language sql
+immutable
+set search_path = ''
+as $$
+  select p_name is not null
+    and char_length(p_name) between 1 and 60
+    and p_name = normalize(p_name, NFC)
+    and p_name !~ '[\t\n\v\f\r\u0085\u2028\u2029]'
+    and p_name !~ '^ | $|  '
+$$;
+
+revoke all on function public.list_name_is_clean(text) from public, anon, authenticated;
+
 create table public.lists (
   id uuid primary key,
   user_id uuid not null references auth.users (id) on delete cascade,
-  name text not null check (
-    char_length(name) between 1 and 60 and name = regexp_replace(btrim(name), '\s+', ' ', 'g')
-  ),
+  name text not null check (public.list_name_is_clean(name)),
   created_at timestamptz not null default now(),
   client_updated_at timestamptz not null default now(),
   field_clock jsonb not null default '{}'::jsonb,
@@ -37,7 +57,7 @@ comment on table public.lists is
   'Listas del Lector (nombre privado). El cliente lee las suyas; escribe solo por sync_push.';
 
 create index lists_server_seq_idx on public.lists (server_seq);
-create index lists_user_id_idx on public.lists (user_id);
+create index lists_user_id_server_seq_idx on public.lists (user_id, server_seq);
 
 create trigger lists_assign_server_seq
 before insert or update on public.lists
@@ -139,8 +159,7 @@ begin
   -- The name, checked before LWW (an invalid one is refused even when it would lose).
   if v_columns ? 'name' then
     if jsonb_typeof(v_columns -> 'name') is distinct from 'string'
-       or char_length(v_columns ->> 'name') not between 1 and 60
-       or (v_columns ->> 'name') <> regexp_replace(btrim(v_columns ->> 'name'), '\s+', ' ', 'g') then
+       or not public.list_name_is_clean(v_columns ->> 'name') then
       raise exception 'invalid_value' using errcode = 'SY000';
     end if;
   end if;
@@ -343,7 +362,7 @@ $$;
 revoke all on function public.sync_entry_status(jsonb) from public, anon, authenticated;
 
 -- La subida del teléfono (AD-2), igual que en 20261231120000_user_books_sync.sql salvo el
--- despacho por `table` y server_schema_version = 3 (Listas). Respuesta: ver esa migración.
+-- despacho por `table` (Listas); server_schema_version sigue en 2. Respuesta: ver esa migración.
 -- Códigos de rechazo (permanentes): unknown_table, invalid_entry, unknown_column, row_not_found,
 -- book_not_found, forbidden, invalid_value, duplicate_name.
 create or replace function public.sync_push(p_schema_version integer, p_entries jsonb)
@@ -354,7 +373,7 @@ set search_path = ''
 as $$
 declare
   -- schema_version del protocolo que entiende este servidor (src/data/sync/schema-version.ts).
-  server_schema_version constant integer := 3;
+  server_schema_version constant integer := 2;
   max_entries constant integer := 200;
   v_user uuid := auth.uid();
   v_min integer;

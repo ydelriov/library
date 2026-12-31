@@ -25,14 +25,16 @@ const mockState: {
   sync: { pending: number; dead: number; appOutdated: boolean; sessionExpired: boolean };
   database: { userId: string | null; mode: 'local' | 'online' };
   online: boolean;
-  lists: { status: 'ready'; value: { list: { id: string; name: string }; nameConflict: boolean }[] } | { status: 'loading' };
+  lists:
+    | { status: 'ready'; value: { items: { list: { id: string; name: string }; nameConflict: boolean }[]; downloaded: boolean } }
+    | { status: 'loading' };
 } = {
   library: { status: 'ready', value: [] },
   pull: { state: 'pending' },
   sync: { pending: 0, dead: 0, appOutdated: false, sessionExpired: false },
   database: { userId: 'u', mode: 'local' },
   online: true,
-  lists: { status: 'ready', value: [] },
+  lists: { status: 'ready', value: { items: [], downloaded: true } },
 };
 
 jest.mock('@/data/hooks/use-user-book', () => ({
@@ -123,7 +125,7 @@ beforeEach(() => {
   mockState.sync = { pending: 0, dead: 0, appOutdated: false, sessionExpired: false };
   mockState.database = { userId: 'u', mode: 'local' };
   mockState.online = true;
-  mockState.lists = { status: 'ready', value: [] };
+  mockState.lists = { status: 'ready', value: { items: [], downloaded: true } };
   mockRetry.mockClear();
   mockOpenBook.mockClear();
   mockSetStatus.mockReset();
@@ -562,7 +564,10 @@ describe('LibraryScreen: the «Mis Listas» row (Historia 3.2)', () => {
   const mockCreateList = jest.fn();
   const lists = (...names: string[]) => ({
     status: 'ready' as const,
-    value: names.map((name, index) => ({ list: { id: `l-${index}`, name }, nameConflict: false })),
+    value: {
+      items: names.map((name, index) => ({ list: { id: `l-${index}`, name }, nameConflict: false })),
+      downloaded: true,
+    },
   });
 
   async function renderWithLists() {
@@ -605,6 +610,25 @@ describe('LibraryScreen: the «Mis Listas» row (Historia 3.2)', () => {
     expect(mockOpenLists).toHaveBeenCalledTimes(1);
   });
 
+  it('waits for the first download of Listas instead of a false «Crear una Lista»', async () => {
+    mockState.lists = { status: 'ready', value: { items: [], downloaded: false } };
+    await renderWithLists();
+    expect(listsRow().props.accessibilityLabel).toBe('Mis Listas: Trayendo tus Listas…');
+    await act(async () => listsRow().props.onPress({}));
+    expect(mockOpenLists).toHaveBeenCalled();
+    expect(mockCreateList).not.toHaveBeenCalled();
+  });
+
+  it('a Lista refused for its name has its own notice, leading to Mis Listas', async () => {
+    mockState.sync = { pending: 0, dead: 2, deadListNames: 1, appOutdated: false, sessionExpired: false } as never;
+    await renderWithLists();
+    expect(has('Una Lista no se pudo guardar con ese nombre. Cámbiale el nombre en Mis Listas.')).toBe(true);
+    // The other refusal keeps the general notice.
+    expect(has('Algunos cambios no se pudieron guardar en tu cuenta')).toBe(true);
+    await act(async () => pressable('Abrir Mis Listas')!.props.onPress({}));
+    expect(mockOpenLists).toHaveBeenCalled();
+  });
+
   it('counts the Listas past the third', async () => {
     mockState.lists = lists('A', 'B', 'C', 'D', 'E');
     await renderWithLists();
@@ -623,7 +647,7 @@ describe('LibraryScreen: the «Mis Listas» row (Historia 3.2)', () => {
     mockState.lists = { status: 'loading' };
     await renderWithLists();
     expect(listsRow()).toBeUndefined();
-    mockState.lists = { status: 'ready', value: [] };
+    mockState.lists = { status: 'ready', value: { items: [], downloaded: true } };
     mockState.library = { status: 'ready', value: [] };
     await act(async () => renderer!.unmount());
     await renderWithLists();

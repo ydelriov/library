@@ -1,7 +1,5 @@
 import { AppState } from 'react-native';
 
-import { ok } from '@/domain/result';
-
 import { signOutFlow } from '../auth/sign-out-flow';
 import { onTableChange } from '../db/change-bus';
 import { getDatabaseState, getSyncTarget, subscribeDatabaseState } from '../db/session-database';
@@ -9,7 +7,7 @@ import { enqueueWrite } from '../db/write-queue';
 import { isAppOutdated } from './app-config';
 import { onConnectivityChange } from './connectivity';
 import { createSyncEngine, type SyncEngine, type SyncRunEnd } from './engine';
-import { pullLists, pullUserBooks } from './pull';
+import { pullAll } from './pull-all';
 import { clearSignedCovers } from '../media/cover-source';
 import { uploadCover } from '../media/covers';
 import { pushBatch } from './push';
@@ -57,28 +55,19 @@ function wire(): () => void {
     push: pushBatch,
     submit: submitBook,
     uploadCover,
-    pull: async ({ db, userId }) => {
-      const books = await pullUserBooks({
+    pull: ({ db, userId }) =>
+      pullAll({
         db,
         userId,
         enqueueWrite,
-        // Downloaded before on this device: its Biblioteca is there already.
-        onCursorRead: (cursor) => {
+        // Downloaded before on this device (the Biblioteca and the Listas): its data is here already.
+        onCursorsRead: (downloadedBefore) => {
           const target = getSyncTarget();
-          if (cursor !== null && target?.db === db && target.userId === userId) {
+          if (downloadedBefore && target?.db === db && target.userId === userId) {
             setInitialPull(userId, { status: 'done' });
           }
         },
-      });
-      if (!books.ok) return books;
-      // Then the Listas (Historia 3.2), with their own cursor.
-      const lists = await pullLists({ db, userId, enqueueWrite });
-      if (!lists.ok) return lists;
-      return ok({
-        pulled: books.value.pulled + lists.value.pulled,
-        skipped: books.value.skipped + lists.value.skipped,
-      });
-    },
+      }),
     onRunEnd: noteInitialPull,
     onAppOutdated: markAppOutdated,
     onAccountDeleted: async (userId) => reportAccountDeleted(userId),

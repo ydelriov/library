@@ -1,7 +1,7 @@
 import { useCallback } from 'react';
 
 import type { ListItem, ReadingList } from '@/domain/list';
-import { appError, err, type Result } from '@/domain/result';
+import { appError, err, ok, type Result } from '@/domain/result';
 
 import { getDatabaseState, getListRepository } from '../db/session-database';
 import type { ListOutcome } from '../repositories/list-repository';
@@ -9,19 +9,33 @@ import { useLocalQuery, type LocalQueryState } from './use-local-query';
 
 export type { ListOutcome } from '../repositories/list-repository';
 
-export type ListsState = LocalQueryState<ListItem[]>;
+/**
+ * The Listas and whether this device downloaded them at least once (`downloaded`: false on a new
+ * device before its first download of Listas, when «no Listas» may not be true yet).
+ */
+export interface ListsSnapshot {
+  items: ListItem[];
+  downloaded: boolean;
+}
+
+export type ListsState = LocalQueryState<ListsSnapshot>;
 
 // `outbox`: a Lista the server refused for its name (in `outbox_dead`) is marked.
 const TABLES = ['lists', 'outbox'] as const;
 
 /**
  * The signed-in Reader's live Listas (Historia 3.2), by name, read from SQLite (or, in online
- * mode, from Supabase) and read again whenever `lists` changes. `unavailable` in a locked tab.
+ * mode, from Supabase) and read again whenever `lists` changes (the first download of Listas
+ * too). `unavailable` in a locked tab.
  */
 export function useLists(): ListsState & { reload: () => void } {
-  return useLocalQuery(TABLES, 'lists', async (userId) => {
+  return useLocalQuery(TABLES, 'lists', async (userId): Promise<Result<ListsSnapshot> | null> => {
     const repository = await getListRepository(userId);
-    return repository ? repository.listLists() : null;
+    if (!repository) return null;
+    const [items, downloaded] = await Promise.all([repository.listLists(), repository.listsDownloaded()]);
+    if (!items.ok) return items;
+    if (!downloaded.ok) return downloaded;
+    return ok({ items: items.value, downloaded: downloaded.value });
   });
 }
 

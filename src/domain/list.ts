@@ -21,9 +21,16 @@ export interface ReadingList {
 /** The longest Lista name, in characters (code points) after cleaning. */
 export const LIST_NAME_MAX = 60;
 
-/** A name as it is kept: Unicode NFC, spaces at both ends removed and runs of spaces as one. */
+/**
+ * The characters a name treats as spaces: the space, tab, line breaks (\n, \v, \f, \r, U+0085,
+ * U+2028, U+2029). An explicit set, the same as the server's `list_name_is_clean` (not `\s`, which
+ * differs between JavaScript and Postgres): the no-break space (U+00A0) is kept as written.
+ */
+const LIST_WHITESPACE = /[ \t\n\v\f\r\u0085\u2028\u2029]+/g;
+
+/** A name as it is kept: Unicode NFC, runs of LIST_WHITESPACE as one space, none at the ends. */
 export function cleanListName(raw: string): string {
-  return raw.normalize('NFC').replace(/\s+/g, ' ').trim();
+  return raw.normalize('NFC').replace(LIST_WHITESPACE, ' ').replace(/^ | $/g, '');
 }
 
 /**
@@ -70,10 +77,12 @@ export function sortLists<T extends { name: string; id: string }>(lists: readonl
 
 /**
  * A Lista as Mis Listas shows it. `nameConflict`: another phone of the Reader created a Lista with
- * the same name before this one reached the server, which refused it (`duplicate_name`); renaming
- * it sends it again.
+ * the same name before this one reached the server, which refused it (`duplicate_name`) or will;
+ * renaming it sends it again. `refused`: any other refusal of the server.
  */
 export interface ListItem {
   list: ReadingList;
   nameConflict: boolean;
+  /** The code with which the server refused another write of this Lista for good, or null. */
+  refused: string | null;
 }

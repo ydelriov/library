@@ -5,6 +5,7 @@ import { isUuidV7, userBookId } from '@/domain/ids';
 import type { CatalogBook } from '@/domain/catalog';
 
 import { onTableChange } from '../../db/change-bus';
+import { settleOutbox } from '../../db/outbox';
 import { migrate } from '../../db/migrate';
 import { enqueueWrite as nativeEnqueueWrite } from '../../db/write-queue';
 import { enqueueWrite as webEnqueueWrite } from '../../db/write-queue.web';
@@ -63,7 +64,7 @@ describe.each([
     expect(Object.keys(JSON.parse(entries[0].columns)).sort()).toEqual(['created_at', 'name', 'user_id']);
     expect(await repository.listLists()).toEqual({
       ok: true,
-      value: [{ list: expect.objectContaining({ id: created.value.id, name: 'Para regalar' }), nameConflict: false }],
+      value: [{ list: expect.objectContaining({ id: created.value.id, name: 'Para regalar' }), nameConflict: false, refused: null }],
     });
   });
 
@@ -166,6 +167,89 @@ describe.each([
     expect((await outbox(db)).map((entry) => JSON.parse(entry.columns))).toEqual([{ name: 'Para regalar 2' }]);
   });
 
+  /** The engine moves every pending `lists` entry to outbox_dead with this code. */
+  async function refuseAll(db: NodeTestDatabase, code: string) {
+    await db.runAsync(
+      `INSERT INTO outbox_dead (seq, "table", row_id, op, columns, created_at, failed_at, error_code)
+       SELECT seq, "table", row_id, op, columns, created_at, created_at, ? FROM outbox`,
+      [code],
+    );
+    await db.runAsync('DELETE FROM outbox', []);
+  }
+
+  it('renaming a refused Lista to the same name sends it again and clears the mark', async () => {
+    const { db, repository } = await setup(enqueue);
+    const created = await repository.createList('Para regalar');
+    if (!created.ok) throw new Error('not created');
+    await refuseAll(db, DUPLICATE_NAME);
+    expect(await repository.renameList(created.value.id, 'Para regalar')).toEqual({
+      ok: true,
+      value: { listId: created.value.id, change: 'renamed' },
+    });
+    expect((await outbox(db)).map((entry) => JSON.parse(entry.columns))).toEqual([{ name: 'Para regalar' }]);
+    expect(await repository.listLists()).toMatchObject({ ok: true, value: [{ nameConflict: false, refused: null }] });
+  });
+
+  it('deleting a Lista refused for its name drops the refusal', async () => {
+    const { db, repository } = await setup(enqueue);
+    const created = await repository.createList('Para regalar');
+    if (!created.ok) throw new Error('not created');
+    await refuseAll(db, DUPLICATE_NAME);
+    await repository.deleteList(created.value.id);
+    expect(await db.getAllAsync('SELECT seq FROM outbox_dead', [])).toEqual([]);
+  });
+
+  it('marks any other refusal with its code', async () => {
+    const { db, repository } = await setup(enqueue);
+    await repository.createList('Para regalar');
+    await refuseAll(db, 'invalid_value');
+    expect(await repository.listLists()).toMatchObject({ ok: true, value: [{ nameConflict: false, refused: 'invalid_value' }] });
+  });
+
+  it('marks a Lista not uploaded yet whose name a downloaded Lista has, before the server refuses it', async () => {
+    const { db, repository } = await setup(enqueue);
+    await repository.createList('Para regalar');
+    await db.runAsync(
+      `INSERT INTO lists (id, user_id, name, created_at, client_updated_at, server_seq)
+       VALUES ('01900000-0000-7000-8000-000000000009', ?, 'PARÁ regalar', 'x', 'x', 4)`,
+      [USER],
+    );
+    const listed = await repository.listLists();
+    expect(listed.ok && listed.value.map((item) => [item.list.name, item.nameConflict])).toEqual([
+      ['PARÁ regalar', false],
+      ['Para regalar', true],
+    ]);
+  });
+
+  it('settling: an applied name forgets the refusal; a refusal of a deleted Lista is dropped', async () => {
+    const { db, repository } = await setup(enqueue);
+    const first = await repository.createList('Para regalar');
+    if (!first.ok) throw new Error('not created');
+    await refuseAll(db, DUPLICATE_NAME);
+    // Sent again from another path (not a rename here): the server takes it.
+    await db.runAsync(
+      `INSERT INTO outbox ("table", row_id, op, columns, created_at) VALUES ('lists', ?, 'upsert', '{"name":"Para regalar"}', 'x')`,
+      [first.value.id],
+    );
+    const [{ seq }] = await db.getAllAsync<{ seq: number }>('SELECT seq FROM outbox', []);
+    await enqueue(db, (tx) => settleOutbox(tx, [{ seq, status: 'applied' }]));
+    expect(await db.getAllAsync('SELECT seq FROM outbox_dead', [])).toEqual([]);
+
+    await repository.deleteList(first.value.id);
+    const [pending] = await db.getAllAsync<{ seq: number }>('SELECT seq FROM outbox', []);
+    const dead = await enqueue(db, (tx) => settleOutbox(tx, [{ seq: pending.seq, status: 'rejected', code: 'forbidden' }]));
+    expect(dead).toEqual({ ok: true, value: [] });
+    expect(await db.getAllAsync('SELECT seq FROM outbox_dead', [])).toEqual([]);
+    expect(await outbox(db)).toEqual([]);
+  });
+
+  it('knows whether the Listas were downloaded on this device (the lists cursor)', async () => {
+    const { db, repository } = await setup(enqueue);
+    expect(await repository.listsDownloaded()).toEqual({ ok: true, value: false });
+    await db.runAsync(`INSERT INTO sync_cursors (table_name, cursor, schema_version) VALUES ('lists', 0, 2)`, []);
+    expect(await repository.listsDownloaded()).toEqual({ ok: true, value: true });
+  });
+
   it('never shows another Reader’s Listas', async () => {
     const { db, repository } = await setup(enqueue);
     const other = createLocalListRepository(db, '0f9e8d7c-6b5a-4938-8271-605f4e3d2c1b', enqueue);
@@ -186,7 +270,7 @@ it('the local triggers refuse a name the server would refuse', async () => {
       `INSERT INTO lists (id, user_id, name, created_at, client_updated_at) VALUES (?, ?, ?, 'x', 'x')`,
       [`id-${name.length}-${Math.random()}`, USER, name],
     );
-  for (const name of ['', ' Para', 'Para ', 'Para  regalar', 'x'.repeat(61)]) {
+  for (const name of ['', ' Para', 'Para ', 'Para  regalar', 'x'.repeat(61), 'Para\tregalar', 'Para\u2028regalar']) {
     await expect(insert(name)).rejects.toThrow('invalid list name');
   }
   await expect(insert('x'.repeat(60))).resolves.toBeDefined();

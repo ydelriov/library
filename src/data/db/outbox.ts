@@ -29,6 +29,15 @@ export interface DeadEntry {
   code: string;
 }
 
+/** Refused `lists` entries whose name another of the Reader's Listas has (Historia 3.2). */
+export async function countDeadListNames(db: Database): Promise<number> {
+  const row = await db.getFirstAsync<{ count: number }>(
+    `SELECT count(*) AS count FROM outbox_dead WHERE "table" = 'lists' AND error_code = 'duplicate_name'`,
+    [],
+  );
+  return Number(row?.count ?? 0);
+}
+
 export interface OutboxCounts {
   /** Writes not uploaded yet. */
   pending: number;
@@ -96,15 +105,41 @@ export async function readOutboxBatch(
  * Settles uploaded entries in one transaction (the write queue's): `applied` and `stale` leave the
  * outbox (the server has them, or something newer); `rejected` moves to `outbox_dead` with its
  * code. Entries already gone (settled before) are skipped. Returns the ones moved to `outbox_dead`.
+ *
+ * Listas (Historia 3.2): an applied `lists` entry with a name means the server took that name, so
+ * an earlier `duplicate_name` refusal of the same Lista is forgotten; a refusal of a Lista already
+ * deleted here is dropped (nothing left to fix).
  */
 export async function settleOutbox(tx: WriteTransaction, settlements: OutboxSettlement[]): Promise<DeadEntry[]> {
   const dead: DeadEntry[] = [];
   for (const settlement of settlements) {
+    if (settlement.status === 'applied') {
+      const entry = await tx.db.getFirstAsync<{ table: string; row_id: string; columns: string }>(
+        'SELECT "table", row_id, columns FROM outbox WHERE seq = ?',
+        [settlement.seq],
+      );
+      if (entry?.table === 'lists' && 'name' in (parseColumns(entry.columns) ?? {})) {
+        await tx.db.runAsync(
+          `DELETE FROM outbox_dead WHERE "table" = 'lists' AND row_id = ? AND error_code = 'duplicate_name'`,
+          [entry.row_id],
+        );
+      }
+    }
     if (settlement.status === 'rejected') {
-      const row = await tx.db.getFirstAsync<{ table: string }>('SELECT "table" FROM outbox WHERE seq = ?', [
-        settlement.seq,
-      ]);
+      const row = await tx.db.getFirstAsync<{ table: string; row_id: string }>(
+        'SELECT "table", row_id FROM outbox WHERE seq = ?',
+        [settlement.seq],
+      );
       if (!row) continue;
+      const gone =
+        row.table === 'lists' &&
+        (await tx.db.getFirstAsync<{ id: string }>('SELECT id FROM lists WHERE id = ? AND deleted_at IS NOT NULL', [
+          row.row_id,
+        ])) !== null;
+      if (gone) {
+        await tx.db.runAsync('DELETE FROM outbox WHERE seq = ?', [settlement.seq]);
+        continue;
+      }
       await tx.db.runAsync(
         `INSERT OR REPLACE INTO outbox_dead (seq, "table", row_id, op, columns, created_at, failed_at, error_code)
          SELECT seq, "table", row_id, op, columns, created_at, ?, ? FROM outbox WHERE seq = ?`,

@@ -1,5 +1,5 @@
 import { newListId } from '@/domain/ids';
-import { sortLists, validateListName, type ListItem, type ReadingList } from '@/domain/list';
+import { foldListName, sortLists, validateListName, type ListItem, type ReadingList } from '@/domain/list';
 import { appError, err, ok, type AppErrorCode, type Result } from '@/domain/result';
 
 import { listFromRow } from '../db/case';
@@ -26,6 +26,11 @@ export const DUPLICATE_NAME = 'duplicate_name';
 export interface ListRepository {
   /** The Reader's live Listas, by name. */
   listLists(): Promise<Result<ListItem[]>>;
+  /**
+   * Whether this device has downloaded the Reader's Listas at least once (its `lists` cursor
+   * exists): until then «no Listas» may be false. Always true online.
+   */
+  listsDownloaded(): Promise<Result<boolean>>;
   /** Creates a Lista (id UUID v7) with this name. */
   createList(name: string): Promise<Result<ReadingList>>;
   /** Renames a live Lista: an upsert of `name` (LWW with the Reader's other phones). */
@@ -60,16 +65,38 @@ function liveNames(tx: WriteTransaction, userId: string): Promise<{ id: string; 
 }
 
 /**
- * A write for this Lista replaces the one the server refused for its name (another phone had
- * created one with the same name): that refusal is no longer pending for the Reader. Inside the
+ * A new write for this Lista (a rename sends its name again, a delete ends it) replaces what the
+ * server refused of it before: those refusals are no longer pending for the Reader. Inside the
  * caller's transaction.
  */
-async function forgetNameConflict(tx: WriteTransaction, listId: string): Promise<void> {
-  await tx.db.runAsync(`DELETE FROM outbox_dead WHERE "table" = 'lists' AND row_id = ? AND error_code = ?`, [
-    listId,
-    DUPLICATE_NAME,
-  ]);
+async function forgetRefusals(tx: WriteTransaction, listId: string): Promise<void> {
+  await tx.db.runAsync(`DELETE FROM outbox_dead WHERE "table" = 'lists' AND row_id = ?`, [listId]);
   tx.touch('outbox');
+}
+
+/** Whether the server refused some write of this Lista for good. */
+async function hasRefusal(tx: WriteTransaction, listId: string): Promise<boolean> {
+  const row = await tx.db.getFirstAsync<{ seq: number }>(
+    `SELECT seq FROM outbox_dead WHERE "table" = 'lists' AND row_id = ? LIMIT 1`,
+    [listId],
+  );
+  return row !== null;
+}
+
+/**
+ * The Listas as Mis Listas shows them, by name. `nameConflict`: the server refused the name
+ * (`duplicate_name`), or the Lista never reached the server and a Lista the download brought has
+ * the same name (it will be refused: said at once). `refused`: the code of another refusal.
+ */
+export function listItems(rows: { list: ReadingList; deadCodes: string[] }[]): ListItem[] {
+  const synced = new Set(rows.filter((row) => row.list.serverSeq > 0).map((row) => foldListName(row.list.name)));
+  const items = rows.map(({ list, deadCodes }) => ({
+    list,
+    nameConflict: deadCodes.includes(DUPLICATE_NAME) || (list.serverSeq === 0 && synced.has(foldListName(list.name))),
+    refused: deadCodes.find((code) => code !== DUPLICATE_NAME) ?? null,
+  }));
+  const order = sortLists(items.map((item) => item.list));
+  return order.map((list) => items.find((item) => item.list === list)!);
 }
 
 /** The repository of `userId`'s Listas over their SQLite database. */
@@ -85,19 +112,34 @@ export function createLocalListRepository(
       try {
         const rows = await db.getAllAsync<Record<string, unknown>>(
           `SELECT ${LIST_COLUMNS},
-             EXISTS (
-               SELECT 1 FROM outbox_dead d
-               WHERE d."table" = 'lists' AND d.row_id = lists.id AND d.error_code = ?
-             ) AS name_conflict
+             (SELECT json_group_array(error_code) FROM (
+                SELECT coalesce(d.error_code, '') AS error_code FROM outbox_dead d
+                WHERE d."table" = 'lists' AND d.row_id = lists.id ORDER BY d.seq DESC
+             )) AS dead_codes
            FROM lists WHERE user_id = ? AND deleted_at IS NULL`,
-          [DUPLICATE_NAME, user],
+          [user],
         );
-        const items = rows.flatMap((row) => {
-          const list = listFromRow(row);
-          return list ? [{ list, nameConflict: Number(row.name_conflict) === 1 }] : [];
-        });
-        const order = sortLists(items.map((item) => item.list));
-        return ok(order.map((list) => items.find((item) => item.list === list)!));
+        return ok(
+          listItems(
+            rows.flatMap((row) => {
+              const list = listFromRow(row);
+              const codes: unknown = typeof row.dead_codes === 'string' ? JSON.parse(row.dead_codes) : [];
+              const deadCodes = Array.isArray(codes) ? codes.filter((code): code is string => typeof code === 'string') : [];
+              return list ? [{ list, deadCodes }] : [];
+            }),
+          ),
+        );
+      } catch (cause) {
+        return err(appError('db_unavailable', cause));
+      }
+    },
+    async listsDownloaded() {
+      try {
+        const row = await db.getFirstAsync<{ cursor: number }>(
+          `SELECT cursor FROM sync_cursors WHERE table_name = 'lists'`,
+          [],
+        );
+        return ok(row !== null);
       } catch (cause) {
         return err(appError('db_unavailable', cause));
       }
@@ -137,9 +179,11 @@ export function createLocalListRepository(
         if (!row) return err(appError('list_missing'));
         const checked = validateListName(raw, await liveNames(tx, user), id);
         if (!checked.ok) return err(appError(nameProblemCode(checked.problem)));
-        if (checked.name === row.name) return ok({ listId: id, change: 'unchanged' });
+        // The same name again still goes up when the server refused this Lista: it is sent again.
+        const refused = await hasRefusal(tx, id);
+        if (checked.name === row.name && !refused) return ok({ listId: id, change: 'unchanged' });
         await tx.writeRow({ table: 'lists', id, op: 'upsert', changes: { name: checked.name } });
-        await forgetNameConflict(tx, id);
+        if (refused) await forgetRefusals(tx, id);
         return ok({ listId: id, change: 'renamed' });
       });
       return written.ok ? written.value : written;
@@ -153,7 +197,7 @@ export function createLocalListRepository(
         );
         if (!row) return err(appError('list_missing'));
         await tx.writeRow({ table: 'lists', id, op: 'delete', changes: { deleted_at: tx.now } });
-        await forgetNameConflict(tx, id);
+        await forgetRefusals(tx, id);
         return ok({ listId: id, change: 'deleted' });
       });
       return written.ok ? written.value : written;

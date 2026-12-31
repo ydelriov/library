@@ -3,7 +3,12 @@ import { useCallback, useSyncExternalStore } from 'react';
 import type { AppErrorCode } from '@/domain/result';
 
 import { signOutFlow, type SignOutFlow } from '../auth/sign-out-flow';
-import { getDatabaseState, readOutboxCounts, subscribeDatabaseState } from '../db/session-database';
+import {
+  getDatabaseState,
+  readDeadListNames,
+  readOutboxCounts,
+  subscribeDatabaseState,
+} from '../db/session-database';
 import { retrySync } from '../sync/runtime';
 import { getSyncFlags, subscribeSyncFlags } from '../sync/status';
 import { useLocalQuery } from './use-local-query';
@@ -13,6 +18,11 @@ export interface SyncStatus {
   pending: number;
   /** Changes the server refused for good (`outbox_dead`): Perfil and Biblioteca tell the Reader. */
   dead: number;
+  /**
+   * Of those, Listas refused because another of the Reader's Listas has the name (Historia 3.2):
+   * the Biblioteca leads to Mis Listas to rename them.
+   */
+  deadListNames: number;
   /** The server needs a newer app: the root layout shows the mandatory update screen. */
   appOutdated: boolean;
   /** The upload's session expired (`sync_session`): the Reader has to sign in again. */
@@ -28,11 +38,13 @@ const TABLES = ['outbox'] as const;
  */
 export function useSyncStatus(): SyncStatus {
   const counts = useLocalQuery(TABLES, 'outbox', readOutboxCounts);
+  const listNames = useLocalQuery(TABLES, 'outbox-list-names', readDeadListNames);
   const flags = useSyncExternalStore(subscribeSyncFlags, getSyncFlags, getSyncFlags);
   const value = counts.status === 'ready' ? counts.value : { pending: 0, dead: 0 };
   return {
     pending: value.pending,
     dead: value.dead,
+    deadListNames: listNames.status === 'ready' ? listNames.value : 0,
     appOutdated: flags.appOutdated,
     sessionExpired: flags.sessionExpired,
   };

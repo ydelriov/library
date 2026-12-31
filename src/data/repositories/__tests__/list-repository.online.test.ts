@@ -4,7 +4,7 @@
 import { isUuidV7 } from '@/domain/ids';
 
 import { onTableChange } from '../../db/change-bus';
-import { getSyncFlags, resetSyncFlags } from '../../sync/status';
+import { getSyncFlags, onAccountDeleted, resetSyncFlags } from '../../sync/status';
 import { createOnlineListRepository } from '../list-repository.online';
 import { createFakeRemote, type FakeRemote } from './fake-remote';
 
@@ -60,7 +60,7 @@ describe('createOnlineListRepository', () => {
     ]);
     expect(await repository().listLists()).toEqual({
       ok: true,
-      value: [{ list: expect.objectContaining({ id: created.value.id, name: 'Para regalar' }), nameConflict: false }],
+      value: [{ list: expect.objectContaining({ id: created.value.id, name: 'Para regalar' }), nameConflict: false, refused: null }],
     });
   });
 
@@ -116,5 +116,48 @@ describe('createOnlineListRepository', () => {
     remote.code = 'app_outdated';
     expect(await repository().createList('Para regalar')).toMatchObject({ ok: false, error: { code: 'app_outdated' } });
     expect(getSyncFlags().appOutdated).toBe(true);
+    const deleted: string[] = [];
+    const off = onAccountDeleted((userId) => deleted.push(userId));
+    remote.code = 'account_deleted';
+    expect(await repository().createList('Club')).toMatchObject({ ok: false, error: { code: 'account_deleted' } });
+    off();
+    expect(deleted).toEqual([USER]);
+  });
+
+  it('says list_name_invalid when the server refuses the name as invalid_value', async () => {
+    remote.reject = 'invalid_value';
+    expect(await repository().createList('Para regalar')).toMatchObject({ ok: false, error: { code: 'list_name_invalid' } });
+  });
+
+  it('a rename another device beat (stale) reads again and says list_changed_elsewhere', async () => {
+    const lists = repository();
+    const created = await lists.createList('Para regalar');
+    if (!created.ok) throw new Error('not created');
+    // Renamed elsewhere with a later clock.
+    Object.assign(remote.lists.get(created.value.id)!, {
+      name: 'Regalos',
+      field_clock: { name: '2027-01-01T00:00:00.000Z' },
+    });
+    const pages = remote.listPages;
+    expect(await lists.renameList(created.value.id, 'Otra')).toMatchObject({
+      ok: false,
+      error: { code: 'list_changed_elsewhere' },
+    });
+    expect(remote.listPages).toBeGreaterThan(pages + 1);
+    expect(remote.lists.get(created.value.id)).toMatchObject({ name: 'Regalos' });
+  });
+
+  it('reads every Lista past a page, by name, with the same field_clock as the phone', async () => {
+    const lists = createOnlineListRepository(USER, { push: remote.push, now: () => clock, pageSize: 2 });
+    const made = [];
+    for (const name of ['Ce', 'Be', 'Á', 'De', 'Ee']) {
+      clock += 1;
+      made.push(await lists.createList(name));
+    }
+    expect(made[0]).toMatchObject({ ok: true, value: { fieldClock: { user_id: expect.any(String), created_at: expect.any(String), name: expect.any(String) } } });
+    const pages = remote.listPages;
+    const listed = await lists.listLists();
+    expect(listed.ok && listed.value.map((item) => item.list.name)).toEqual(['Á', 'Be', 'Ce', 'De', 'Ee']);
+    expect(remote.listPages - pages).toBe(3);
   });
 });

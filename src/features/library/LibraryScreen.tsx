@@ -55,18 +55,27 @@ const ROW_NAMES = 3;
  */
 function ListsRow({
   lists,
+  pullFailed,
   onOpen,
   onCreate,
   href,
 }: {
   lists: ListsState;
+  /** The first download on this device could not end: «Crear una Lista» rather than waiting. */
+  pullFailed: boolean;
   onOpen: () => void;
   onCreate?: () => void;
   href?: string;
 }) {
   const { t } = useTranslation();
   if (lists.status !== 'ready') return null;
-  const names = lists.value.map((item) => item.list.name);
+  const names = lists.value.items.map((item) => item.list.name);
+  if (names.length === 0 && !lists.value.downloaded && !pullFailed) {
+    // A new device before its first download of Listas: never a false «Crear una Lista».
+    return (
+      <NavRow testID="lists-row" title={t('lists.row')} detail={t('lists.rowLoading')} href={href} onPress={onOpen} />
+    );
+  }
   if (names.length === 0) {
     return (
       <NavRow
@@ -146,7 +155,9 @@ export function LibraryScreen({ onAdd, onOpen, bookHref, onOpenLists, onCreateLi
   const library = useLibrary();
   const lists = useLists();
   const initialPull = useInitialPull();
-  const { dead, sessionExpired } = useSyncStatus();
+  const { dead, deadListNames = 0, sessionExpired } = useSyncStatus();
+  // Historia 3.2: a Lista refused for its name has its own notice, which leads to Mis Listas.
+  const otherDead = dead - Math.min(deadListNames, dead);
   const signInAgain = useSignInAgain();
   const userId = useDatabaseState().userId;
 
@@ -202,7 +213,17 @@ export function LibraryScreen({ onAdd, onOpen, bookHref, onOpenLists, onCreateLi
             action={{ label: t('sync.signIn'), hint: t('sync.signInHint'), onPress: () => void signInAgain() }}
           />
         ) : null}
-        {dead > 0 ? <NoticeBanner icon tone="warning" text={t('sync.deadNotice')} /> : null}
+        {deadListNames > 0 ? (
+          <NoticeBanner
+            icon
+            tone="warning"
+            text={t('lists.deadNotice')}
+            action={
+              onOpenLists ? { label: t('lists.openLists'), hint: t('lists.openListsHint'), onPress: onOpenLists } : undefined
+            }
+          />
+        ) : null}
+        {otherDead > 0 ? <NoticeBanner icon tone="warning" text={t('sync.deadNotice')} /> : null}
       </>
     ) : null;
 
@@ -287,11 +308,17 @@ export function LibraryScreen({ onAdd, onOpen, bookHref, onOpenLists, onCreateLi
   ) : null;
 
   const listsRow = onOpenLists ? (
-    <ListsRow lists={lists} onOpen={onOpenLists} onCreate={onCreateList} href={listsHref} />
+    <ListsRow
+      lists={lists}
+      pullFailed={initialPull.state === 'failed'}
+      onOpen={onOpenLists}
+      onCreate={onCreateList}
+      href={listsHref}
+    />
   ) : null;
 
   if (library.value.length === 0) {
-    const hasLists = lists.status === 'ready' && lists.value.length > 0;
+    const hasLists = lists.status === 'ready' && lists.value.items.length > 0;
     return (
       <>
         {deadNotice}

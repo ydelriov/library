@@ -436,6 +436,15 @@ export const supabaseListPullSource: ListPullSource = {
   },
 };
 
+/**
+ * Whether a failed read says the table does not exist on the server (PostgREST `PGRST205`, or
+ * Postgres `42P01`): a server without the `lists` migration.
+ */
+export function isMissingTable(cause: unknown): boolean {
+  const code = isObject(cause) ? cause.code : undefined;
+  return code === 'PGRST205' || code === '42P01';
+}
+
 /** A server row of `lists`, checked and with its times in the phone's format. Null if invalid. */
 function serverList(row: unknown): ReadingList | null {
   if (!isObject(row)) return null;
@@ -547,7 +556,13 @@ export async function pullLists(options: PullListsOptions): Promise<Result<PullO
 
   for (;;) {
     const page = await source.fetchLists(userId, cursor, pageSize);
-    if (!page.ok) return page;
+    if (!page.ok) {
+      // A server without the `lists` migration (published in the wrong order): this download is
+      // skipped, not a failure of the run. Only the code goes to the log.
+      if (!isMissingTable(page.error.cause)) return page;
+      console.warn('[sync] lists download skipped: the server has no lists table', { code: 'lists_missing' });
+      break;
+    }
     const rows = page.value;
     if (rows.length === 0) break;
     const valid = rows.map(serverList).filter((row): row is ReadingList => row !== null && row.userId === userId);
@@ -561,7 +576,8 @@ export async function pullLists(options: PullListsOptions): Promise<Result<PullO
       let merged = 0;
       for (const row of valid) if (await mergeList(tx, row)) merged += 1;
       await writeCursor(tx.db, LISTS_CURSOR, highest);
-      if (merged > 0) tx.touch('lists');
+      // The first cursor too: Mis Listas waits for it before saying there are none.
+      if (merged > 0 || stored === null) tx.touch('lists');
       return merged;
     });
     if (!written.ok) return localError(written.error.cause);
@@ -572,7 +588,10 @@ export async function pullLists(options: PullListsOptions): Promise<Result<PullO
   }
 
   if (!marked && stored === null) {
-    const mark = await enqueueWrite(db, (tx) => writeCursor(tx.db, LISTS_CURSOR, cursor));
+    const mark = await enqueueWrite(db, async (tx) => {
+      await writeCursor(tx.db, LISTS_CURSOR, cursor);
+      tx.touch('lists');
+    });
     if (!mark.ok) return localError(mark.error.cause);
   }
   return ok({ pulled, skipped });

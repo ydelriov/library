@@ -11,7 +11,7 @@ import { uuid_ossp } from '@electric-sql/pglite/contrib/uuid_ossp';
 import { pushEntry, type PushEntry } from '../../src/data/sync/entry';
 import { SYNC_SCHEMA_VERSION } from '../../src/data/sync/schema-version';
 import { bookIdFromIsbn13, newListId, userBookId } from '../../src/domain/ids';
-import { foldListName, LIST_NAME_MAX } from '../../src/domain/list';
+import { cleanListName, foldListName, LIST_NAME_MAX } from '../../src/domain/list';
 
 // Historia 3.2: the real migrations (… → user_books_sync → loans → lists) on an in-memory Postgres
 // (PGlite) with a minimal copy of what Supabase provides: `lists`, its RLS, `sync_push` dispatching
@@ -347,10 +347,32 @@ describe('lists through sync_push', () => {
     });
   });
 
-  it('is version 3 of the protocol: a newer app is refused, an older one still uploads', async () => {
-    expect(SYNC_SCHEMA_VERSION).toBe(3);
-    expect(await push([created(1, 'Para regalar')], READER, 4)).toEqual({ code: 'schema_unsupported' });
-    expect(await push([created(1, 'Para regalar')], READER, 2)).toEqual({ results: [{ seq: 1, status: 'applied' }] });
+  it('keeps version 2 of the protocol (additive): a newer app is refused, version 1 still uploads', async () => {
+    expect(SYNC_SCHEMA_VERSION).toBe(2);
+    expect(await push([created(1, 'Para regalar')], READER, 3)).toEqual({ code: 'schema_unsupported' });
+    expect(await push([created(1, 'Para regalar')], READER, 1)).toEqual({ results: [{ seq: 1, status: 'applied' }] });
+  });
+});
+
+describe('list_name_is_clean', () => {
+  it('accepts exactly the names the app cleans to (NFC, the same set of spaces)', async () => {
+    const raw = [
+      'Para regalar',
+      '  Para \t regalar\n',
+      'Para\u0085regalar',
+      'Pare\u0301ntesis',
+      '\u00a0Para\u00a0regalar',
+      'Para\u2028\u2029regalar',
+      '📚'.repeat(LIST_NAME_MAX),
+    ];
+    for (const name of raw) {
+      const cleaned = cleanListName(name);
+      const clean = async (value: string) =>
+        (await db.query<{ ok: boolean }>('select public.list_name_is_clean($1) as ok', [value])).rows[0].ok;
+      expect(await clean(cleaned)).toBe(true);
+      // A name the app would still clean is refused as it is.
+      expect(await clean(name)).toBe(name === cleaned);
+    }
   });
 });
 

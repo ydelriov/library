@@ -18,9 +18,9 @@ const listsSql = fs.readFileSync(
   'utf8',
 );
 
-it('the Postgres migration limits name to LIST_NAME_MAX characters (check and sync_apply_list)', () => {
+it('the Postgres migration limits name to LIST_NAME_MAX characters (list_name_is_clean)', () => {
   const limits = [...listsSql.matchAll(/between 1 and (\d+)/g)].map((match) => Number(match[1]));
-  expect(limits.length).toBeGreaterThanOrEqual(2);
+  expect(limits.length).toBeGreaterThanOrEqual(1);
   expect(new Set(limits)).toEqual(new Set([LIST_NAME_MAX]));
 });
 

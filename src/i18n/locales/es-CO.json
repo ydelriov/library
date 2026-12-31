@@ -204,7 +204,8 @@
     "loan_not_allowed": "Solo puedes marcar como Prestado un Libro en Tengo, Leyendo o Leído.",
     "list_name_invalid": "Revisa el nombre de la Lista.",
     "list_name_duplicate": "Ya tienes una Lista con ese nombre.",
-    "list_missing": "Esa Lista ya no está."
+    "list_missing": "Esa Lista ya no está.",
+    "list_changed_elsewhere": "Esta Lista cambió en otro dispositivo. Revisa su nombre y vuelve a intentarlo."
   },
   "tabLocked": {
     "title": "Readi ya está abierta en otra pestaña",
@@ -541,6 +542,11 @@
     "cancelHint": "Cierra sin borrar la Lista",
     "deleteRetryHint": "Vuelve a borrar la Lista",
     "nameConflict": "Ya tienes otra Lista con este nombre en otro dispositivo. Cámbiale el nombre para guardarla.",
+    "refused": "No pudimos guardar esta Lista en tu cuenta. Cámbiale el nombre o bórrala.",
+    "deadNotice": "Una Lista no se pudo guardar con ese nombre. Cámbiale el nombre en Mis Listas.",
+    "openLists": "Abrir Mis Listas",
+    "openListsHint": "Abre Mis Listas para cambiarle el nombre",
+    "rowLoading": "Trayendo tus Listas…",
     "loading": "Cargando tus Listas…",
     "problem": {
       "name_required": "Escribe un nombre para la Lista.",

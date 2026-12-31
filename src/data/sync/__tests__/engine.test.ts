@@ -13,6 +13,7 @@ import { createLocalListRepository } from '../../repositories/list-repository';
 import { createLocalUserBookRepository } from '../../repositories/user-book-repository';
 import { createSyncEngine, type SyncEngineOptions } from '../engine';
 import { pullUserBooks } from '../pull';
+import { pullAll } from '../pull-all';
 import type { PushEntry } from '../entry';
 import type { PushResponse } from '../push';
 
@@ -161,6 +162,23 @@ describe.each(VARIANTS)('sync engine, %s', (_name, enqueueWrite) => {
     expect(await engine().flush()).toBe('done');
     expect(remote.lists.get(clash.value.id)).toMatchObject({ name: 'Club de los martes', deleted_at: null });
     expect(await db.getAllAsync('SELECT seq FROM outbox_dead', [])).toEqual([]);
+  });
+
+  it('ends done when the download brought only Listas (Historia 3.2)', async () => {
+    remote.lists.set('01900000-0000-7000-8000-000000000001', {
+      id: '01900000-0000-7000-8000-000000000001',
+      user_id: USER,
+      name: 'Para regalar',
+      created_at: '2026-12-30T10:00:00.000Z',
+      client_updated_at: '2026-12-30T10:00:00.000Z',
+      field_clock: { name: '2026-12-30T10:00:00.000Z' },
+      server_seq: ++remote.seq,
+      deleted_at: null,
+    });
+    const pull = (target: { db: NodeTestDatabase; userId: string }) =>
+      pullAll({ ...target, enqueueWrite, sources: { books: remote.source, lists: remote.listSource } });
+    expect(await engine({ pull: pull as SyncEngineOptions['pull'] }).flush()).toBe('done');
+    expect(await engine({ pull: pull as SyncEngineOptions['pull'] }).flush()).toBe('idle');
   });
 
   it('is idle with an empty outbox (no call to the server)', async () => {
