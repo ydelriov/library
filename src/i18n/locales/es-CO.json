@@ -203,7 +203,14 @@
     "retry": "Reintentar",
     "retryHint": "Vuelve a cargar tu Biblioteca",
     "pulling": "Trayendo tu Biblioteca…",
-    "pullFailed": "No pudimos traer tu Biblioteca de tu cuenta. Revisa tu conexión.",
+    "pullFailed": "No pudimos traer tu Biblioteca.",
+    "pullReason": {
+      "sync_network": "Revisa tu conexión e inténtalo de nuevo.",
+      "sync_session": "Tu sesión venció: vuelve a entrar para traerla.",
+      "app_outdated": "Actualiza Readi para traerla.",
+      "db_unavailable": "No pudimos guardarla en este dispositivo. Inténtalo de nuevo.",
+      "other": "Inténtalo de nuevo."
+    },
     "pullRetryHint": "Vuelve a traer tu Biblioteca de tu cuenta"
   },
   "descubrir": {

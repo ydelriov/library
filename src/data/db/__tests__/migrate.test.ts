@@ -90,10 +90,10 @@ describe('migrations', () => {
     const db = openNodeDatabase();
     await migrate(db, MIGRATIONS.slice(0, 2));
     expect(await migrate(db)).toEqual({ ok: true, value: { from: 2, to: LATEST_VERSION } });
-    expect(await columns(db, 'sync_cursors')).toEqual(['table_name', 'cursor']);
-    await db.runAsync("INSERT INTO sync_cursors (table_name, cursor) VALUES ('user_books', 3)", []);
+    expect(await columns(db, 'sync_cursors')).toEqual(['table_name', 'cursor', 'schema_version']);
+    await db.runAsync("INSERT INTO sync_cursors (table_name, cursor, schema_version) VALUES ('user_books', 3, 1)", []);
     await expect(
-      db.runAsync("INSERT INTO sync_cursors (table_name, cursor) VALUES ('user_books', 4)", []),
+      db.runAsync("INSERT INTO sync_cursors (table_name, cursor, schema_version) VALUES ('user_books', 4, 1)", []),
     ).rejects.toThrow();
   });
 

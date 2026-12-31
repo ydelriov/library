@@ -1,5 +1,7 @@
 import { useCallback, useRef, useSyncExternalStore } from 'react';
 
+import type { AppErrorCode } from '@/domain/result';
+
 import { signOut } from '../auth/google';
 
 import { getDatabaseState, readOutboxCounts, subscribeDatabaseState } from '../db/session-database';
@@ -61,13 +63,13 @@ export function useAppOutdated(): boolean {
 
 /**
  * The Reader's first download on this device (Historia 2.5): `pending` while the Biblioteca may
- * still be on its way from the server (show loading, not a false empty state), `failed` when it
- * could not end (offer «Reintentar»), `done` otherwise. Always `done` without a local database
- * (online mode reads from the server; a locked tab has nothing to show).
+ * still be on its way from the server (show loading, not a false empty state), `failed` (with the
+ * code) when runs end without it (offer «Reintentar»), `done` otherwise. Always `done` without a
+ * local database (online mode reads from the server; a locked tab has nothing to show).
  */
-export type InitialPull = 'pending' | 'failed' | 'done';
+export type InitialPull = { state: 'pending' } | { state: 'done' } | { state: 'failed'; code: AppErrorCode };
 
-export function useInitialPull(): { state: InitialPull; retry: () => void } {
+export function useInitialPull(): InitialPull & { retry: () => void } {
   const database = useSyncExternalStore(subscribeDatabaseState, getDatabaseState, getDatabaseState);
   const flags = useSyncExternalStore(subscribeSyncFlags, getSyncFlags, getSyncFlags);
   const userId = database.userId;
@@ -75,5 +77,7 @@ export function useInitialPull(): { state: InitialPull; retry: () => void } {
     if (userId) retrySync(userId);
   }, [userId]);
   if (database.mode !== 'local' || !userId) return { state: 'done', retry };
-  return { state: flags.initialPull[userId] ?? 'pending', retry };
+  const value = flags.initialPull[userId];
+  if (!value) return { state: 'pending', retry };
+  return value.status === 'failed' ? { state: 'failed', code: value.code, retry } : { state: 'done', retry };
 }

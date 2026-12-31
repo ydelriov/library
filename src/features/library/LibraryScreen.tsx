@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 
@@ -25,9 +26,10 @@ function metaLine(entry: LibraryEntry): string | null {
  * The Biblioteca's content (Historia 2.3): the Reader's Libros as Filas de libro, most recently
  * added first, refreshed by themselves when a Libro is saved. Read from SQLite (no loading
  * indicator) or, in browsers that work online only, from the server (Historia 2.4; a failed read
- * shows the notice with «Reintentar»). Empty → the empty state, except on a device whose first
- * download has not ended yet (Historia 2.5): then «Trayendo tu Biblioteca…» while it runs, or the
- * notice with «Reintentar» when it failed, never a false «vacía». When the server refused some
+ * shows the notice with «Reintentar»). Empty → the empty state. While the first download on this
+ * device has not ended (Historia 2.5), «Trayendo tu Biblioteca…» shows above what is there (alone
+ * when nothing is: never a false «vacía»); when runs end without it, a notice says why, with
+ * «Reintentar» (and, when empty, the empty state's «Agregar»). When the server refused some
  * changes for good, a notice says so first.
  */
 export function LibraryScreen({ onAdd }: LibraryScreenProps) {
@@ -51,6 +53,35 @@ export function LibraryScreen({ onAdd }: LibraryScreenProps) {
         {dead > 0 ? <NoticeBanner icon tone="warning" text={t('sync.deadNotice')} /> : null}
       </>
     ) : null;
+
+  // The first download on this device (Historia 2.5): on its way, or it could not end.
+  let pullNotice: ReactNode = null;
+  if (initialPull.state === 'pending') {
+    pullNotice = (
+      <View role="status" aria-live="polite" style={styles.pulling}>
+        <ActivityIndicator color={colors.accent} />
+        <Text variant="body" color="inkSecondary">
+          {t('biblioteca.pulling')}
+        </Text>
+      </View>
+    );
+  } else if (initialPull.state === 'failed') {
+    const expired = sessionExpired || initialPull.code === 'sync_session';
+    const reason = expired ? 'sync_session' : PULL_REASONS.includes(initialPull.code) ? initialPull.code : 'other';
+    pullNotice = (
+      <NoticeBanner
+        icon
+        tone="error"
+        text={`${t('biblioteca.pullFailed')} ${t(`biblioteca.pullReason.${reason}`)}`}
+        // With an expired session, «Volver a entrar» above is the way out.
+        action={
+          expired || initialPull.code === 'app_outdated'
+            ? undefined
+            : { label: t('biblioteca.retry'), hint: t('biblioteca.pullRetryHint'), onPress: initialPull.retry }
+        }
+      />
+    );
+  }
 
   const empty = (
     <EmptyState
@@ -82,45 +113,20 @@ export function LibraryScreen({ onAdd }: LibraryScreenProps) {
       </>
     );
   }
-  if (library.value.length === 0 && initialPull.state === 'pending') {
-    return (
-      <>
-        {deadNotice}
-        <View role="status" aria-live="polite" style={styles.pulling}>
-          <ActivityIndicator color={colors.accent} />
-          <Text variant="body" color="inkSecondary">
-            {t('biblioteca.pulling')}
-          </Text>
-        </View>
-      </>
-    );
-  }
-  if (library.value.length === 0 && initialPull.state === 'failed') {
-    return (
-      <>
-        {deadNotice}
-        {sessionExpired ? null : (
-          <NoticeBanner
-            icon
-            tone="error"
-            text={t('biblioteca.pullFailed')}
-            action={{ label: t('biblioteca.retry'), hint: t('biblioteca.pullRetryHint'), onPress: initialPull.retry }}
-          />
-        )}
-      </>
-    );
-  }
   if (library.value.length === 0) {
     return (
       <>
         {deadNotice}
-        {empty}
+        {pullNotice}
+        {/* Never a false «vacía» while the Biblioteca is on its way; after a failure, still «Agregar». */}
+        {initialPull.state === 'pending' ? null : empty}
       </>
     );
   }
   return (
     <>
       {deadNotice}
+      {pullNotice}
       <View role="list" aria-label={t('biblioteca.listLabel')} style={styles.list}>
         {library.value.map((entry) => (
           <BookRow
@@ -138,6 +144,9 @@ export function LibraryScreen({ onAdd }: LibraryScreenProps) {
     </>
   );
 }
+
+/** Failure codes with their own reason after «No pudimos traer tu Biblioteca.». */
+const PULL_REASONS: readonly string[] = ['sync_network', 'sync_session', 'app_outdated', 'db_unavailable'];
 
 const styles = StyleSheet.create({
   list: { gap: spacing['3'] },

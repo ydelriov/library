@@ -497,6 +497,57 @@ describe.each(VARIANTS)('sync engine with the download (Historia 2.5), %s', (_na
     expect(timers.delays()).toEqual([]);
   });
 
+  it('tells how each run ended for the first download, only for the current Reader', async () => {
+    const ends: [string, unknown][] = [];
+    const a = await phone({ onRunEnd: (userId, end) => ends.push([userId, end]) });
+    await a.sync.flush();
+    expect(ends).toEqual([[USER, { outcome: 'idle', downloaded: true, code: null }]]);
+
+    // The upload fails first: no download in that run.
+    await a.repo.saveBook(book(1), 'want');
+    remote.offline = true;
+    await a.sync.flush();
+    expect(ends.at(-1)).toEqual([USER, { outcome: 'failed', downloaded: false, code: 'sync_network' }]);
+
+    remote.offline = false;
+    remote.code = 'app_outdated';
+    await a.sync.flush();
+    expect(ends.at(-1)).toEqual([USER, { outcome: 'app_outdated', downloaded: false, code: 'app_outdated' }]);
+
+    // Signed out during the run: nothing is said.
+    const quiet: unknown[] = [];
+    const db = await database();
+    let target: { db: NodeTestDatabase; userId: string } | null = { db, userId: USER };
+    const b = createSyncEngine({
+      getTarget: () => target,
+      enqueueWrite,
+      push: remote.push,
+      pull: async () => {
+        target = null;
+        return { ok: true, value: { pulled: 0, skipped: 0 } };
+      },
+      onAppOutdated: () => {},
+      onAccountDeleted: async () => {},
+      onRunEnd: (...args) => quiet.push(args),
+      setTimer: timers.setTimer,
+      clearTimer: timers.clearTimer,
+    });
+    await b.flush();
+    expect(quiet).toEqual([]);
+  });
+
+  it('says whether a request will start a run', async () => {
+    const a = await phone({ pull: async () => ({ ok: false, error: { code: 'sync_session' } }) });
+    expect(a.sync.request()).toBe(true);
+    timers.runAll();
+    await a.sync.flush();
+    // Waiting for a reset after an expired session.
+    expect(a.sync.request()).toBe(false);
+    expect(a.sync.request({ reset: true })).toBe(true);
+    a.sync.stop();
+    expect(a.sync.request({ reset: true })).toBe(false);
+  });
+
   it('two phones changing different columns offline both end with both changes', async () => {
     const a = await phone();
     const b = await phone();

@@ -10,9 +10,10 @@ import { enqueueWrite as nativeEnqueueWrite } from '../../db/write-queue';
 import { enqueueWrite as webEnqueueWrite } from '../../db/write-queue.web';
 import { createFakeRemote, type FakeRemote } from '../../repositories/__tests__/fake-remote';
 import { createLocalUserBookRepository } from '../../repositories/user-book-repository';
-import { pullUserBooks, readCursor } from '../pull';
+import { PULL_BOOK_COLUMNS, pullUserBooks, readCursor, supabasePullSource } from '../pull';
 
-jest.mock('../../supabase/client', () => ({ getSupabase: () => null }));
+const mockSupabase: { client: unknown } = { client: null };
+jest.mock('../../supabase/client', () => ({ getSupabase: () => mockSupabase.client }));
 
 const USER = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
 
@@ -106,7 +107,7 @@ describe.each(VARIANTS)('download of user_books, %s', (_name, enqueueWrite) => {
     try {
       expect(await pull({ pageSize: 2, onCursorRead: (cursor) => cursors.push(cursor) })).toEqual({
         ok: true,
-        value: { pulled: 5 },
+        value: { pulled: 5, skipped: 0 },
       });
     } finally {
       for (const off of offs) off();
@@ -116,6 +117,7 @@ describe.each(VARIANTS)('download of user_books, %s', (_name, enqueueWrite) => {
       [0, 2],
       [2, 2],
       [4, 2],
+      [5, 2],
     ]);
     expect(await readCursor(db)).toBe(5);
     expect(await outboxCount()).toBe(0);
@@ -139,17 +141,20 @@ describe.each(VARIANTS)('download of user_books, %s', (_name, enqueueWrite) => {
     serverRow(remote, 1);
     await pull();
     remote.userBookReads.length = 0;
-    expect(await pull()).toEqual({ ok: true, value: { pulled: 0 } });
+    expect(await pull()).toEqual({ ok: true, value: { pulled: 0, skipped: 0 } });
     expect(remote.userBookReads).toEqual([[1, 100]]);
     serverRow(remote, 2);
-    expect(await pull()).toEqual({ ok: true, value: { pulled: 1 } });
+    expect(await pull()).toEqual({ ok: true, value: { pulled: 1, skipped: 0 } });
     expect(await readCursor(db)).toBe(2);
   });
 
   it('marks the first download even when the server has nothing', async () => {
     expect(await readCursor(db)).toBeNull();
     const cursors: (number | null)[] = [];
-    expect(await pull({ onCursorRead: (cursor) => cursors.push(cursor) })).toEqual({ ok: true, value: { pulled: 0 } });
+    expect(await pull({ onCursorRead: (cursor) => cursors.push(cursor) })).toEqual({
+      ok: true,
+      value: { pulled: 0, skipped: 0 },
+    });
     expect(await readCursor(db)).toBe(0);
     await pull({ onCursorRead: (cursor) => cursors.push(cursor) });
     expect(cursors).toEqual([null, 0]);
@@ -199,20 +204,32 @@ describe.each(VARIANTS)('download of user_books, %s', (_name, enqueueWrite) => {
     expect(after.ok && after.value.map((entry) => entry.userBook.id)).toEqual([second]);
   });
 
-  it('does not ask again for a Libro already on the phone, unless its authors are missing', async () => {
+  it('does not ask again for a Libro already on the phone, even one without authors', async () => {
     await repository().saveBook(catalogBook(1), 'want');
     serverRow(remote, 1);
     serverRow(remote, 2);
     serverRow(remote, 3);
-    // Libro 3 is on the phone without authors.
+    // Libro 3 is on the phone without authors (a Libro may have none).
     await db.runAsync("INSERT INTO books (id, title) VALUES (?, 'Libro 3')", [bookId(3)]);
     await pull();
-    expect(remote.bookReads).toEqual([[bookId(2), bookId(3)]]);
-    const library = await repository().listLibrary();
-    expect(library.ok && library.value.find((entry) => entry.title === 'Libro 3')?.authors).toEqual([
-      'Autora 3',
-      'Coautor',
-    ]);
+    expect(remote.bookReads).toEqual([[bookId(2)]]);
+    await pull();
+    expect(remote.bookReads).toEqual([[bookId(2)]]);
+  });
+
+  it('asks again on later downloads for a Libro that did not arrive, until it does', async () => {
+    const id = serverRow(remote, 1);
+    const kept = remote.books.get(bookId(1))!;
+    remote.books.delete(bookId(1));
+    expect(await pull()).toEqual({ ok: true, value: { pulled: 1, skipped: 0 } });
+    let library = await repository().listLibrary();
+    expect(library.ok && library.value).toEqual([]);
+    remote.books.set(bookId(1), kept);
+    // Nothing new on the server: the stranded row's Libro is still asked for.
+    await pull();
+    expect(remote.bookReads).toEqual([[bookId(1)], [bookId(1)]]);
+    library = await repository().listLibrary();
+    expect(library.ok && library.value.map((entry) => entry.userBook.id)).toEqual([id]);
   });
 
   it('keeps what earlier pages committed when a later one fails, and goes on from the cursor', async () => {
@@ -231,7 +248,7 @@ describe.each(VARIANTS)('download of user_books, %s', (_name, enqueueWrite) => {
     expect(await readCursor(db)).toBe(2);
     expect(Number((await db.getFirstAsync<{ n: number }>('SELECT count(*) AS n FROM user_books', []))!.n)).toBe(2);
 
-    expect(await pull({ pageSize: 2, source: flaky })).toEqual({ ok: true, value: { pulled: 2 } });
+    expect(await pull({ pageSize: 2, source: flaky })).toEqual({ ok: true, value: { pulled: 2, skipped: 0 } });
     expect(remote.userBookReads.at(-2)).toEqual([2, 2]);
     expect(await readCursor(db)).toBe(4);
   });
@@ -241,26 +258,17 @@ describe.each(VARIANTS)('download of user_books, %s', (_name, enqueueWrite) => {
     const fetchBooks = remote.source.fetchBooks;
     const broken = {
       ...remote.source,
-      // A Libro the local copy refuses (no title): the transaction fails as a whole.
+      // A Libro this app cannot read (no title) is passed over.
       fetchBooks: async (ids: string[]) => {
         const answer = await fetchBooks(ids);
         return answer.ok ? { ok: true as const, value: answer.value.map((row) => ({ ...(row as object), title: 7 })) } : answer;
       },
     };
-    // An invalid Libro is skipped; the row is still merged.
-    expect(await pull({ source: broken })).toEqual({ ok: true, value: { pulled: 1 } });
+    expect(await pull({ source: broken })).toEqual({ ok: true, value: { pulled: 1, skipped: 0 } });
 
     serverRow(remote, 2);
     const failing = (async () => ({ ok: false, error: { code: 'db_write_failed' } })) as unknown as typeof enqueueWrite;
-    let calls = 0;
-    const partlyBroken = ((target: NodeTestDatabase, mutation: Parameters<typeof enqueueWrite>[1]) => {
-      calls += 1;
-      // Reading the cursor and the missing Libros works; writing the page fails.
-      return calls >= 3 ? failing(target, mutation) : enqueueWrite(target, mutation);
-    }) as typeof enqueueWrite;
-    const failed = await pull({ enqueueWrite: partlyBroken });
-    expect(failed.ok).toBe(false);
-    expect(!failed.ok && failed.error.code).toBe('db_unavailable');
+    expect(await pull({ enqueueWrite: failing })).toEqual({ ok: false, error: { code: 'db_unavailable' } });
     expect(await readCursor(db)).toBe(1);
   });
 
@@ -268,13 +276,127 @@ describe.each(VARIANTS)('download of user_books, %s', (_name, enqueueWrite) => {
     serverRow(remote, 1);
     const id = serverRow(remote, 2);
     remote.rows.get(id)!.status = 'Quiero';
-    expect(await pull()).toEqual({ ok: true, value: { pulled: 1 } });
+    expect(await pull()).toEqual({ ok: true, value: { pulled: 1, skipped: 1 } });
     expect(await readCursor(db)).toBe(2);
+  });
+
+  it('starts over from 0 when the cursor was written by another protocol version', async () => {
+    serverRow(remote, 1);
+    await db.runAsync("INSERT INTO sync_cursors (table_name, cursor, schema_version) VALUES ('user_books', 9, 0)", []);
+    expect(await readCursor(db)).toBe(0);
+    expect(await pull()).toEqual({ ok: true, value: { pulled: 1, skipped: 0 } });
+    expect(remote.userBookReads[0]).toEqual([0, 100]);
+    expect(
+      await db.getFirstAsync('SELECT cursor, schema_version FROM sync_cursors', []),
+    ).toEqual({ cursor: 1, schema_version: 1 });
+  });
+
+  it('fails with sync_unknown when a page does not move the cursor forward (never loops)', async () => {
+    const stuck = {
+      ...remote.source,
+      fetchUserBooks: async () => ({ ok: true as const, value: [{ id: 'x', server_seq: 0 }] }),
+    };
+    const answer = await pull({ source: stuck });
+    expect(!answer.ok && answer.error.code).toBe('sync_unknown');
+  });
+
+  it('keeps going past a row that clashes with another local row for the same Libro', async () => {
+    await db.runAsync(
+      `INSERT INTO user_books (id, user_id, book_id, status, created_at, client_updated_at)
+       VALUES ('other-id', ?, ?, 'own', 'x', 'x')`,
+      [USER, bookId(1)],
+    );
+    serverRow(remote, 1);
+    serverRow(remote, 2);
+    expect(await pull()).toEqual({ ok: true, value: { pulled: 1, skipped: 1 } });
+    expect(await readCursor(db)).toBe(2);
+    const rows = await db.getAllAsync<{ id: string }>('SELECT id FROM user_books ORDER BY id', []);
+    expect(rows.map((row) => row.id)).toEqual([userBookId(USER, bookId(2)), 'other-id'].sort());
+  });
+
+  it('keeps the local book_id when the server’s would clash with another local row', async () => {
+    const first = serverRow(remote, 1);
+    serverRow(remote, 2);
+    await pull();
+    const row = remote.rows.get(first)!;
+    row.book_id = bookId(2);
+    row.status = 'read';
+    row.server_seq = ++remote.seq;
+    expect(await pull()).toEqual({ ok: true, value: { pulled: 1, skipped: 0 } });
+    expect(await db.getFirstAsync('SELECT book_id, status FROM user_books WHERE id = ?', [first])).toEqual({
+      book_id: bookId(1),
+      status: 'read',
+    });
   });
 
   it('reports the server’s failures with the sync codes', async () => {
     remote.offline = true;
     expect(await pull()).toEqual({ ok: false, error: { code: 'sync_network' } });
     expect(await readCursor(db)).toBeNull();
+  });
+});
+
+describe('download over Supabase (PostgREST)', () => {
+  afterEach(() => {
+    mockSupabase.client = null;
+  });
+
+  /** A PostgREST query builder that records its calls and answers `answer`. */
+  function client(answer: { data: unknown; error: unknown; status: number } | Error) {
+    const calls: [string, ...unknown[]][] = [];
+    const builder: Record<string, unknown> = {};
+    for (const name of ['select', 'eq', 'gt', 'order', 'limit', 'in', 'abortSignal']) {
+      builder[name] = (...args: unknown[]) => {
+        calls.push([name, ...args]);
+        return builder;
+      };
+    }
+    builder.then = (resolve: (value: unknown) => unknown, reject: (cause: unknown) => unknown) =>
+      answer instanceof Error ? Promise.reject(answer).then(resolve, reject) : Promise.resolve(answer).then(resolve, reject);
+    mockSupabase.client = {
+      from: (table: string) => {
+        calls.push(['from', table]);
+        return builder;
+      },
+    };
+    return calls;
+  }
+
+  it('asks for the Reader’s rows after the cursor, in server_seq order, with a limit', async () => {
+    const calls = client({ data: [{ id: 'a' }], error: null, status: 200 });
+    expect(await supabasePullSource.fetchUserBooks(USER, 7, 50)).toEqual({ ok: true, value: [{ id: 'a' }] });
+    expect(calls.filter(([name]) => name !== 'abortSignal' && name !== 'select')).toEqual([
+      ['from', 'user_books'],
+      ['eq', 'user_id', USER],
+      ['gt', 'server_seq', 7],
+      ['order', 'server_seq', { ascending: true }],
+      ['limit', 50],
+    ]);
+  });
+
+  it('asks for the Libros by id with their authors in order', async () => {
+    const calls = client({ data: [], error: null, status: 200 });
+    await supabasePullSource.fetchBooks(['b1', 'b2']);
+    expect(calls).toContainEqual(['from', 'books']);
+    expect(calls).toContainEqual(['select', PULL_BOOK_COLUMNS]);
+    expect(PULL_BOOK_COLUMNS).toContain('book_authors(position, authors(name))');
+    expect(calls).toContainEqual(['in', 'id', ['b1', 'b2']]);
+  });
+
+  it('sorts failures into sync codes: 401 → sync_session, no answer → sync_network, else sync_unknown', async () => {
+    client({ data: null, error: { message: 'JWT expired' }, status: 401 });
+    expect(await supabasePullSource.fetchUserBooks(USER, 0, 1)).toMatchObject({ ok: false, error: { code: 'sync_session' } });
+    client({ data: null, error: { message: 'Failed to fetch' }, status: 0 });
+    expect(await supabasePullSource.fetchBooks(['b'])).toMatchObject({ ok: false, error: { code: 'sync_network' } });
+    client(new TypeError('Failed to fetch'));
+    expect(await supabasePullSource.fetchUserBooks(USER, 0, 1)).toMatchObject({ ok: false, error: { code: 'sync_network' } });
+    client({ data: null, error: { message: 'boom' }, status: 500 });
+    expect(await supabasePullSource.fetchUserBooks(USER, 0, 1)).toMatchObject({ ok: false, error: { code: 'sync_unknown' } });
+    client({ data: { not: 'a list' }, error: null, status: 200 });
+    expect(await supabasePullSource.fetchUserBooks(USER, 0, 1)).toMatchObject({ ok: false, error: { code: 'sync_unknown' } });
+  });
+
+  it('answers sync_unknown without Supabase configured', async () => {
+    expect(await supabasePullSource.fetchBooks(['b'])).toMatchObject({ ok: false, error: { code: 'sync_unknown' } });
   });
 });

@@ -42,6 +42,44 @@ export interface FakeRemote {
 type Answer = { data: unknown; error: unknown; status: number };
 
 export function createFakeRemote(userId: string): FakeRemote {
+  // The download's reads, over `remote` below (called only once it exists).
+  const offlineError = { ok: false as const, error: { code: 'sync_network' as const } };
+  const source: PullSource = {
+    async fetchUserBooks(user, after, limit) {
+      remote.userBookReads.push([after, limit]);
+      if (remote.offline) return offlineError;
+      const rows = [...remote.rows.values()]
+        .filter((row) => row.user_id === user && Number(row.server_seq) > after)
+        .sort((a, b) => Number(a.server_seq) - Number(b.server_seq))
+        .slice(0, limit)
+        .map((row) => ({ ...row, field_clock: { ...row.field_clock } }));
+      return { ok: true, value: rows };
+    },
+    async fetchBooks(ids) {
+      remote.bookReads.push(ids);
+      if (remote.offline) return offlineError;
+      const rows = ids.flatMap((id) => {
+        const book = remote.books.get(id);
+        return book
+          ? [
+              {
+                id: book.id,
+                isbn13: null,
+                title: book.title,
+                subtitle: null,
+                publisher: null,
+                published_year: book.published_year,
+                page_count: null,
+                cover_url: book.cover_url,
+                language: book.language,
+                book_authors: book.authors.map((name, position) => ({ position, authors: { name } })).reverse(),
+              },
+            ]
+          : [];
+      });
+      return { ok: true, value: rows };
+    },
+  };
   const remote: FakeRemote = {
     rows: new Map(),
     books: new Map(),
@@ -53,7 +91,7 @@ export function createFakeRemote(userId: string): FakeRemote {
     push: async () => {
       throw new Error('not ready');
     },
-    source: null as unknown as PullSource,
+    source,
     seq: 0,
     userBookReads: [],
     bookReads: [],
@@ -177,43 +215,6 @@ export function createFakeRemote(userId: string): FakeRemote {
     if (answer.error) return { ok: false, error: { code: answer.status === 0 ? 'sync_network' : 'sync_unknown' } };
     const response = parsePushResponse(answer.data);
     return response ? { ok: true, value: response } : { ok: false, error: { code: 'sync_unknown' } };
-  };
-  const offlineError = { ok: false as const, error: { code: 'sync_network' as const } };
-  remote.source = {
-    async fetchUserBooks(user, after, limit) {
-      remote.userBookReads.push([after, limit]);
-      if (remote.offline) return offlineError;
-      const rows = [...remote.rows.values()]
-        .filter((row) => row.user_id === user && Number(row.server_seq) > after)
-        .sort((a, b) => Number(a.server_seq) - Number(b.server_seq))
-        .slice(0, limit)
-        .map((row) => ({ ...row, field_clock: { ...row.field_clock } }));
-      return { ok: true, value: rows };
-    },
-    async fetchBooks(ids) {
-      remote.bookReads.push(ids);
-      if (remote.offline) return offlineError;
-      const rows = ids.flatMap((id) => {
-        const book = remote.books.get(id);
-        return book
-          ? [
-              {
-                id: book.id,
-                isbn13: null,
-                title: book.title,
-                subtitle: null,
-                publisher: null,
-                published_year: book.published_year,
-                page_count: null,
-                cover_url: book.cover_url,
-                language: book.language,
-                book_authors: book.authors.map((name, position) => ({ position, authors: { name } })).reverse(),
-              },
-            ]
-          : [];
-      });
-      return { ok: true, value: rows };
-    },
   };
   return remote;
 }

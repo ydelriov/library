@@ -1,3 +1,5 @@
+import type { AppErrorCode } from '@/domain/result';
+
 /**
  * What the app learned from the server that the whole app must react to. `appOutdated`: this app is
  * older than `app_config.min_supported_version`; the root layout shows the mandatory update screen.
@@ -9,13 +11,13 @@ export interface SyncFlags {
   sessionExpired: boolean;
   /**
    * The first download of each Reader on this device (Historia 2.5), by uid: `done` once it ended
-   * (in this launch, or in an earlier one: the device has a cursor), `failed` while it could not
-   * end. Missing: not known yet (the Biblioteca shows its loading state, not a false empty one).
+   * (in this launch, or in an earlier one: the device has a cursor), `failed` (with the code) while
+   * runs end without it. Missing: not known yet (the Biblioteca shows its loading state, not a false empty one).
    */
   initialPull: Readonly<Record<string, InitialPullState>>;
 }
 
-export type InitialPullState = 'done' | 'failed';
+export type InitialPullState = { status: 'done' } | { status: 'failed'; code: AppErrorCode };
 
 const INITIAL: SyncFlags = { appOutdated: false, sessionExpired: false, initialPull: {} };
 
@@ -54,10 +56,19 @@ export function setSessionExpired(expired: boolean): void {
  */
 export function setInitialPull(userId: string, value: InitialPullState | null): void {
   const current = flags.initialPull[userId];
-  if (current === 'done' || current === value || (value === null && current === undefined)) return;
+  if (current?.status === 'done' || (value === null && current === undefined)) return;
+  if (current && value && JSON.stringify(current) === JSON.stringify(value)) return;
   const next = { ...flags.initialPull };
   if (value === null) delete next[userId];
   else next[userId] = value;
+  publish({ ...flags, initialPull: next });
+}
+
+/** The Reader's local database was deleted: their next first download starts from unknown. */
+export function forgetInitialPull(userId: string): void {
+  if (!(userId in flags.initialPull)) return;
+  const next = { ...flags.initialPull };
+  delete next[userId];
   publish({ ...flags, initialPull: next });
 }
 

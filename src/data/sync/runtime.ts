@@ -6,13 +6,14 @@ import { deleteSessionDatabase, getDatabaseState, getSyncTarget, subscribeDataba
 import { enqueueWrite } from '../db/write-queue';
 import { isAppOutdated } from './app-config';
 import { onConnectivityChange } from './connectivity';
-import { createSyncEngine, type SyncEngine } from './engine';
+import { createSyncEngine, type SyncEngine, type SyncRunEnd } from './engine';
 import { pullUserBooks } from './pull';
 import { pushBatch } from './push';
 import {
   markAppOutdated,
   onAccountDeleted,
   reportAccountDeleted,
+  forgetInitialPull,
   setInitialPull,
   setSessionExpired,
 } from './status';
@@ -21,8 +22,25 @@ let engine: SyncEngine | null = null;
 let starts = 0;
 let teardown: (() => void) | null = null;
 
+/**
+ * How a run went for the Reader's first download (the engine calls it only while they are still
+ * the current Reader): `done` once a download ended; `failed` when a run ended without it (the
+ * upload failed first, the session expired, the app is outdated), so the Biblioteca never waits
+ * for ever.
+ */
+export function noteInitialPull(userId: string, end: SyncRunEnd): void {
+  if (end.downloaded) {
+    setInitialPull(userId, { status: 'done' });
+    return;
+  }
+  if (end.outcome === 'failed' || end.outcome === 'session_expired' || end.outcome === 'app_outdated') {
+    setInitialPull(userId, { status: 'failed', code: end.code ?? 'sync_unknown' });
+  }
+}
+
 /** Deletes the Reader's local data and signs out (the root layout then shows the entry). */
 async function forgetAccount(userId: string): Promise<void> {
+  forgetInitialPull(userId);
   try {
     await deleteSessionDatabase(userId);
   } catch {
@@ -37,19 +55,20 @@ function wire(): () => void {
     getTarget: getSyncTarget,
     enqueueWrite,
     push: pushBatch,
-    pull: async ({ db, userId }) => {
-      const pulled = await pullUserBooks({
+    pull: ({ db, userId }) =>
+      pullUserBooks({
         db,
         userId,
         enqueueWrite,
         // Downloaded before on this device: its Biblioteca is there already.
         onCursorRead: (cursor) => {
-          if (cursor !== null) setInitialPull(userId, 'done');
+          const target = getSyncTarget();
+          if (cursor !== null && target?.db === db && target.userId === userId) {
+            setInitialPull(userId, { status: 'done' });
+          }
         },
-      });
-      setInitialPull(userId, pulled.ok ? 'done' : 'failed');
-      return pulled;
-    },
+      }),
+    onRunEnd: noteInitialPull,
     onAppOutdated: markAppOutdated,
     onAccountDeleted: async (userId) => reportAccountDeleted(userId),
     onSessionExpired: setSessionExpired,
@@ -135,8 +154,7 @@ export function startSync(): () => void {
  * first download goes back to loading meanwhile.
  */
 export function retrySync(userId: string): void {
-  setInitialPull(userId, null);
-  engine?.request({ reset: true });
+  if (engine?.request({ reset: true })) setInitialPull(userId, null);
 }
 
 /** Uploads now what is pending, if a Reader's database is open (e.g. before signing out, 2.6). */

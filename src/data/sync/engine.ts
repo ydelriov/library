@@ -39,6 +39,11 @@ export interface SyncEngineOptions {
    * or works again (false, after an answer from the server).
    */
   onSessionExpired?: (expired: boolean) => void;
+  /**
+   * A run for `userId` ended while they are still the current Reader. `downloaded`: the download
+   * ended well in this run; `code`: why the run failed (`app_outdated` too), else null.
+   */
+  onRunEnd?: (userId: string, end: SyncRunEnd) => void;
   track?: typeof defaultTrack;
   /** Entries per `sync_push` call. */
   batchSize?: number;
@@ -57,13 +62,20 @@ export interface SyncEngineOptions {
  */
 export type SyncRunOutcome = 'idle' | 'done' | 'failed' | 'session_expired' | 'app_outdated' | 'account_deleted';
 
+export interface SyncRunEnd {
+  outcome: SyncRunOutcome;
+  downloaded: boolean;
+  code: AppErrorCode | null;
+}
+
 export interface SyncEngine {
   /**
    * Asks for an upload soon (debounced). A write does not cut short the wait after a failure;
    * `reset` (the app comes back to the foreground, the network is back) does, and starts the
-   * waits from the shortest again.
+   * waits from the shortest again. Answers whether a run will start (false: stopped, outdated,
+   * or waiting — after a failure or an expired session — for a reset).
    */
-  request(options?: { reset?: boolean }): void;
+  request(options?: { reset?: boolean }): boolean;
   /** Uploads (then downloads) now and resolves when this run (or the one already running, and then this) ends. */
   flush(): Promise<SyncRunOutcome>;
   /** Stops: no more runs or retries. */
@@ -95,6 +107,7 @@ export function createSyncEngine(options: SyncEngineOptions): SyncEngine {
     onAppOutdated,
     onAccountDeleted,
     onSessionExpired = () => {},
+    onRunEnd = () => {},
     track = defaultTrack,
     batchSize = SYNC_BATCH_SIZE,
     debounceMs = SYNC_DEBOUNCE_MS,
@@ -114,8 +127,15 @@ export function createSyncEngine(options: SyncEngineOptions): SyncEngine {
   let againReset = false;
   let debounceTimer: Timer | null = null;
   let retryTimer: Timer | null = null;
+  // What the current run did, for onRunEnd.
+  let runInfo: { target: SyncTarget | null; downloaded: boolean; code: AppErrorCode | null } = {
+    target: null,
+    downloaded: false,
+    code: null,
+  };
 
   const fail = (code: AppErrorCode): SyncRunOutcome => {
+    runInfo.code = code;
     failures += 1;
     // Once per streak of failures, not on every retry.
     if (failures === 1) track('sync_failed', { error_code: code });
@@ -146,6 +166,7 @@ export function createSyncEngine(options: SyncEngineOptions): SyncEngine {
       if (stopped || outdated) return 'idle';
       const target = getTarget();
       if (!target) return 'idle';
+      runInfo.target = target;
       const read = await enqueueWrite(target.db, (tx) => readOutboxBatch(tx.db, batchSize));
       // The database closed meanwhile (sign-out): nothing to do; the next Reader starts afresh.
       // Still open: a local failure, tried again later.
@@ -160,6 +181,7 @@ export function createSyncEngine(options: SyncEngineOptions): SyncEngine {
       onSessionExpired(false);
       if (response.value.kind === 'app_outdated') {
         outdated = true;
+        runInfo.code = 'app_outdated';
         onAppOutdated();
         return 'app_outdated';
       }
@@ -199,7 +221,8 @@ export function createSyncEngine(options: SyncEngineOptions): SyncEngine {
     if (stopped) return 'idle';
     // Signed out (or another Reader) meanwhile: what failed belonged to a closed database.
     if (!isCurrent(target)) return 'idle';
-    if (!pulled.ok) return fail(pulled.error.code === 'db_write_failed' ? 'db_unavailable' : pulled.error.code);
+    if (!pulled.ok) return fail(pulled.error.code);
+    runInfo.downloaded = true;
     expired = false;
     onSessionExpired(false);
     failures = 0;
@@ -211,8 +234,21 @@ export function createSyncEngine(options: SyncEngineOptions): SyncEngine {
       again = true;
       return running;
     }
+    const info: typeof runInfo = { target: null, downloaded: false, code: null };
+    runInfo = info;
     const current = upload()
       .catch((): SyncRunOutcome => 'idle')
+      .then((outcome) => {
+        const { target } = info;
+        if (target && isCurrent(target)) {
+          try {
+            onRunEnd(target.userId, { outcome, downloaded: info.downloaded, code: info.code });
+          } catch {
+            // A broken listener must not stop the engine.
+          }
+        }
+        return outcome;
+      })
       .finally(() => {
         running = null;
         if (again && !stopped) {
@@ -244,17 +280,17 @@ export function createSyncEngine(options: SyncEngineOptions): SyncEngine {
 
   return {
     request(requestOptions) {
-      if (stopped || outdated) return;
+      if (stopped || outdated) return false;
       if (running) {
         // Decided when this run ends (it may fail and start a wait).
         again = true;
         if (requestOptions?.reset) againReset = true;
-        return;
+        return true;
       }
-      if (expired && !requestOptions?.reset) return;
+      if (expired && !requestOptions?.reset) return false;
       if (retryTimer) {
         // Waiting after a failure: only a reset (foreground, network back) tries before the wait.
-        if (!requestOptions?.reset) return;
+        if (!requestOptions?.reset) return false;
         clearTimer(retryTimer);
         retryTimer = null;
       }
@@ -263,6 +299,7 @@ export function createSyncEngine(options: SyncEngineOptions): SyncEngine {
         expired = false;
       }
       schedule();
+      return true;
     },
     async flush() {
       if (stopped || outdated) return 'idle';

@@ -313,8 +313,9 @@ async function routeSupabase(page, auth) {
       }
       const after = Number((url.searchParams.get('server_seq') ?? '').replace(/^gt\./, ''));
       const limit = Number(url.searchParams.get('limit') ?? '1000');
+      const userId = url.searchParams.get('user_id')?.replace(/^eq\./, '');
       const rows = [...auth.serverRows.values()]
-        .filter((row) => row.server_seq > after)
+        .filter((row) => row.server_seq > after && (!userId || row.user_id === userId))
         .sort((a, b) => a.server_seq - b.server_seq)
         .slice(0, limit);
       await route.fulfill({
@@ -329,6 +330,8 @@ async function routeSupabase(page, auth) {
       booksRequests.push(url);
       const ids = (url.searchParams.get('id') ?? '').replace(/^in\.\(/, '').replace(/\)$/, '').split(',');
       const catalog = [auth.catalogBook ?? CATALOG_BOOK, ...(auth.serverBooks ?? [])];
+      // Embedded only when the select asks for it, as PostgREST.
+      const withAuthors = (url.searchParams.get('select') ?? '').includes('book_authors(position,authors(name))');
       const rows = catalog
         .filter((book) => ids.includes(book.id))
         .map((book) => ({
@@ -341,7 +344,9 @@ async function routeSupabase(page, auth) {
           page_count: book.pageCount,
           cover_url: book.coverUrl,
           language: book.language,
-          book_authors: book.authors.map((name, position) => ({ position, authors: { name } })),
+          ...(withAuthors
+            ? { book_authors: book.authors.map((name, position) => ({ position, authors: { name } })) }
+            : {}),
         }));
       await route.fulfill({
         status: 200,
@@ -354,9 +359,10 @@ async function routeSupabase(page, auth) {
     if (url.pathname === '/rest/v1/user_books' && request.method() === 'GET') {
       userBooksRequests.push(url);
       const id = url.searchParams.get('id')?.replace(/^eq\./, '');
+      const userId = url.searchParams.get('user_id')?.replace(/^eq\./, '');
       const book = auth.catalogBook ?? CATALOG_BOOK;
       const rows = [...auth.serverRows.values()]
-        .filter((row) => (!id || row.id === id) && row.deleted_at === null)
+        .filter((row) => (!id || row.id === id) && (!userId || row.user_id === userId) && row.deleted_at === null)
         .map((row) => ({
           ...row,
           books:
@@ -2246,6 +2252,9 @@ describe('Ver mi Biblioteca en otro teléfono (Historia 2.5, Supabase simulated)
     });
     const first = serverRow(auth, CATALOG_BOOK, 'own', '2026-12-30T10:00:00.000Z');
     serverRow(auth, SECOND_BOOK, 'want', '2026-12-30T11:00:00.000Z');
+    // Another Reader's row: the download asks only for the Reader's own (user_id=eq.…).
+    const foreign = serverRow(auth, SECOND_BOOK, 'read', '2026-12-30T12:00:00.000Z');
+    auth.serverRows.get(foreign).user_id = 'someone-else';
     try {
       await seedSession(page);
       await page.goto(`${baseUrl}/biblioteca`);
@@ -2261,6 +2270,7 @@ describe('Ver mi Biblioteca en otro teléfono (Historia 2.5, Supabase simulated)
       // Asked by server_seq from the start, and the Libros by id.
       assert.equal(new URL(pullRequests[0]).searchParams.get('server_seq'), 'gt.0');
       assert.equal(new URL(pullRequests[0]).searchParams.get('order'), 'server_seq.asc');
+      assert.equal(new URL(pullRequests[0]).searchParams.get('user_id'), 'eq.smoke-user');
       assert.ok(booksRequests.length >= 1);
 
       // Another phone changes the Estado and removes the second Libro.
@@ -2290,15 +2300,16 @@ describe('Ver mi Biblioteca en otro teléfono (Historia 2.5, Supabase simulated)
     }
   });
 
-  it('a new device without connection offers Reintentar instead of a false empty state (OPFS)', async () => {
+  it('a new device without connection says so with Reintentar, never «Trayendo…» for ever (OPFS)', async () => {
     const { context, page, auth, errors } = await newPage(390, { pull: 'offline' });
     serverRow(auth, CATALOG_BOOK, 'own', '2026-12-30T10:00:00.000Z');
     try {
       await seedSession(page);
       await page.goto(`${baseUrl}/biblioteca`);
       // supabase-js retries a failed read a few times first: «Trayendo…» shows meanwhile.
-      await page.getByText('No pudimos traer tu Biblioteca de tu cuenta.', { exact: false }).waitFor({ timeout: 20_000 });
-      assert.equal(await page.getByRole('heading', { name: 'Tu Biblioteca está vacía.' }).count(), 0);
+      await page.getByText('No pudimos traer tu Biblioteca. Revisa tu conexión', { exact: false }).waitFor({ timeout: 20_000 });
+      // «Agregar» stays at hand next to the notice.
+      await page.getByRole('button', { name: 'Agregar un libro' }).waitFor();
       auth.pull = 'ok';
       await page.getByRole('button', { name: 'Reintentar' }).click();
       await libraryRow(page).filter({ hasText: 'Lo que no tiene nombre' }).waitFor();
