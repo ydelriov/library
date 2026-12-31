@@ -10,7 +10,7 @@ import { readOutboxBatch } from '../../db/outbox';
 import * as sessionDatabase from '../../db/session-database';
 import { createFakeRemote, type FakeRemote } from '../../repositories/__tests__/fake-remote';
 import { useLibrary } from '../use-library';
-import { useSaveBook, useSetStatus, useUserBook } from '../use-user-book';
+import { useCatalogBook, useRemoveFromLibrary, useSaveBook, useSetStatus, useUserBook } from '../use-user-book';
 
 const USER = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
 
@@ -48,15 +48,18 @@ const BOOK: CatalogBook = {
 let renderer: ReactTestRenderer | null;
 const save: { current: ReturnType<typeof useSaveBook> | null } = { current: null };
 const setStatus: { current: ReturnType<typeof useSetStatus> | null } = { current: null };
+const removeBook: { current: ReturnType<typeof useRemoveFromLibrary> | null } = { current: null };
 
 function Probe() {
   const library = useLibrary();
   const userBook = useUserBook(BOOK.id);
   const saveBook = useSaveBook();
   const setBookStatus = useSetStatus();
+  const remove = useRemoveFromLibrary();
   useEffect(() => {
     save.current = saveBook;
     setStatus.current = setBookStatus;
+    removeBook.current = remove;
   });
   const libraryText =
     library.status === 'ready'
@@ -193,6 +196,39 @@ describe('useLibrary and useUserBook', () => {
     expect(result).toMatchObject({ ok: false, error: { code: 'db_unavailable' } });
   });
 
+  it('useRemoveFromLibrary removes through the write queue; saving again restores the same row (Historia 2.8)', async () => {
+    await sessionDatabase.openSessionDatabase(USER);
+    await render();
+    await waitForText('empty|none');
+    await act(async () => {
+      await save.current!(BOOK, 'read');
+    });
+    await waitForText('Lo que no tiene nombre:read|read');
+    let result: Awaited<ReturnType<ReturnType<typeof useRemoveFromLibrary>>> | undefined;
+    await act(async () => {
+      result = await removeBook.current!(BOOK.id);
+    });
+    expect(result).toMatchObject({ ok: true, value: { change: 'removed' } });
+    await waitForText('empty|none');
+    await act(async () => {
+      await save.current!(BOOK, 'want');
+    });
+    await waitForText('Lo que no tiene nombre:want|want');
+    const target = sessionDatabase.getSyncTarget()!;
+    const entries = await readOutboxBatch(target.db, 10);
+    expect(entries.map((entry) => entry.op)).toEqual(['upsert', 'delete', 'restore']);
+    expect(new Set(entries.map((entry) => entry.rowId)).size).toBe(1);
+  });
+
+  it('useRemoveFromLibrary says db_unavailable without a Reader', async () => {
+    await render();
+    let result: Awaited<ReturnType<ReturnType<typeof useRemoveFromLibrary>>> | undefined;
+    await act(async () => {
+      result = await removeBook.current!(BOOK.id);
+    });
+    expect(result).toMatchObject({ ok: false, error: { code: 'db_unavailable' } });
+  });
+
   it('never show the Biblioteca of a Reader who signed out', async () => {
     await sessionDatabase.openSessionDatabase(USER);
     await render();
@@ -205,5 +241,29 @@ describe('useLibrary and useUserBook', () => {
       await sessionDatabase.closeSessionDatabase();
     });
     await waitForText('loading|loading');
+  });
+});
+
+function CatalogProbe() {
+  const book = useCatalogBook(BOOK.id);
+  return <Text>{book.status === 'ready' ? (book.value?.title ?? 'none') : book.status}</Text>;
+}
+
+describe('useCatalogBook', () => {
+  it('reads the local Catálogo copy, which stays after the Libro is removed', async () => {
+    await sessionDatabase.openSessionDatabase(USER);
+    const repository = (await sessionDatabase.getLibraryRepository(USER))!;
+    await act(async () => {
+      renderer = create(<CatalogProbe />);
+    });
+    await waitForText('none');
+    await act(async () => {
+      await repository.saveBook(BOOK, 'own');
+    });
+    await waitForText('Lo que no tiene nombre');
+    await act(async () => {
+      await repository.removeFromLibrary(BOOK.id);
+    });
+    await waitForText('Lo que no tiene nombre');
   });
 });

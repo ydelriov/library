@@ -2,20 +2,10 @@ import { useRouter } from 'expo-router';
 import { Tabs, type BottomTabBarProps } from 'expo-router/js-tabs';
 import { useTranslation } from 'react-i18next';
 
-import { DESTINATIONS, type NavItem } from '@/ui/navigation/destinations';
+import { DESTINATIONS, webHref, type NavItem } from '@/ui/navigation/destinations';
 import { SideRail } from '@/ui/navigation/SideRail';
 import { TabBar } from '@/ui/navigation/TabBar';
 import { useWideLayout } from '@/ui/layout';
-
-/**
- * Web address of an app path, with the base URL of the export (GitHub Pages: `/library`). A base
- * of `/` (or empty) adds nothing, never a protocol-relative `//path`.
- */
-function webHref(path: string): string {
-  const raw = process.env.NODE_ENV !== 'development' ? process.env.EXPO_BASE_URL : undefined;
-  const base = (raw ?? '').replace(/^\/+|\/+$/g, '');
-  return base ? `/${base}${path}` : path;
-}
 
 /**
  * The main navigation (EXPERIENCE.md § Navegación principal), fed by the single DESTINATIONS list:

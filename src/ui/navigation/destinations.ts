@@ -43,3 +43,13 @@ export interface NavAdd {
   hint: string;
   onPress: () => void;
 }
+
+/**
+ * Web address of an app path, with the base URL of the export (GitHub Pages: `/library`). A base
+ * of `/` (or empty) adds nothing, never a protocol-relative `//path`.
+ */
+export function webHref(path: string): string {
+  const raw = process.env.NODE_ENV !== 'development' ? process.env.EXPO_BASE_URL : undefined;
+  const base = (raw ?? '').replace(/^\/+|\/+$/g, '');
+  return base ? `/${base}${path}` : path;
+}

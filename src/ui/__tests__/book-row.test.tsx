@@ -12,6 +12,7 @@ import { BookRow, BookRowList } from '../BookRow';
 let renderer: ReactTestRenderer | null = null;
 let configs: PanResponderCallbacks[] = [];
 const onPress = jest.fn();
+const onOpen = jest.fn();
 
 const EVENT = {} as never;
 
@@ -32,6 +33,7 @@ function row(title: string, onAction = onPress) {
       statusLabel="Tengo"
       accessibilityLabel={`${title}, de Laura Restrepo, Estado: Tengo`}
       action={{ label: 'Cambiar Estado', buttonLabel: `Cambiar Estado de ${title}`, onPress: onAction }}
+      onPress={() => onOpen(title)}
     />
   );
 }
@@ -65,6 +67,7 @@ async function drag(index: number, dx: number, vx = 0) {
 beforeEach(() => {
   configs = [];
   onPress.mockClear();
+  onOpen.mockClear();
   const original = PanResponder.create;
   jest.spyOn(PanResponder, 'create').mockImplementation((config) => {
     configs.push(config);
@@ -119,4 +122,18 @@ it('keeps one row open at a time', async () => {
   await drag(1, -100);
   expect(isOpen(1)).toBe(true);
   expect(isOpen(0)).toBe(false);
+});
+
+it('a tap opens the Ficha; on a row swiped open it only closes the row (Historia 2.8)', async () => {
+  await render(['Delirio']);
+  const tap = () =>
+    renderer!.root.findAll((node) => node.props.testID === 'book-row-open' && typeof node.props.onPress === 'function')[0];
+  await act(async () => tap().props.onPress());
+  expect(onOpen).toHaveBeenCalledWith('Delirio');
+  await drag(0, -100);
+  expect(isOpen(0)).toBe(true);
+  await act(async () => tap().props.onPress());
+  expect(isOpen(0)).toBe(false);
+  expect(onOpen).toHaveBeenCalledTimes(1);
+  expect(onPress).not.toHaveBeenCalled();
 });

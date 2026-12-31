@@ -1,4 +1,4 @@
-import { isIsbn13, normalizeIsbn } from '../isbn';
+import { formatIsbn13, isIsbn13, normalizeIsbn } from '../isbn';
 
 // The full shared cases (tests/fixtures/isbn-cases.json, also run by Deno) are in
 // tests/shared-twins.test.ts: the layer rules keep src/ from importing tests/.
@@ -42,5 +42,18 @@ describe('isIsbn13', () => {
     expect(isIsbn13('0306406152')).toBe(false);
     expect(isIsbn13('9780306406158')).toBe(false);
     expect(isIsbn13(null)).toBe(false);
+  });
+});
+
+describe('formatIsbn13', () => {
+  it('sets off the 978/979 prefix of a normalized ISBN-13 (3-10)', () => {
+    expect(formatIsbn13('9789584271136')).toBe('978-9584271136');
+    expect(formatIsbn13('9791032305690')).toBe('979-1032305690');
+  });
+
+  it('leaves anything else as it is', () => {
+    expect(formatIsbn13('978-0-306-40615-7')).toBe('978-0-306-40615-7');
+    expect(formatIsbn13('9780306406158')).toBe('9780306406158');
+    expect(formatIsbn13('')).toBe('');
   });
 });

@@ -26,6 +26,10 @@ export interface SheetProps {
   closeLabel: string;
   /** «Cerrar», Esc, Android's back, VoiceOver's escape gesture and a tap on the veil. */
   onClose: () => void;
+  /** The title's type: `title` (default) or `book-title-sm` when the title is a Libro's (Menú «…»). */
+  titleVariant?: 'title' | 'book-title-sm';
+  /** BCP 47 language of the title, when it is a Libro's title. */
+  titleLanguage?: string | null;
   children: ReactNode;
 }
 
@@ -38,7 +42,15 @@ export interface SheetProps {
  * back, VoiceOver's escape gesture and a tap on the veil. Up to 90 % of the screen high; the content
  * scrolls. With reduced motion it appears without animation.
  */
-export function Sheet({ visible, title, closeLabel, onClose, children }: SheetProps) {
+export function Sheet({
+  visible,
+  title,
+  closeLabel,
+  onClose,
+  titleVariant = 'title',
+  titleLanguage = null,
+  children,
+}: SheetProps) {
   const { colors, elevation } = useTheme();
   const reducedMotion = useReducedMotion();
   const insets = useSafeAreaInsets();
@@ -63,6 +75,12 @@ export function Sheet({ visible, title, closeLabel, onClose, children }: SheetPr
 
   const webDialog = (Platform.OS === 'web' ? { 'aria-labelledby': titleId } : {}) as object;
   const webTitle = (Platform.OS === 'web' ? { id: titleId, tabIndex: -1 } : {}) as object;
+  const lang =
+    titleLanguage === null
+      ? {}
+      : Platform.OS === 'web'
+        ? { lang: titleLanguage }
+        : { accessibilityLanguage: titleLanguage };
 
   return (
     <Modal
@@ -99,7 +117,7 @@ export function Sheet({ visible, title, closeLabel, onClose, children }: SheetPr
         >
           <View style={[styles.handle, { backgroundColor: colors.border }]} />
           <View style={styles.header}>
-            <Text ref={titleRef} variant="title" {...headingProps(2)} {...webTitle} style={styles.title}>
+            <Text ref={titleRef} variant={titleVariant} {...headingProps(2)} {...webTitle} {...lang} style={styles.title}>
               {title}
             </Text>
             <IconButton icon="cerrar" label={closeLabel} onPress={onClose} />

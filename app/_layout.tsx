@@ -93,6 +93,8 @@ export default function RootLayout() {
                 name="agregar"
                 options={{ presentation: 'modal', animation: reducedMotion ? 'none' : 'default' }}
               />
+              {/* Historia 2.8: the Ficha del libro, /libro/<book_id> (a row of the Biblioteca, a link). */}
+              <Stack.Screen name="libro/[id]" />
               {/* Old address of Perfil (Épica 1): redirects to the /perfil tab. Guarded, so a signed-out
                   visit falls back to the entry like any other screen. */}
               <Stack.Screen name="profile" />

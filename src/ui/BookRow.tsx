@@ -54,6 +54,10 @@ export interface BookRowProps {
   accessibilityLabel?: string;
   /** «Cambiar Estado»: swipe on the phone, «…» on the web, an accessibility action for screen readers. */
   action?: BookRowAction;
+  /** Opens the Ficha del libro: touching the row (not its «…»). */
+  onPress?: () => void;
+  /** Web address of the Ficha, so the row is a real link (a modified click opens a new tab). */
+  href?: string;
 }
 
 /** A swipe opens the action once it passes this share of its width (or with a quick fling). */
@@ -66,7 +70,10 @@ const FLING_VELOCITY = 0.5;
  * size), authors · year, and the Chip de Estado on the right (under the authors from 150 %). It is
  * read as one element (`accessibilityLabel`). With an `action` («Cambiar Estado», EXPERIENCE.md §
  * Fila de libro): on the phone swiping left reveals it and screen readers find it among the row's
- * actions; on the web a «…» Botón de ícono at the right opens it. Opening the Ficha comes with 2.8.
+ * actions; on the web a «…» Botón de ícono at the right opens it. With `onPress` (Historia 2.8),
+ * touching the row opens the Ficha: on the web the row's content is a link (`href`), the «…» stays
+ * a button of its own; on the phone a tap opens it (or closes the row when it is swiped open) and
+ * screen readers activate it.
  */
 export function BookRow({
   title,
@@ -78,6 +85,8 @@ export function BookRow({
   statusLabel,
   accessibilityLabel,
   action,
+  onPress,
+  href,
 }: BookRowProps) {
   const colors = useColors();
   const large = useWindowDimensions().fontScale >= 1.5;
@@ -106,12 +115,39 @@ export function BookRow({
 
   if (web) {
     // The visible text is hidden from screen readers in favor of the whole label, said once.
-    return (
-      <View role="listitem" style={[styles.row, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+    const inner = (
+      <>
         {accessibilityLabel ? <Text style={visuallyHidden}>{accessibilityLabel}</Text> : null}
         <View style={styles.webContent} {...(accessibilityLabel ? { 'aria-hidden': true } : {})}>
           {content}
         </View>
+      </>
+    );
+    return (
+      <View role="listitem" style={[styles.row, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+        {onPress ? (
+          <Pressable
+            accessibilityRole="link"
+            {...(href ? { href } : {})}
+            onPress={(event: GestureResponderEvent) => {
+              // A click with a modifier (new tab, new window) is left to the browser.
+              const e = event as unknown as MouseEvent;
+              if (href && (e.metaKey || e.altKey || e.ctrlKey || e.shiftKey || (e.button != null && e.button !== 0))) {
+                return;
+              }
+              e.preventDefault?.();
+              onPress();
+            }}
+            style={({ focused }: FocusableState) => [
+              styles.webLink,
+              focused ? [focusStyles.ring, { outlineColor: colors.focusRing }] : null,
+            ]}
+          >
+            {inner}
+          </Pressable>
+        ) : (
+          inner
+        )}
         {action ? (
           <IconButton
             icon="mas"
@@ -126,7 +162,7 @@ export function BookRow({
   }
 
   return (
-    <SwipeRow accessibilityLabel={accessibilityLabel} action={action}>
+    <SwipeRow accessibilityLabel={accessibilityLabel} action={action} onPress={onPress}>
       {content}
     </SwipeRow>
   );
@@ -220,6 +256,7 @@ export function BookRowList({ label, resetKey, style, children }: BookRowListPro
 interface SwipeRowProps {
   accessibilityLabel?: string;
   action?: BookRowAction;
+  onPress?: () => void;
   children: ReactNode;
 }
 
@@ -274,7 +311,7 @@ function createSwipe(onOpenChange: (open: boolean) => void) {
 }
 
 /** The phone's row: one accessible element whose front slides left to reveal the action. */
-function SwipeRow({ accessibilityLabel, action, children }: SwipeRowProps) {
+function SwipeRow({ accessibilityLabel, action, onPress, children }: SwipeRowProps) {
   const colors = useColors();
   const reducedMotion = useReducedMotion();
   const [open, setOpen] = useState(false);
@@ -312,7 +349,19 @@ function SwipeRow({ accessibilityLabel, action, children }: SwipeRowProps) {
 
   const onAccessibilityAction = (event: AccessibilityActionEvent) => {
     if (event.nativeEvent.actionName === 'changeStatus') run();
+    else if (event.nativeEvent.actionName === 'activate') onPress?.();
   };
+
+  // A tap opens the Ficha; on a row swiped open it only closes the row.
+  const tap = () => {
+    if (open) snap(false);
+    else onPress?.();
+  };
+
+  const actions = [
+    ...(onPress ? [{ name: 'activate' as const }] : []),
+    ...(action ? [{ name: 'changeStatus', label: action.label }] : []),
+  ];
 
   return (
     <View role="listitem" style={styles.swipe}>
@@ -348,14 +397,21 @@ function SwipeRow({ accessibilityLabel, action, children }: SwipeRowProps) {
         onTouchStart={() => group?.touch(id)}
         accessible={Boolean(accessibilityLabel)}
         accessibilityLabel={accessibilityLabel}
-        accessibilityActions={action ? [{ name: 'changeStatus', label: action.label }] : undefined}
-        onAccessibilityAction={action ? onAccessibilityAction : undefined}
+        accessibilityRole={onPress ? 'button' : undefined}
+        accessibilityActions={actions.length > 0 ? actions : undefined}
+        onAccessibilityAction={actions.length > 0 ? onAccessibilityAction : undefined}
         style={[
-          styles.row,
+          styles.rowFrame,
           { backgroundColor: colors.surface, borderColor: colors.border, transform: [{ translateX: offset }] },
         ]}
       >
-        {children}
+        {onPress ? (
+          <Pressable testID="book-row-open" accessible={false} onPress={tap} style={styles.rowInner}>
+            {children}
+          </Pressable>
+        ) : (
+          <View style={styles.rowInner}>{children}</View>
+        )}
       </Animated.View>
     </View>
   );
@@ -372,6 +428,16 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   webContent: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: spacing['3'] },
+  webLink: { flex: 1, minWidth: 0, borderRadius: rounded['cover-sm'] },
+  // The phone's row: the frame slides; the content inside takes the tap.
+  rowFrame: { borderRadius: rounded.card, borderWidth: 1 },
+  rowInner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing['3'],
+    paddingVertical: 10,
+    paddingHorizontal: spacing['3'],
+  },
   swipe: { borderRadius: rounded.card, overflow: 'hidden' },
   behind: {
     position: 'absolute',

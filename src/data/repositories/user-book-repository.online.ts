@@ -1,3 +1,4 @@
+import type { CatalogBook } from '@/domain/catalog';
 import { userBookId } from '@/domain/ids';
 import type { ReadingStatus } from '@/domain/reading-status';
 import { appError, err, ok, type AppErrorCode, type Result } from '@/domain/result';
@@ -6,13 +7,19 @@ import type { LibraryEntry, UserBook } from '@/domain/user-book';
 import { userBookFromRow } from '../db/case';
 import { emitTableChange } from '../db/change-bus';
 import type { SqlValue } from '../db/database';
-import type { OutboxOp } from '../db/write-queue-core';
+import type { OutboxOp, SyncedTable } from '../db/write-queue-core';
 import { getSupabase } from '../supabase/client';
 import { isNetworkFailure, REMOTE_READ_TIMEOUT_MS } from '../supabase/network';
 import { pushEntry } from '../sync/entry';
 import { pushBatch as defaultPushBatch, type PushBatch } from '../sync/push';
 import { markAppOutdated, reportAccountDeleted } from '../sync/status';
-import type { SaveOutcome, UserBookRepository } from './user-book-repository';
+import {
+  catalogBookFromRow,
+  USER_BOOK_CHILD_TABLES,
+  type RemoveOutcome,
+  type SaveOutcome,
+  type UserBookRepository,
+} from './user-book-repository';
 
 const USER_BOOK_COLUMNS =
   'id, user_id, book_id, status, created_at, client_updated_at, field_clock, server_seq, deleted_at';
@@ -77,8 +84,25 @@ function entryFromRemote(row: unknown): LibraryEntry[] {
   ];
 }
 
+/**
+ * A Libro of the Catálogo with its authors. RLS answers only live Libros that are approved, the
+ * Reader's own, or in their Biblioteca (removed too).
+ */
+const CATALOG_BOOK_SELECT =
+  'id, isbn13, title, subtitle, publisher, published_year, page_count, cover_url, language, book_authors(position, authors(name))';
+
+/** One row change sent through `sync_push`. */
+interface RemoteWrite {
+  table: SyncedTable;
+  id: string;
+  op: OutboxOp;
+  columns: Record<string, SqlValue>;
+}
+
 export interface OnlineUserBookRepositoryOptions {
   push?: PushBatch;
+  /** Child tables removed with a Libro (default USER_BOOK_CHILD_TABLES). */
+  childTables?: readonly SyncedTable[];
   /** The phone's clock (ms). */
   now?: () => number;
 }
@@ -100,6 +124,7 @@ export function createOnlineUserBookRepository(
   options: OnlineUserBookRepositoryOptions = {},
 ): UserBookRepository {
   const push = options.push ?? defaultPushBatch;
+  const childTables = options.childTables ?? USER_BOOK_CHILD_TABLES;
   const clock = options.now ?? Date.now;
   const user = normalizeId(userId);
   // Every write gets a strictly later time, like the write queue on the phone.
@@ -121,13 +146,15 @@ export function createOnlineUserBookRepository(
     );
   }
 
-  async function send(
-    id: string,
-    op: OutboxOp,
-    columns: Record<string, SqlValue>,
-    now: string,
-  ): Promise<Result<void>> {
-    const response = await push([pushEntry({ seq: 1, table: 'user_books', rowId: id, op, columns, createdAt: now })]);
+  /**
+   * Sends the writes in one `sync_push` batch (one server transaction), each entry with the same
+   * clock. Every one must be applied; a refused or stale one fails the whole call.
+   */
+  async function sendAll(writes: RemoteWrite[], now: string): Promise<Result<void>> {
+    const entries = writes.map((write, index) =>
+      pushEntry({ seq: index + 1, table: write.table, rowId: write.id, op: write.op, columns: write.columns, createdAt: now }),
+    );
+    const response = await push(entries);
     if (!response.ok) return response;
     const answer = response.value;
     const fail = (code: AppErrorCode) => err(appError(code));
@@ -139,14 +166,30 @@ export function createOnlineUserBookRepository(
       reportAccountDeleted(user);
       return fail('account_deleted');
     }
-    const result = answer.results.find((item) => item.seq === 1);
-    if (!result) return fail('sync_unknown');
-    if (result.status === 'rejected') return err(appError('sync_rejected', new Error(result.code)));
+    const results = entries.map((entry) => answer.results.find((item) => item.seq === entry.seq));
+    if (results.some((result) => !result)) return fail('sync_unknown');
+    const rejected = results.find((result) => result?.status === 'rejected');
+    if (rejected && rejected.status === 'rejected') return err(appError('sync_rejected', new Error(rejected.code)));
     // `stale`: the server keeps a newer value (or another one with the same clock), so this change
     // did not land. The hooks read again to show what the server has.
     emitTableChange('user_books');
-    if (result.status === 'stale') return err(appError('sync_rejected', new Error('stale')));
+    if (results.some((result) => result?.status === 'stale')) return err(appError('sync_rejected', new Error('stale')));
     return ok(undefined);
+  }
+
+  function send(id: string, op: OutboxOp, columns: Record<string, SqlValue>, now: string): Promise<Result<void>> {
+    return sendAll([{ table: 'user_books', id, op, columns }], now);
+  }
+
+  /** The ids of the live rows of a child table that hang from the row `id` (RLS: the Reader's own). */
+  async function childIds(table: SyncedTable, id: string): Promise<Result<string[]>> {
+    const supabase = getSupabase();
+    if (!supabase) return err(appError('sync_unknown', new Error('Supabase is not configured')));
+    return remoteRead(
+      (signal) => supabase.from(table).select('id').eq('user_book_id', id).is('deleted_at', null).abortSignal(signal),
+      (data) =>
+        Array.isArray(data) ? data.flatMap((row) => (isObject(row) && typeof row.id === 'string' ? [row.id] : [])) : [],
+    );
   }
 
   async function writeStatus(
@@ -185,6 +228,38 @@ export function createOnlineUserBookRepository(
     // The Libro is already in the server's Catálogo (catalog-lookup stored it): nothing to copy.
     saveBook: (book, status) => writeStatus(book.id, status),
     setStatus: (bookId, status) => writeStatus(bookId, status, true),
+    async removeFromLibrary(rawBookId): Promise<Result<RemoveOutcome>> {
+      const id = userBookId(user, normalizeId(rawBookId));
+      const row = await readRow(id);
+      if (!row.ok) return row;
+      if (!row.value || row.value.deleted_at !== null) return err(appError('library_row_missing'));
+      const now = nextNow();
+      // The same writes as on the phone (src/data/repositories/user-book-repository.ts
+      // `removeUserBook`): the children first, then the row, in one batch.
+      const writes: RemoteWrite[] = [];
+      for (const table of childTables) {
+        const children = await childIds(table, id);
+        if (!children.ok) return children;
+        for (const child of children.value) writes.push({ table, id: child, op: 'delete', columns: { deleted_at: now } });
+      }
+      writes.push({ table: 'user_books', id, op: 'delete', columns: { deleted_at: now } });
+      const sent = await sendAll(writes, now);
+      return sent.ok ? ok({ userBookId: id, change: 'removed' }) : sent;
+    },
+    async getCatalogBook(rawBookId): Promise<Result<CatalogBook | null>> {
+      const supabase = getSupabase();
+      if (!supabase) return err(appError('sync_unknown', new Error('Supabase is not configured')));
+      return remoteRead(
+        (signal) =>
+          supabase
+            .from('books')
+            .select(CATALOG_BOOK_SELECT)
+            .eq('id', normalizeId(rawBookId))
+            .abortSignal(signal)
+            .maybeSingle(),
+        (data) => (isObject(data) ? catalogBookFromRow(data, authorsOf(data)) : null),
+      );
+    },
     async getByBookId(bookId): Promise<Result<UserBook | null>> {
       const supabase = getSupabase();
       if (!supabase) return err(appError('sync_unknown', new Error('Supabase is not configured')));

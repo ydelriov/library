@@ -12,6 +12,10 @@ export interface RemoteBook {
   cover_url: string | null;
   language: string | null;
   authors: string[];
+  isbn13?: string | null;
+  subtitle?: string | null;
+  publisher?: string | null;
+  page_count?: number | null;
 }
 
 type Row = Record<string, unknown> & { id: string; field_clock: Record<string, string> };
@@ -185,8 +189,46 @@ export function createFakeRemote(userId: string): FakeRemote {
     return { seq: entry.seq, status: applied ? 'applied' : 'stale' };
   }
 
+  /** `from('books')`: the Catálogo by id, with its authors (every Libro here is readable). */
+  function bookQuery() {
+    let id: unknown = null;
+    const builder = {
+      eq(column: string, value: unknown) {
+        if (column === 'id') id = value;
+        return builder;
+      },
+      abortSignal() {
+        return builder;
+      },
+      maybeSingle() {
+        return builder;
+      },
+      then(resolve: (answer: Answer) => unknown, reject?: (cause: unknown) => unknown) {
+        if (remote.offline) return Promise.resolve(offlineAnswer).then(resolve, reject);
+        const book = typeof id === 'string' ? remote.books.get(id) : undefined;
+        const data = book
+          ? {
+              id: book.id,
+              isbn13: book.isbn13 ?? null,
+              title: book.title,
+              subtitle: book.subtitle ?? null,
+              publisher: book.publisher ?? null,
+              published_year: book.published_year,
+              page_count: book.page_count ?? null,
+              cover_url: book.cover_url,
+              language: book.language,
+              book_authors: book.authors.map((name, position) => ({ position, authors: { name } })).reverse(),
+            }
+          : null;
+        return Promise.resolve({ data, error: null, status: 200 }).then(resolve, reject);
+      },
+    };
+    return builder;
+  }
+
   remote.client = {
     from: (table: string) => {
+      if (table === 'books') return { select: () => bookQuery() };
       if (table !== 'user_books') throw new Error(`unexpected table ${table}`);
       return { select: (columns: string) => query(columns) };
     },

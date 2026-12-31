@@ -12,13 +12,20 @@ export interface ScreenProps {
   /** Centers the content vertically (entry, short states). */
   centered?: boolean;
   /**
-   * Column width on wide screens: `text` (forms and reading, ≤ 480) or `content` (the rest of the
-   * screens, ≤ 560). Default `text`.
+   * Column width on wide screens: `text` (forms and reading, ≤ 480), `content` (the rest of the
+   * screens, ≤ 560) or `ficha` (the Ficha del libro's two columns from 1024: 320 + 32 + 600).
+   * Default `text`.
    */
-  width?: 'text' | 'content';
+  width?: 'text' | 'content' | 'ficha';
   /** Inside the navigation (a tab): below 1024 px the bottom bar handles the bottom safe area. */
   inTabs?: boolean;
 }
+
+const COLUMN_MAX = {
+  text: spacing['column-max'],
+  content: spacing['column-content-max'],
+  ficha: spacing['ficha-aside-width'] + spacing['7'] + spacing['ficha-main-max'],
+} as const;
 
 const ALL_EDGES: Edge[] = ['top', 'right', 'bottom', 'left'];
 const TAB_EDGES: Edge[] = ['top', 'right', 'left'];
@@ -38,7 +45,7 @@ export function Screen({ children, centered = false, width = 'text', inTabs = fa
           {...(inTabs ? SKIP_TARGET_PROPS : {})}
           style={[
             styles.column,
-            { maxWidth: width === 'text' ? spacing['column-max'] : spacing['column-content-max'] },
+            { maxWidth: COLUMN_MAX[width === 'ficha' && !wide ? 'content' : width] },
           ]}
         >
           {children}

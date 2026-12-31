@@ -330,7 +330,9 @@ async function routeSupabase(page, auth) {
     }
     if (url.pathname === '/rest/v1/books' && request.method() === 'GET') {
       booksRequests.push(url);
-      const ids = (url.searchParams.get('id') ?? '').replace(/^in\.\(/, '').replace(/\)$/, '').split(',');
+      // `in.(a,b)` (the download) or `eq.a` (the Ficha of one Libro).
+      const filter = url.searchParams.get('id') ?? '';
+      const ids = filter.startsWith('eq.') ? [filter.slice(3)] : filter.replace(/^in\.\(/, '').replace(/\)$/, '').split(',');
       const catalog = [auth.catalogBook ?? CATALOG_BOOK, ...(auth.serverBooks ?? [])];
       // Embedded only when the select asks for it, as PostgREST.
       const withAuthors = (url.searchParams.get('select') ?? '').includes('book_authors(position,authors(name))');
@@ -364,7 +366,9 @@ async function routeSupabase(page, auth) {
       const userId = url.searchParams.get('user_id')?.replace(/^eq\./, '');
       const catalog = [auth.catalogBook ?? CATALOG_BOOK, ...(auth.serverBooks ?? [])];
       const rows = [...auth.serverRows.values()]
-        .filter((row) => (!id || row.id === id) && (!userId || row.user_id === userId) && row.deleted_at === null)
+        // Removed rows too, unless the query asks for `deleted_at=is.null` (as PostgREST).
+        .filter((row) => (!id || row.id === id) && (!userId || row.user_id === userId))
+        .filter((row) => url.searchParams.get('deleted_at') !== 'is.null' || row.deleted_at === null)
         .sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)))
         .map((row) => ({ row, book: catalog.find((item) => item.id === row.book_id) }))
         .map(({ row, book }) => ({
@@ -2749,6 +2753,244 @@ describe('Filtrar mi Biblioteca y cambiar Estados (Historia 2.7, Supabase simula
       await context.setOffline(false);
       await page.getByText(reason).first().waitFor({ state: 'detached' });
       assert.equal(syncPushRequests.length, 2);
+      assert.deepEqual(errors, []);
+    } finally {
+      await context.close();
+    }
+  });
+});
+
+describe('Ficha del libro (Historia 2.8, Supabase simulated)', () => {
+  const TITLE = 'Lo que no tiene nombre';
+
+  function userBookId(userId, bookId) {
+    return uuidv5(`${userId}:${bookId}`, '5951e64e-367e-40eb-ac52-dedc480f62be');
+  }
+
+  /** A row the server already has, as another phone of the Reader uploaded it. */
+  function serverRow(auth, book, status, clock) {
+    auth.serverSeq += 1;
+    const id = userBookId(auth.userId, book.id);
+    auth.serverRows.set(id, {
+      id,
+      user_id: auth.userId,
+      book_id: book.id,
+      status,
+      created_at: clock.replace('Z', '+00:00'),
+      client_updated_at: clock.replace('Z', '+00:00'),
+      field_clock: { book_id: clock, created_at: clock, status: clock },
+      server_seq: auth.serverSeq,
+      deleted_at: null,
+    });
+    return id;
+  }
+
+  function serverRowOf(auth) {
+    return auth.serverRows.get(userBookId(auth.userId, CATALOG_BOOK.id));
+  }
+
+  function pushedEntries(syncPushRequests) {
+    return syncPushRequests.flatMap((request) => request.body.p_entries);
+  }
+
+  function libraryRow(page) {
+    return page.getByRole('list', { name: 'Tus libros' }).getByRole('listitem');
+  }
+
+  function statusButton(page, status) {
+    return page.getByRole('button', { name: `Estado: ${status}. Cambiar Estado` });
+  }
+
+  /** The Ficha's data: title as heading level 1 and each fact with its value. */
+  async function expectFicha(page) {
+    await page.getByRole('heading', { name: TITLE, level: 1 }).waitFor();
+    const facts = page.getByRole('list', { name: 'Datos del Libro' });
+    for (const [label, value] of [
+      ['Editorial', 'Alfaguara'],
+      ['Año', '2013'],
+      ['Páginas', '136'],
+      ['ISBN', '978-9584271136'],
+    ]) {
+      await facts.getByRole('listitem').filter({ hasText: label }).getByText(value, { exact: true }).waitFor();
+    }
+    // The text cover (hidden from screen readers) names the author too; the line is the last one.
+    await page.getByText('Piedad Bonnett', { exact: true }).last().waitFor();
+  }
+
+  it('opens from a Fila, changes the Estado, removes with confirmation, and a direct link adds it back (OPFS)', async () => {
+    const { context, page, auth, errors, syncPushRequests } = await newPage(390);
+    serverRow(auth, CATALOG_BOOK, 'want', '2026-12-30T10:00:00.000Z');
+    const rowId = userBookId(auth.userId, CATALOG_BOOK.id);
+    try {
+      await seedSession(page);
+      await page.goto(`${baseUrl}/biblioteca`);
+      await page.getByRole('heading', { name: 'Biblioteca', level: 1 }).waitFor();
+      assert.equal(await page.evaluate(() => globalThis.crossOriginIsolated), true);
+
+      // Touching the row (a link to its Ficha), not its «…».
+      const link = page.getByRole('link', { name: `${TITLE}, de Piedad Bonnett, Estado: Quiero` });
+      assert.equal(new URL(await link.getAttribute('href'), baseUrl).pathname, `/libro/${CATALOG_BOOK.id}`);
+      await link.click();
+      await waitForPath(page, `/libro/${CATALOG_BOOK.id}`);
+      await expectFicha(page);
+      assert.equal(await page.title(), `${TITLE} · Readi`);
+      // One column on a phone: no aside.
+      assert.equal(await page.getByTestId('ficha-aside').count(), 0);
+
+      // The Chip de Estado opens the same Hoja as the Biblioteca, with «Deshacer».
+      await statusButton(page, 'Quiero').click();
+      const sheet = page.getByRole('dialog', { name: 'Cambiar Estado' });
+      await sheet.getByRole('button', { name: 'Leído', exact: true }).click();
+      await sheet.waitFor({ state: 'detached' });
+      await page.getByRole('status').filter({ hasText: 'Guardado en Leído.' }).waitFor();
+      await statusButton(page, 'Leído').waitFor();
+      await waitFor(() => serverRowOf(auth)?.status === 'read');
+      await page.getByRole('button', { name: 'Deshacer' }).click();
+      await statusButton(page, 'Quiero').waitFor();
+      await waitFor(() => serverRowOf(auth)?.status === 'want');
+
+      // «…» → «Quitar de mi Biblioteca» asks first; «Cancelar» changes nothing.
+      const more = page.getByRole('button', { name: `Más opciones de ${TITLE}` });
+      await more.click();
+      const menu = page.getByRole('dialog', { name: TITLE });
+      await menu.getByRole('button', { name: 'Quitar de mi Biblioteca' }).click();
+      const confirm = page.getByRole('dialog', { name: '¿Quitar este Libro?' });
+      await confirm
+        .getByText(`Se quitará "${TITLE}" de tu Biblioteca. Puedes volver a agregarlo cuando quieras.`)
+        .waitFor();
+      assert.equal(await menu.count(), 0);
+      await confirm.getByRole('button', { name: 'Cancelar' }).click();
+      await confirm.waitFor({ state: 'detached' });
+      await expectFicha(page);
+      assert.equal(pushedEntries(syncPushRequests).filter((entry) => entry.op === 'delete').length, 0);
+
+      // Confirming removes it (op delete, deleted_at) and goes back to the Biblioteca with a Toast.
+      await more.click();
+      await page.getByRole('dialog', { name: TITLE }).getByRole('button', { name: 'Quitar de mi Biblioteca' }).click();
+      await page.getByRole('dialog', { name: '¿Quitar este Libro?' }).getByRole('button', { name: 'Quitar de mi Biblioteca' }).click();
+      await waitForPath(page, '/biblioteca');
+      await page.getByRole('status').filter({ hasText: 'Quitado de tu Biblioteca.' }).waitFor();
+      await page.getByRole('heading', { name: 'Tu Biblioteca está vacía.' }).waitFor();
+      await waitFor(() => typeof serverRowOf(auth)?.deleted_at === 'string');
+      const removal = pushedEntries(syncPushRequests).find((entry) => entry.op === 'delete');
+      assert.equal(removal.row_id, rowId);
+      assert.deepEqual(Object.keys(removal.columns), ['deleted_at']);
+
+      // A direct link to the removed Libro: the Catálogo's data and «Agregar a mi Biblioteca».
+      await page.goto(`${baseUrl}/libro/${CATALOG_BOOK.id}`);
+      await expectFicha(page);
+      await page.getByText('Este Libro no está en tu Biblioteca.').waitFor();
+      assert.equal(await page.getByRole('button', { name: `Más opciones de ${TITLE}` }).count(), 0);
+      await page.getByRole('button', { name: 'Agregar a mi Biblioteca' }).click();
+      await page.getByRole('heading', { name: 'Agregar un libro', level: 1 }).waitFor();
+      await page.getByRole('heading', { name: TITLE, level: 2 }).waitFor();
+      await page.getByRole('button', { name: 'Guardar' }).click();
+      // Back on the Ficha, in the Biblioteca again: the same row, restored.
+      await waitForPath(page, `/libro/${CATALOG_BOOK.id}`);
+      await page.getByRole('status').filter({ hasText: 'Guardado en Quiero.' }).waitFor();
+      await statusButton(page, 'Quiero').waitFor();
+      await waitFor(() => serverRowOf(auth)?.deleted_at === null);
+      const restore = pushedEntries(syncPushRequests).find((entry) => entry.op === 'restore');
+      assert.equal(restore.row_id, rowId);
+      assert.deepEqual(restore.columns, { status: 'want', deleted_at: null });
+      assert.equal(auth.serverRows.size, 1);
+
+      // A Libro the device does not know: «No encontramos este Libro.» with «Volver».
+      await page.goto(`${baseUrl}/libro/00000000-0000-5000-8000-000000000000`);
+      await page.getByRole('heading', { name: 'No encontramos este Libro.', level: 1 }).waitFor();
+      await page.getByRole('button', { name: 'Volver' }).first().waitFor();
+      assert.deepEqual(errors, []);
+    } finally {
+      await context.close();
+    }
+  });
+
+  it('online only at 1280 px: two columns, anchored menu, remove through sync_push, re-add by ISBN restores; offline disables', async () => {
+    const { context, page, auth, errors, syncPushRequests } = await newPage(1280);
+    serverRow(auth, CATALOG_BOOK, 'own', '2026-12-30T10:00:00.000Z');
+    const rowId = userBookId(auth.userId, CATALOG_BOOK.id);
+    try {
+      await seedSession(page);
+      await page.goto(`${plainUrl}/biblioteca`);
+      await page.getByRole('heading', { name: 'Biblioteca', level: 1 }).waitFor();
+      assert.equal(await page.evaluate(() => globalThis.crossOriginIsolated), false);
+      await page.getByRole('link', { name: `${TITLE}, de Piedad Bonnett, Estado: Tengo` }).click();
+      await waitForPath(page, `/libro/${CATALOG_BOOK.id}`);
+      await expectFicha(page);
+
+      // Two columns: Portada and Estado on the left (320), the data on the right.
+      const aside = await box(page.getByTestId('ficha-aside'));
+      const main = await box(page.getByTestId('ficha-main'));
+      assert.equal(Math.round(aside.width), 320);
+      assert.ok(main.x >= aside.x + aside.width, 'the data go right of the aside');
+      assert.ok(main.width <= 600);
+      const chip = await box(statusButton(page, 'Tengo'));
+      assert.ok(chip.x < main.x, 'the Estado is in the left column');
+      const heading = await box(page.getByRole('heading', { name: TITLE, level: 1 }));
+      assert.ok(heading.x >= main.x);
+
+      await statusButton(page, 'Tengo').click();
+      await page.getByRole('dialog', { name: 'Cambiar Estado' }).getByRole('button', { name: 'Leyendo', exact: true }).click();
+      await statusButton(page, 'Leyendo').waitFor();
+      assert.equal(serverRowOf(auth).status, 'reading');
+
+      // The menu is anchored under «…» on wide screens.
+      await page.getByRole('button', { name: `Más opciones de ${TITLE}` }).click();
+      const menu = page.getByRole('menu', { name: `Más opciones de ${TITLE}` });
+      await menu.waitFor();
+      assert.equal(await page.getByRole('dialog', { name: TITLE }).count(), 0);
+      // Esc closes it.
+      await page.keyboard.press('Escape');
+      await menu.waitFor({ state: 'detached' });
+      await page.getByRole('button', { name: `Más opciones de ${TITLE}` }).click();
+      await page.getByRole('menuitem', { name: 'Quitar de mi Biblioteca' }).click();
+      await page.getByRole('dialog', { name: '¿Quitar este Libro?' }).getByRole('button', { name: 'Quitar de mi Biblioteca' }).click();
+      await waitForPath(page, '/biblioteca');
+      await page.getByRole('status').filter({ hasText: 'Quitado de tu Biblioteca.' }).waitFor();
+      await page.getByRole('heading', { name: 'Tu Biblioteca está vacía.' }).waitFor();
+      const removal = pushedEntries(syncPushRequests).at(-1);
+      assert.equal(removal.op, 'delete');
+      assert.equal(removal.row_id, rowId);
+      assert.equal(typeof serverRowOf(auth).deleted_at, 'string');
+
+      // Adding it again from Agregar with the same ISBN: op restore on the same id.
+      await page.getByRole('button', { name: 'Agregar', exact: true }).click();
+      const isbn = page.getByRole('textbox', { name: 'ISBN' });
+      await isbn.fill('9789584271136');
+      await isbn.press('Enter');
+      await page.getByRole('heading', { name: TITLE, level: 2 }).waitFor();
+      await page.getByRole('button', { name: 'Guardar' }).click();
+      await waitForPath(page, '/biblioteca');
+      await libraryRow(page).filter({ hasText: TITLE }).waitFor();
+      const restore = pushedEntries(syncPushRequests).at(-1);
+      assert.equal(restore.op, 'restore');
+      assert.equal(restore.row_id, rowId);
+      assert.deepEqual(restore.columns, { status: 'want', deleted_at: null });
+      assert.equal(auth.serverRows.size, 1);
+      assert.deepEqual(await opfsEntries(page), []);
+
+      // Without connection: the Estado and «Quitar» are disabled with the reason.
+      await page.getByRole('link', { name: `${TITLE}, de Piedad Bonnett, Estado: Quiero` }).click();
+      await expectFicha(page);
+      const pushes = syncPushRequests.length;
+      await context.setOffline(true);
+      const reason = 'Sin conexión: no puedes guardar cambios ahora.';
+      // The Biblioteca under the Ficha keeps its own (hidden) notice: the Ficha's is the visible one.
+      await page.getByText(reason).filter({ visible: true }).first().waitFor();
+      const chipButton = statusButton(page, 'Quiero');
+      assert.equal(await chipButton.getAttribute('aria-disabled'), 'true');
+      const describedBy = await chipButton.getAttribute('aria-describedby');
+      assert.equal(await page.locator(`[id="${describedBy}"]`).textContent(), reason);
+      await chipButton.click({ force: true });
+      assert.equal(await page.getByRole('dialog', { name: 'Cambiar Estado' }).count(), 0);
+      await page.getByRole('button', { name: `Más opciones de ${TITLE}` }).click();
+      const remove = page.getByRole('menuitem', { name: 'Quitar de mi Biblioteca' });
+      assert.equal(await remove.getAttribute('aria-disabled'), 'true');
+      await remove.click({ force: true });
+      assert.equal(await page.getByRole('dialog', { name: '¿Quitar este Libro?' }).count(), 0);
+      await page.keyboard.press('Escape');
+      await context.setOffline(false);
+      assert.equal(syncPushRequests.length, pushes);
       assert.deepEqual(errors, []);
     } finally {
       await context.close();

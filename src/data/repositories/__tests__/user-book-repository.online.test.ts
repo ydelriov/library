@@ -114,6 +114,65 @@ describe('createOnlineUserBookRepository', () => {
     expect(remote.pushes[2][0]).toMatchObject({ op: 'restore', columns: { status: 'own', deleted_at: null } });
   });
 
+  it('removes a Libro with one delete entry (Historia 2.8), and adding it again restores the same row', async () => {
+    const repo = repository();
+    await repo.saveBook(BOOK, 'read');
+    clock += 1000;
+    const heard: string[] = [];
+    const off = onTableChange('user_books', () => heard.push('user_books'));
+    try {
+      expect(await repo.removeFromLibrary(BOOK.id)).toEqual({ ok: true, value: { userBookId: ROW, change: 'removed' } });
+    } finally {
+      off();
+    }
+    expect(heard).toEqual(['user_books']);
+    const at = '2026-12-31T10:00:01.000Z';
+    expect(remote.pushes[1]).toEqual([
+      { seq: 1, table: 'user_books', row_id: ROW, op: 'delete', columns: { deleted_at: at }, field_clock: { deleted_at: at } },
+    ]);
+    expect(remote.rows.get(ROW)!.deleted_at).toBe(at);
+    expect(await repo.getByBookId(BOOK.id)).toEqual({ ok: true, value: null });
+    expect(await repo.listLibrary()).toEqual({ ok: true, value: [] });
+    // Already removed: nothing is sent.
+    expect(await repo.removeFromLibrary(BOOK.id)).toMatchObject({ ok: false, error: { code: 'library_row_missing' } });
+    expect(remote.pushes).toHaveLength(2);
+
+    clock += 1000;
+    expect(await repo.saveBook(BOOK, 'want')).toEqual({ ok: true, value: { userBookId: ROW, change: 'restored' } });
+    expect(remote.pushes[2]).toEqual([
+      expect.objectContaining({ row_id: ROW, op: 'restore', columns: { status: 'want', deleted_at: null } }),
+    ]);
+    expect(remote.rows.size).toBe(1);
+    expect(await repo.getByBookId(BOOK.id)).toMatchObject({ ok: true, value: { id: ROW, status: 'want' } });
+  });
+
+  it('removing fails with sync_network without connection, and the Libro stays', async () => {
+    await repository().saveBook(BOOK, 'own');
+    remote.offline = true;
+    expect(await repository().removeFromLibrary(BOOK.id)).toMatchObject({ ok: false, error: { code: 'sync_network' } });
+    remote.offline = false;
+    expect(remote.rows.get(ROW)!.deleted_at).toBeNull();
+  });
+
+  it('reads a Libro of the Catálogo from the server, or null', async () => {
+    expect(await repository().getCatalogBook(BOOK.id)).toEqual({
+      ok: true,
+      value: {
+        id: BOOK_ID,
+        isbn13: null,
+        title: BOOK.title,
+        subtitle: null,
+        authors: ['Héctor Abad Faciolince', 'Piedad Bonnett'],
+        publisher: null,
+        publishedYear: 2013,
+        pageCount: null,
+        coverUrl: 'https://books.example/c.jpg',
+        language: 'es',
+      },
+    });
+    expect(await repository().getCatalogBook('00000000-0000-5000-8000-000000000000')).toEqual({ ok: true, value: null });
+  });
+
   it('fails with sync_network without connection, and writes nothing', async () => {
     remote.offline = true;
     expect(await repository().saveBook(BOOK, 'own')).toMatchObject({ ok: false, error: { code: 'sync_network' } });

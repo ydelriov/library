@@ -6,14 +6,16 @@ import { appError, err, type Result } from '@/domain/result';
 import type { UserBook } from '@/domain/user-book';
 
 import { getDatabaseState, getLibraryRepository } from '../db/session-database';
-import type { SaveOutcome } from '../repositories/user-book-repository';
+import type { RemoveOutcome, SaveOutcome } from '../repositories/user-book-repository';
 import { useLocalQuery, type LocalQueryState } from './use-local-query';
 
-export type { SaveChange, SaveOutcome } from '../repositories/user-book-repository';
+export type { RemoveOutcome, SaveChange, SaveOutcome } from '../repositories/user-book-repository';
 
 export type UserBookState = LocalQueryState<UserBook | null>;
+export type CatalogBookState = LocalQueryState<CatalogBook | null>;
 
 const TABLES = ['user_books'] as const;
+const CATALOG_TABLES = ['books'] as const;
 
 /**
  * The Reader's row for one Libro (`ready` with null when it is not in the Biblioteca), read again
@@ -28,6 +30,39 @@ export function useUserBook(bookId: string): UserBookState & { reload: () => voi
 }
 
 /**
+ * A Libro as the Catálogo knows it, in the Biblioteca or not (`ready` with null when unknown): the
+ * local copy (read again when it changes), or the server's in online mode. `unavailable` in a
+ * locked tab.
+ */
+export function useCatalogBook(bookId: string): CatalogBookState & { reload: () => void } {
+  return useLocalQuery(CATALOG_TABLES, `catalog:${bookId}`, async (userId) => {
+    const repository = await getLibraryRepository(userId);
+    return repository ? repository.getCatalogBook(bookId) : null;
+  });
+}
+
+/** The repository of the signed-in Reader, when there is one that can write. */
+async function writableRepository() {
+  const { userId, mode } = getDatabaseState();
+  const usable = userId && (mode === 'local' || mode === 'online');
+  return usable ? getLibraryRepository(userId) : null;
+}
+
+/**
+ * Removes a Libro from the signed-in Reader's Biblioteca (Historia 2.8): op `delete` with
+ * `deleted_at` on its row and its children, through the write queue (works without connection) or
+ * `sync_push` at once in online mode. Saving it again from Agregar restores the same row. Same
+ * errors as `useSaveBook`, plus `library_row_missing` when it is no longer there.
+ */
+export function useRemoveFromLibrary(): (bookId: string) => Promise<Result<RemoveOutcome>> {
+  return useCallback(async (bookId) => {
+    const repository = await writableRepository();
+    if (!repository) return err(appError('db_unavailable'));
+    return repository.removeFromLibrary(bookId);
+  }, []);
+}
+
+/**
  * Saves a Libro of the Catálogo in the signed-in Reader's Biblioteca with an Estado (new, another
  * Estado, or back after being removed). With a local database it works without connection
  * (`db_write_failed` when the write failed: nothing was written); in online mode it goes to the
@@ -36,9 +71,7 @@ export function useUserBook(bookId: string): UserBookState & { reload: () => voi
  */
 export function useSaveBook(): (book: CatalogBook, status: ReadingStatus) => Promise<Result<SaveOutcome>> {
   return useCallback(async (book, status) => {
-    const { userId, mode } = getDatabaseState();
-    const usable = userId && (mode === 'local' || mode === 'online');
-    const repository = usable ? await getLibraryRepository(userId) : null;
+    const repository = await writableRepository();
     if (!repository) return err(appError('db_unavailable'));
     return repository.saveBook(book, status);
   }, []);
@@ -52,9 +85,7 @@ export function useSaveBook(): (book: CatalogBook, status: ReadingStatus) => Pro
  */
 export function useSetStatus(): (bookId: string, status: ReadingStatus) => Promise<Result<SaveOutcome>> {
   return useCallback(async (bookId, status) => {
-    const { userId, mode } = getDatabaseState();
-    const usable = userId && (mode === 'local' || mode === 'online');
-    const repository = usable ? await getLibraryRepository(userId) : null;
+    const repository = await writableRepository();
     if (!repository) return err(appError('db_unavailable'));
     return repository.setStatus(bookId, status);
   }, []);

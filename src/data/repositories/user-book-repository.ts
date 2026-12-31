@@ -7,6 +7,7 @@ import type { LibraryEntry, UserBook } from '@/domain/user-book';
 import { userBookFromRow } from '../db/case';
 import type { Database } from '../db/database';
 import { enqueueWrite as defaultEnqueueWrite, type WriteTransaction } from '../db/write-queue';
+import type { SyncedTable } from '../db/write-queue-core';
 
 /**
  * What saving did: `created` (new in the Biblioteca), `status` (another Estado), `restored` (it had
@@ -18,6 +19,20 @@ export interface SaveOutcome {
   userBookId: string;
   change: SaveChange;
 }
+
+/** What removing did: the Reader's row for the Libro now has `deleted_at`. */
+export interface RemoveOutcome {
+  userBookId: string;
+  change: 'removed';
+}
+
+/**
+ * Synced tables whose rows hang from a `user_books` row through `user_book_id` (Listas, Prestado,
+ * Sesiones de lectura in later épicas). Removing a Libro from the Biblioteca removes them too, in the
+ * same transaction (AD-3: the delete cascades to the children). Empty today: each épica adds its
+ * table here.
+ */
+export const USER_BOOK_CHILD_TABLES: readonly SyncedTable[] = [];
 
 /**
  * The Reader's Biblioteca in their local database. Every write goes through the write queue (one
@@ -35,6 +50,18 @@ export interface UserBookRepository {
    * creates nor restores a row: a missing or removed one fails with `library_row_missing`.
    */
   setStatus(bookId: string, status: ReadingStatus): Promise<Result<SaveOutcome>>;
+  /**
+   * Removes a Libro from the Biblioteca: op `delete` with `deleted_at` on its row and on every child
+   * row (USER_BOOK_CHILD_TABLES), in one transaction. The row stays (soft delete): saving the Libro
+   * again restores it with op `restore`. A missing or already removed row fails with
+   * `library_row_missing`.
+   */
+  removeFromLibrary(bookId: string): Promise<Result<RemoveOutcome>>;
+  /**
+   * The Libro as the Catálogo knows it (the local copy, or the server's in online mode), whether or
+   * not it is in the Biblioteca; null when it is not there (or the Reader may not read it).
+   */
+  getCatalogBook(bookId: string): Promise<Result<CatalogBook | null>>;
   /** The Reader's row for this Libro, or null when it is not in the Biblioteca (or was removed). */
   getByBookId(bookId: string): Promise<Result<UserBook | null>>;
   /** The Biblioteca, most recently added first. */
@@ -146,11 +173,38 @@ async function writeStatus(
   return { userBookId: id, change: 'status' };
 }
 
+/**
+ * Removes the row `id` of `user_books` and its children (`childTables`, by `user_book_id`) with op
+ * `delete`, all with the same `deleted_at` (the write's clock), inside the caller's transaction.
+ * The children go first, so the server never sees a live child of a removed row.
+ */
+export async function removeUserBook(
+  tx: WriteTransaction,
+  id: string,
+  childTables: readonly SyncedTable[] = USER_BOOK_CHILD_TABLES,
+): Promise<void> {
+  const deletedAt = tx.now;
+  for (const table of childTables) {
+    const children = await tx.db.getAllAsync<{ id: string }>(
+      `SELECT id FROM ${table} WHERE user_book_id = ? AND deleted_at IS NULL ORDER BY id`,
+      [id],
+    );
+    for (const child of children) {
+      await tx.writeRow({ table, id: child.id, op: 'delete', changes: { deleted_at: deletedAt } });
+    }
+  }
+  await tx.writeRow({ table: 'user_books', id, op: 'delete', changes: { deleted_at: deletedAt } });
+}
+
+const CATALOG_BOOK_COLUMNS =
+  'id, isbn13, title, subtitle, publisher, published_year, page_count, cover_url, language';
+
 /** The repository of `userId`'s Biblioteca over their SQLite database. */
 export function createLocalUserBookRepository(
   db: Database,
   userId: string,
   enqueueWrite: EnqueueWrite = defaultEnqueueWrite,
+  childTables: readonly SyncedTable[] = USER_BOOK_CHILD_TABLES,
 ): UserBookRepository {
   const user = normalizeId(userId);
   return {
@@ -176,6 +230,33 @@ export function createLocalUserBookRepository(
       });
       if (written.ok && written.value === null) return err(appError('library_row_missing'));
       return written as Result<SaveOutcome>;
+    },
+    async removeFromLibrary(rawBookId) {
+      const removed = await enqueueWrite(db, async (tx) => {
+        const id = userBookId(user, normalizeId(rawBookId));
+        const row = await readRow(tx, id);
+        if (!row || row.deleted_at !== null) return null;
+        await removeUserBook(tx, id, childTables);
+        return { userBookId: id, change: 'removed' as const };
+      });
+      if (removed.ok && removed.value === null) return err(appError('library_row_missing'));
+      return removed as Result<RemoveOutcome>;
+    },
+    async getCatalogBook(rawBookId) {
+      try {
+        const row = await db.getFirstAsync<Record<string, unknown>>(
+          `SELECT ${CATALOG_BOOK_COLUMNS},
+             (SELECT json_group_array(name) FROM (
+                SELECT a.name AS name FROM book_authors ba JOIN authors a ON a.id = ba.author_id
+                WHERE ba.book_id = books.id ORDER BY ba.position
+             )) AS authors
+           FROM books WHERE id = ? AND deleted_at IS NULL`,
+          [normalizeId(rawBookId)],
+        );
+        return ok(row ? catalogBookFromRow(row, parseAuthors(row.authors)) : null);
+      } catch (cause) {
+        return err(appError('db_unavailable', cause));
+      }
     },
     async getByBookId(bookId) {
       try {
@@ -222,6 +303,32 @@ function parseAuthors(value: unknown): string[] {
   } catch {
     return [];
   }
+}
+
+const text = (value: unknown): string | null => (typeof value === 'string' && value.trim() !== '' ? value : null);
+const integer = (value: unknown): number | null =>
+  typeof value === 'number' && Number.isInteger(value) && value > 0 ? value : null;
+
+/**
+ * A Libro of the Catálogo from a `snake_case` `books` row (SQLite or Supabase) and its authors in
+ * order. Null without an id or a title. Only https covers are kept (else the text cover is drawn).
+ */
+export function catalogBookFromRow(row: Record<string, unknown>, authors: string[]): CatalogBook | null {
+  const title = text(row.title);
+  if (typeof row.id !== 'string' || !title) return null;
+  const cover = text(row.cover_url);
+  return {
+    id: row.id.toLowerCase(),
+    isbn13: text(row.isbn13),
+    title,
+    subtitle: text(row.subtitle),
+    authors,
+    publisher: text(row.publisher),
+    publishedYear: integer(row.published_year),
+    pageCount: integer(row.page_count),
+    coverUrl: cover && cover.startsWith('https://') ? cover : null,
+    language: text(row.language),
+  };
 }
 
 function entryFromRow(row: Record<string, unknown>): LibraryEntry[] {

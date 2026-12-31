@@ -17,11 +17,13 @@ export interface IconButtonProps {
   disabled?: boolean;
   /** Web id of the text that says why it is disabled (`aria-describedby`). */
   describedBy?: string;
+  /** What it opens, said on the web (`aria-haspopup`): a menu or a dialog (Hoja). */
+  hasPopup?: 'menu' | 'dialog';
   onPress: () => void;
 }
 
 /** Botón de ícono (DESIGN.md): 48 circle in `accent-tint` with a 24 duotone icon in `accent`. */
-export function IconButton({ icon, label, hint, disabled = false, describedBy, onPress }: IconButtonProps) {
+export function IconButton({ icon, label, hint, disabled = false, describedBy, hasPopup, onPress }: IconButtonProps) {
   const colors = useColors();
   return (
     <Pressable
@@ -33,6 +35,7 @@ export function IconButton({ icon, label, hint, disabled = false, describedBy, o
       disabled={Platform.OS === 'web' ? undefined : disabled}
       ref={(node) => setWebAriaDisabled(node, disabled)}
       aria-describedby={describedBy}
+      aria-haspopup={hasPopup}
       onPress={() => {
         if (!disabled) onPress();
       }}

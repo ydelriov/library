@@ -1,9 +1,10 @@
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Platform, StyleSheet, View } from 'react-native';
 
 import { IsbnLookup } from '@/features/add-book/IsbnLookup';
+import { SaveCatalogBook } from '@/features/add-book/SaveCatalogBook';
 import { headingProps } from '@/ui/accessibility';
 import { IconButton } from '@/ui/IconButton';
 import { Screen } from '@/ui/Screen';
@@ -14,12 +15,15 @@ import { useDocumentTitle } from '@/ui/useDocumentTitle';
  * Agregar: a modal flow over the tabs (app/_layout.tsx). For now, the ISBN written by hand, its
  * Libro in the Catálogo (Historia 2.2) and saving it with a Estado (Historia 2.3); the scanner and
  * the search come in Historias 2.10 and 2.11. Closing (or saving) returns to the tab it came from;
- * opened directly (no history), it goes to Leyendo.
+ * opened directly (no history), it goes to Leyendo. With `?libro=<book_id>` (the Ficha's «Agregar a
+ * mi Biblioteca», Historia 2.8) it shows that Libro ready to save instead of the ISBN field.
  */
 export default function AgregarScreen() {
   const { t } = useTranslation();
   useDocumentTitle(t('nav.documentTitle', { screen: t('agregar.title') }));
   const router = useRouter();
+  const params = useLocalSearchParams<{ libro?: string | string[] }>();
+  const libro = (Array.isArray(params.libro) ? params.libro[0] : params.libro)?.trim() || null;
 
   // Closing once: a second press (or key repeat) while leaving must not replace the origin tab.
   const closing = useRef(false);
@@ -50,10 +54,16 @@ export default function AgregarScreen() {
       <Text variant="headline-lg" {...headingProps(1)}>
         {t('agregar.title')}
       </Text>
-      <Text variant="body" color="inkSecondary">
-        {t('agregar.body')}
-      </Text>
-      <IsbnLookup onSaved={close} />
+      {libro ? (
+        <SaveCatalogBook bookId={libro} onSaved={close} />
+      ) : (
+        <>
+          <Text variant="body" color="inkSecondary">
+            {t('agregar.body')}
+          </Text>
+          <IsbnLookup onSaved={close} />
+        </>
+      )}
     </Screen>
   );
 }

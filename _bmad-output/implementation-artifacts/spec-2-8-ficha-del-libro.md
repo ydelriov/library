@@ -2,7 +2,7 @@
 title: 'Historia 2.8: Ficha del libro'
 type: 'feature'
 created: '2026-12-31'
-status: 'in-progress'
+status: 'in-review'
 baseline_revision: '89e9cb39d2321b42c77ac55365bdb95ac0afee62'
 review_loop_iteration: 0
 followup_review_recommended: false
@@ -55,13 +55,13 @@ deferred: []
 ## Tasks & Acceptance
 
 **Execution:**
-- [ ] `src/data/repositories/*` + hook `useRemoveFromLibrary` -- `removeFromLibrary(bookId)` = op `delete` (`deleted_at`) en una transacción con tablas hijas registradas (lista vacía hoy); local y online; pruebas -- quitar
-- [ ] prueba de `restore` sobre el mismo id al volver a agregar (local y online) -- restore
-- [ ] `src/features/library/use-change-status.ts` -- extraer de LibraryScreen la lógica de 2.7 (Hoja, Toast, guardas) para reutilizarla -- reutilización
-- [ ] `src/features/book-detail/` -- bloques: `BookHeader`, `BookFacts`, `BookStatusBlock`, `BookMoreMenu` + confirmación -- Ficha
-- [ ] `app/libro/[id].tsx` -- compone los bloques y los slots en dos columnas desde 1024 px; estados no encontrado / fuera de la Biblioteca -- ruta
-- [ ] `src/features/library/LibraryScreen.tsx` / `BookRow` -- tocar la fila abre la Ficha -- navegación
-- [ ] i18n y pruebas Jest (bloques, hook de quitar); `tests/web/web-smoke.test.mjs` (OPFS y online): abrir Ficha, ver datos, cambiar Estado, quitar con confirmación y verlo desaparecer, volver a agregar (restore, mismo id en `sync_push`), dos columnas a 1280 px, link directo a un Libro quitado -- verificación
+- [x] `src/data/repositories/*` + hook `useRemoveFromLibrary` -- `removeFromLibrary(bookId)` = op `delete` (`deleted_at`) en una transacción con tablas hijas registradas (lista vacía hoy); local y online; pruebas -- quitar
+- [x] prueba de `restore` sobre el mismo id al volver a agregar (local y online) -- restore
+- [x] `src/features/library/use-change-status.ts` -- extraer de LibraryScreen la lógica de 2.7 (Hoja, Toast, guardas) para reutilizarla -- reutilización
+- [x] `src/features/book-detail/` -- bloques: `BookHeader`, `BookFacts`, `BookStatusBlock`, `BookMoreMenu` + confirmación -- Ficha
+- [x] `app/libro/[id].tsx` -- compone los bloques y los slots en dos columnas desde 1024 px; estados no encontrado / fuera de la Biblioteca -- ruta
+- [x] `src/features/library/LibraryScreen.tsx` / `BookRow` -- tocar la fila abre la Ficha -- navegación
+- [x] i18n y pruebas Jest (bloques, hook de quitar); `tests/web/web-smoke.test.mjs` (OPFS y online): abrir Ficha, ver datos, cambiar Estado, quitar con confirmación y verlo desaparecer, volver a agregar (restore, mismo id en `sync_push`), dos columnas a 1280 px, link directo a un Libro quitado -- verificación
 
 **Acceptance Criteria:**
 - Given `npm run lint`, `npm test`, `npm run typecheck`, `npm run test:functions`, `npm run test:web`, when se ejecutan, then pasan.

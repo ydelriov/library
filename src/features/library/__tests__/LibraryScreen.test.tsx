@@ -16,6 +16,7 @@ import { resetRememberedFilters } from '../library-filter';
 import { LibraryScreen } from '../LibraryScreen';
 
 const mockRetry = jest.fn();
+const mockOpenBook = jest.fn();
 const mockSetStatus = jest.fn();
 const mockState: {
   library: { status: 'ready'; value: LibraryEntry[] };
@@ -76,7 +77,7 @@ let renderer: ReactTestRenderer | null = null;
 function tree() {
   return (
     <SafeAreaProvider initialMetrics={METRICS}>
-      <LibraryScreen onAdd={() => {}} />
+      <LibraryScreen onAdd={() => {}} onOpen={mockOpenBook} />
       <ToastHost closeLabel="Cerrar" />
     </SafeAreaProvider>
   );
@@ -112,6 +113,7 @@ beforeEach(() => {
   mockState.database = { userId: 'u', mode: 'local' };
   mockState.online = true;
   mockRetry.mockClear();
+  mockOpenBook.mockClear();
   mockSetStatus.mockReset();
   resetRememberedFilters();
 });
@@ -209,7 +211,10 @@ function row(title: string): ReactTestInstance {
 
 async function openSheet(title: string) {
   const target = row(title);
-  expect(target.props.accessibilityActions).toEqual([{ name: 'changeStatus', label: 'Cambiar Estado' }]);
+  expect(target.props.accessibilityActions).toEqual([
+    { name: 'activate' },
+    { name: 'changeStatus', label: 'Cambiar Estado' },
+  ]);
   await act(async () => target.props.onAccessibilityAction({ nativeEvent: { actionName: 'changeStatus' } }));
 }
 
@@ -384,5 +389,27 @@ describe('LibraryScreen: Chips de filtro and «Cambiar Estado» (Historia 2.7)',
     announce.mockRestore();
     expect(renderer!.root.findAll((node) => 'aria-pressed' in node.props)).toHaveLength(0);
     expect(mockSetStatus).not.toHaveBeenCalled();
+  });
+});
+
+describe('LibraryScreen: opening the Ficha (Historia 2.8)', () => {
+  beforeEach(() => {
+    mockState.pull = { state: 'done' };
+    mockState.library = { status: 'ready', value: [entry('1', 'Delirio', 'want'), entry('2', 'La perra', 'read')] };
+  });
+
+  it('a tap on a row opens its Ficha, and so does the screen reader’s activation', async () => {
+    await render();
+    const open = renderer!.root.findAll(
+      (node) => node.props.testID === 'book-row-open' && typeof node.props.onPress === 'function',
+    );
+    await act(async () => open[1].props.onPress());
+    expect(mockOpenBook).toHaveBeenCalledWith('b-2');
+    expect(row('Delirio').props.accessibilityRole).toBe('button');
+    await act(async () => row('Delirio').props.onAccessibilityAction({ nativeEvent: { actionName: 'activate' } }));
+    expect(mockOpenBook).toHaveBeenLastCalledWith('b-1');
+    // «Cambiar Estado» does not open it.
+    await openSheet('Delirio');
+    expect(mockOpenBook).toHaveBeenCalledTimes(2);
   });
 });

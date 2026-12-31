@@ -309,5 +309,33 @@
     "reading": "Leyendo",
     "read": "Leído",
     "abandoned": "Abandonado"
+  },
+  "ficha": {
+    "title": "Ficha del libro",
+    "back": "Volver",
+    "backHint": "Vuelve a donde estabas",
+    "moreOptions": "Más opciones de {{title}}",
+    "statusButton": "Estado: {{status}}. Cambiar Estado",
+    "publisher": "Editorial",
+    "year": "Año",
+    "pages": "Páginas",
+    "isbn": "ISBN",
+    "detailsLabel": "Datos del Libro",
+    "remove": "Quitar de mi Biblioteca",
+    "removeTitle": "¿Quitar este Libro?",
+    "removeBody": "Se quitará \"{{title}}\" de tu Biblioteca. Puedes volver a agregarlo cuando quieras.",
+    "removeConfirmHint": "Quita el Libro de tu Biblioteca y vuelve a la pantalla anterior",
+    "cancel": "Cancelar",
+    "cancelHint": "Deja el Libro en tu Biblioteca",
+    "removing": "Quitando…",
+    "removed": "Quitado de tu Biblioteca.",
+    "removeRetryHint": "Vuelve a quitar el Libro de tu Biblioteca",
+    "notInLibrary": "Este Libro no está en tu Biblioteca.",
+    "addToLibrary": "Agregar a mi Biblioteca",
+    "addToLibraryHint": "Abre Agregar con este Libro",
+    "notFound": "No encontramos este Libro.",
+    "retry": "Reintentar",
+    "retryHint": "Vuelve a cargar este Libro",
+    "openHint": "Abre la Ficha del libro"
   }
 }

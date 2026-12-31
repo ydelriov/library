@@ -4,15 +4,16 @@ import { StyleSheet, View } from 'react-native';
 
 import { LibraryScreen } from '@/features/library/LibraryScreen';
 import { headingProps, setWebInert } from '@/ui/accessibility';
+import { webHref } from '@/ui/navigation/destinations';
 import { Screen } from '@/ui/Screen';
 import { Text } from '@/ui/Text';
 import { spacing } from '@/ui/tokens';
 import { useDocumentTitle } from '@/ui/useDocumentTitle';
 
 /**
- * Biblioteca: the Reader's Libros (Historia 2.3), with filters and «Cambiar Estado» (2.7); empty,
- * its action opens Agregar. Under Agregar (a modal flow) it is inert on the web, so its notices and
- * controls are not found twice.
+ * Biblioteca: the Reader's Libros (Historia 2.3), with filters and «Cambiar Estado» (2.7); a row
+ * opens its Ficha del libro (2.8); empty, its action opens Agregar. Under Agregar (a modal flow)
+ * it is inert on the web, so its notices and controls are not found twice.
  */
 export default function BibliotecaScreen() {
   const { t } = useTranslation();
@@ -25,7 +26,11 @@ export default function BibliotecaScreen() {
         <Text variant="headline-lg" {...headingProps(1)}>
           {t('biblioteca.title')}
         </Text>
-        <LibraryScreen onAdd={() => router.push('/agregar')} />
+        <LibraryScreen
+          onAdd={() => router.push('/agregar')}
+          onOpen={(bookId) => router.push({ pathname: '/libro/[id]', params: { id: bookId } })}
+          bookHref={(bookId) => webHref(`/libro/${bookId}`)}
+        />
       </View>
     </Screen>
   );
