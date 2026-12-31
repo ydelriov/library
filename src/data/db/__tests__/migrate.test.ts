@@ -86,6 +86,17 @@ describe('migrations', () => {
     ).rejects.toThrow();
   });
 
+  it('create the download cursors (0003): one per table, from a database of version 2 too', async () => {
+    const db = openNodeDatabase();
+    await migrate(db, MIGRATIONS.slice(0, 2));
+    expect(await migrate(db)).toEqual({ ok: true, value: { from: 2, to: LATEST_VERSION } });
+    expect(await columns(db, 'sync_cursors')).toEqual(['table_name', 'cursor']);
+    await db.runAsync("INSERT INTO sync_cursors (table_name, cursor) VALUES ('user_books', 3)", []);
+    await expect(
+      db.runAsync("INSERT INTO sync_cursors (table_name, cursor) VALUES ('user_books', 4)", []),
+    ).rejects.toThrow();
+  });
+
   it('bring a database of version 1 to the latest, keeping its profile', async () => {
     const db = openNodeDatabase();
     await migrate(db, MIGRATIONS.slice(0, 1));

@@ -7,9 +7,19 @@ export interface SyncFlags {
   appOutdated: boolean;
   /** The server refused the session (`sync_session`): Perfil and Biblioteca ask to sign in again. */
   sessionExpired: boolean;
+  /**
+   * The first download of each Reader on this device (Historia 2.5), by uid: `done` once it ended
+   * (in this launch, or in an earlier one: the device has a cursor), `failed` while it could not
+   * end. Missing: not known yet (the Biblioteca shows its loading state, not a false empty one).
+   */
+  initialPull: Readonly<Record<string, InitialPullState>>;
 }
 
-let flags: SyncFlags = { appOutdated: false, sessionExpired: false };
+export type InitialPullState = 'done' | 'failed';
+
+const INITIAL: SyncFlags = { appOutdated: false, sessionExpired: false, initialPull: {} };
+
+let flags: SyncFlags = INITIAL;
 const subscribers = new Set<() => void>();
 
 function publish(next: SyncFlags): void {
@@ -38,9 +48,22 @@ export function setSessionExpired(expired: boolean): void {
   if (flags.sessionExpired !== expired) publish({ ...flags, sessionExpired: expired });
 }
 
+/**
+ * How `userId`'s first download on this device went. `done` is final; `failed` becomes `done` when
+ * a later one ends; null (forget a failure) when it is tried again.
+ */
+export function setInitialPull(userId: string, value: InitialPullState | null): void {
+  const current = flags.initialPull[userId];
+  if (current === 'done' || current === value || (value === null && current === undefined)) return;
+  const next = { ...flags.initialPull };
+  if (value === null) delete next[userId];
+  else next[userId] = value;
+  publish({ ...flags, initialPull: next });
+}
+
 /** Tests only: back to the initial state. */
 export function resetSyncFlags(): void {
-  publish({ appOutdated: false, sessionExpired: false });
+  publish(INITIAL);
 }
 
 type AccountDeletedListener = (userId: string) => void;

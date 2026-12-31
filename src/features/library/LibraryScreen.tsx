@@ -1,12 +1,14 @@
 import { useTranslation } from 'react-i18next';
-import { StyleSheet, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, View } from 'react-native';
 
 import { useLibrary } from '@/data/hooks/use-library';
-import { useSignInAgain, useSyncStatus } from '@/data/hooks/use-sync-status';
+import { useInitialPull, useSignInAgain, useSyncStatus } from '@/data/hooks/use-sync-status';
 import type { LibraryEntry } from '@/domain/user-book';
 import { BookRow } from '@/ui/BookRow';
 import { EmptyState } from '@/ui/EmptyState';
 import { NoticeBanner } from '@/ui/NoticeBanner';
+import { Text } from '@/ui/Text';
+import { useColors } from '@/ui/theme';
 import { spacing } from '@/ui/tokens';
 
 export interface LibraryScreenProps {
@@ -23,12 +25,16 @@ function metaLine(entry: LibraryEntry): string | null {
  * The Biblioteca's content (Historia 2.3): the Reader's Libros as Filas de libro, most recently
  * added first, refreshed by themselves when a Libro is saved. Read from SQLite (no loading
  * indicator) or, in browsers that work online only, from the server (Historia 2.4; a failed read
- * shows the notice with «Reintentar»). Empty → the empty state. When the server refused some
+ * shows the notice with «Reintentar»). Empty → the empty state, except on a device whose first
+ * download has not ended yet (Historia 2.5): then «Trayendo tu Biblioteca…» while it runs, or the
+ * notice with «Reintentar» when it failed, never a false «vacía». When the server refused some
  * changes for good, a notice says so first.
  */
 export function LibraryScreen({ onAdd }: LibraryScreenProps) {
   const { t } = useTranslation();
+  const colors = useColors();
   const library = useLibrary();
+  const initialPull = useInitialPull();
   const { dead, sessionExpired } = useSyncStatus();
   const signInAgain = useSignInAgain();
   const deadNotice =
@@ -76,6 +82,34 @@ export function LibraryScreen({ onAdd }: LibraryScreenProps) {
       </>
     );
   }
+  if (library.value.length === 0 && initialPull.state === 'pending') {
+    return (
+      <>
+        {deadNotice}
+        <View role="status" aria-live="polite" style={styles.pulling}>
+          <ActivityIndicator color={colors.accent} />
+          <Text variant="body" color="inkSecondary">
+            {t('biblioteca.pulling')}
+          </Text>
+        </View>
+      </>
+    );
+  }
+  if (library.value.length === 0 && initialPull.state === 'failed') {
+    return (
+      <>
+        {deadNotice}
+        {sessionExpired ? null : (
+          <NoticeBanner
+            icon
+            tone="error"
+            text={t('biblioteca.pullFailed')}
+            action={{ label: t('biblioteca.retry'), hint: t('biblioteca.pullRetryHint'), onPress: initialPull.retry }}
+          />
+        )}
+      </>
+    );
+  }
   if (library.value.length === 0) {
     return (
       <>
@@ -107,4 +141,5 @@ export function LibraryScreen({ onAdd }: LibraryScreenProps) {
 
 const styles = StyleSheet.create({
   list: { gap: spacing['3'] },
+  pulling: { flexDirection: 'row', alignItems: 'center', gap: spacing['3'], paddingVertical: spacing['4'] },
 });

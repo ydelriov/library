@@ -2,7 +2,7 @@
 title: 'Historia 2.5: Ver mi Biblioteca en otro teléfono'
 type: 'feature'
 created: '2026-12-31'
-status: 'in-progress'
+status: 'in-review'
 baseline_revision: '51488299b7e83599875222d14669d4006d98398c'
 review_loop_iteration: 0
 followup_review_recommended: false
@@ -54,12 +54,12 @@ deferred: []
 ## Tasks & Acceptance
 
 **Execution:**
-- [ ] `src/data/db/migrations/0003-sync-cursors.ts` -- tabla `sync_cursors(table_name primary key, cursor integer not null)` -- cursor por tabla
-- [ ] `src/data/sync/pull.ts` + pruebas -- `pullUserBooks`: página de `user_books` (`server_seq > cursor`, orden asc, límite), Libros faltantes con autores por ids, fusión columna a columna respetando outbox pendiente, cursor en la misma transacción; repetir hasta vaciar -- AC de bajada y de columna pendiente
-- [ ] `src/data/sync/engine.ts` + `runtime.ts` -- ciclo subir → bajar; bajada también cuando el outbox está vacío; mismos códigos y reintentos -- AC de ciclo
-- [ ] prueba del motor con dos bases (A y B) y servidor simulado con LWW por columna -- dos teléfonos con columnas distintas conservan ambos cambios
-- [ ] `src/data/sync/status.ts`, `use-library.ts`, `LibraryScreen.tsx` -- `initialPullDone`; Biblioteca muestra carga hasta la primera bajada del Lector en ese teléfono (no estado vacío falso) -- teléfono nuevo
-- [ ] `tests/web/web-smoke.test.mjs` -- con OPFS: servidor simulado con dos `user_books`, al entrar la Biblioteca los muestra; un cambio remoto posterior aparece tras volver a la pestaña -- navegador
+- [x] `src/data/db/migrations/0003-sync-cursors.ts` -- tabla `sync_cursors(table_name primary key, cursor integer not null)` -- cursor por tabla
+- [x] `src/data/sync/pull.ts` + pruebas -- `pullUserBooks`: página de `user_books` (`server_seq > cursor`, orden asc, límite), Libros faltantes con autores por ids, fusión columna a columna respetando outbox pendiente, cursor en la misma transacción; repetir hasta vaciar -- AC de bajada y de columna pendiente
+- [x] `src/data/sync/engine.ts` + `runtime.ts` -- ciclo subir → bajar; bajada también cuando el outbox está vacío; mismos códigos y reintentos -- AC de ciclo
+- [x] prueba del motor con dos bases (A y B) y servidor simulado con LWW por columna -- dos teléfonos con columnas distintas conservan ambos cambios
+- [x] `src/data/sync/status.ts`, `use-library.ts`, `LibraryScreen.tsx` -- `initialPullDone`; Biblioteca muestra carga hasta la primera bajada del Lector en ese teléfono (no estado vacío falso) -- teléfono nuevo
+- [x] `tests/web/web-smoke.test.mjs` -- con OPFS: servidor simulado con dos `user_books`, al entrar la Biblioteca los muestra; un cambio remoto posterior aparece tras volver a la pestaña -- navegador
 
 **Acceptance Criteria:**
 - Given `npm run lint`, `npm test`, `npm run typecheck`, `npm run test:functions`, `npm run test:web`, when se ejecutan, then pasan.

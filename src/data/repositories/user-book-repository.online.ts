@@ -45,7 +45,8 @@ async function remoteRead<T>(
   }
 }
 
-function authorsOf(book: Json): string[] {
+/** The author names of an embedded Libro (`book_authors(position, authors(name))`), in order. */
+export function authorsOf(book: Json): string[] {
   const links = Array.isArray(book.book_authors) ? book.book_authors.filter(isObject) : [];
   return links
     .map((link) => ({

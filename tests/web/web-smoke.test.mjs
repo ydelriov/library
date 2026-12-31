@@ -83,7 +83,10 @@ function fakeSession(userId = 'smoke-user') {
  * `auth.catalogDelayMs`. `auth.syncPush`: answer of the RPC `sync_push` — `ok` (applies the entries
  * to `auth.serverRows`, the server's `user_books`, and answers `applied`), `app_outdated`,
  * `account_deleted` or `offline`; `GET /rest/v1/user_books` reads `auth.serverRows` with the
- * Libro embedded. `auth.minVersion`: `app_config.min_supported_version` (default 1). All of them
+ * Libro embedded; with `server_seq=gt.N` it is the download (Historia 2.5: rows after the cursor,
+ * deleted too; `auth.pull` = `offline` fails it), and `GET /rest/v1/books` answers the Catálogo
+ * (`auth.catalogBook` plus `auth.serverBooks`). `auth.serverSeq` is the server's last
+ * `server_seq`. `auth.minVersion`: `app_config.min_supported_version` (default 1). All of them
  * can change mid-test.
  */
 async function newPage(width = 1440, options = {}, contextOptions = {}) {
@@ -97,6 +100,8 @@ async function newPage(width = 1440, options = {}, contextOptions = {}) {
     catalog: 'found',
     syncPush: 'ok',
     serverRows: new Map(),
+    serverSeq: 0,
+    pull: 'ok',
     minVersion: 1,
     ...options,
   };
@@ -116,7 +121,11 @@ async function routeSupabase(page, auth) {
   const catalogRequests = [];
   const syncPushRequests = [];
   const userBooksRequests = [];
+  const pullRequests = [];
+  const booksRequests = [];
   page.requests = {
+    pullRequests,
+    booksRequests,
     errors,
     authorizeRequests,
     tokenRequests,
@@ -280,7 +289,9 @@ async function routeSupabase(page, auth) {
           }
           row.field_clock = { ...row.field_clock, ...entry.field_clock };
           row.client_updated_at = Object.values(entry.field_clock).sort().at(-1);
-          row.server_seq += 1;
+          // Global, as the assign_server_seq trigger.
+          auth.serverSeq += 1;
+          row.server_seq = auth.serverSeq;
           auth.serverRows.set(entry.row_id, row);
         }
         body = { results: entries.map((entry) => ({ seq: entry.seq, status: 'applied' })) };
@@ -290,6 +301,53 @@ async function routeSupabase(page, auth) {
         headers: CORS,
         contentType: 'application/json',
         body: JSON.stringify(body),
+      });
+      return;
+    }
+    if (url.pathname === '/rest/v1/user_books' && request.method() === 'GET' && url.searchParams.has('server_seq')) {
+      // The download (Historia 2.5): rows after the cursor, deleted ones too, in server_seq order.
+      pullRequests.push(url);
+      if (auth.pull === 'offline') {
+        await route.abort('internetdisconnected');
+        return;
+      }
+      const after = Number((url.searchParams.get('server_seq') ?? '').replace(/^gt\./, ''));
+      const limit = Number(url.searchParams.get('limit') ?? '1000');
+      const rows = [...auth.serverRows.values()]
+        .filter((row) => row.server_seq > after)
+        .sort((a, b) => a.server_seq - b.server_seq)
+        .slice(0, limit);
+      await route.fulfill({
+        status: 200,
+        headers: CORS,
+        contentType: 'application/json',
+        body: JSON.stringify(rows),
+      });
+      return;
+    }
+    if (url.pathname === '/rest/v1/books' && request.method() === 'GET') {
+      booksRequests.push(url);
+      const ids = (url.searchParams.get('id') ?? '').replace(/^in\.\(/, '').replace(/\)$/, '').split(',');
+      const catalog = [auth.catalogBook ?? CATALOG_BOOK, ...(auth.serverBooks ?? [])];
+      const rows = catalog
+        .filter((book) => ids.includes(book.id))
+        .map((book) => ({
+          id: book.id,
+          isbn13: book.isbn13,
+          title: book.title,
+          subtitle: book.subtitle,
+          publisher: book.publisher,
+          published_year: book.publishedYear,
+          page_count: book.pageCount,
+          cover_url: book.coverUrl,
+          language: book.language,
+          book_authors: book.authors.map((name, position) => ({ position, authors: { name } })),
+        }));
+      await route.fulfill({
+        status: 200,
+        headers: CORS,
+        contentType: 'application/json',
+        body: JSON.stringify(rows),
       });
       return;
     }
@@ -1562,6 +1620,8 @@ describe('main navigation and design system (Historia 2.1, Supabase simulated)',
       await seedSession(page);
       await page.goto(`${baseUrl}/biblioteca`);
       await page.getByRole('heading', { name: 'Biblioteca', level: 1 }).waitFor();
+      // After the first download (Historia 2.5): empty, not loading.
+      await page.getByRole('heading', { name: 'Tu Biblioteca está vacía.' }).waitFor();
       await page.keyboard.press('Tab');
       assert.equal(
         await page.evaluate(() => document.activeElement?.getAttribute('aria-label')),
@@ -2127,6 +2187,122 @@ describe('Subir mis cambios al servidor (Historia 2.4, Supabase simulated)', () 
       await profileLink(page).click();
       await page.getByText(notice).waitFor();
       assert.equal(auth.serverRows.size, 0);
+    } finally {
+      await context.close();
+    }
+  });
+});
+
+describe('Ver mi Biblioteca en otro teléfono (Historia 2.5, Supabase simulated)', () => {
+  const SECOND_BOOK = {
+    id: '0b6f1f43-55a5-5b0c-9a52-3d0f7c2d7a11',
+    isbn13: '9789587438703',
+    title: 'Delirio',
+    subtitle: null,
+    authors: ['Laura Restrepo'],
+    publisher: null,
+    publishedYear: 2004,
+    pageCount: null,
+    coverUrl: null,
+    language: 'es',
+  };
+
+  function libraryRow(page) {
+    return page.getByRole('list', { name: 'Tus libros' }).getByRole('listitem');
+  }
+
+  /** A row the server already has, as another phone of the Reader uploaded it. */
+  function serverRow(auth, book, status, clock) {
+    auth.serverSeq += 1;
+    const id = `00000000-0000-5000-8000-${String(auth.serverSeq).padStart(12, '0')}`;
+    auth.serverRows.set(id, {
+      id,
+      user_id: auth.userId,
+      book_id: book.id,
+      status,
+      created_at: clock.replace('Z', '+00:00'),
+      client_updated_at: clock.replace('Z', '+00:00'),
+      field_clock: { book_id: clock, created_at: clock, status: clock },
+      server_seq: auth.serverSeq,
+      deleted_at: null,
+    });
+    return id;
+  }
+
+  /** The tab goes to the background and comes back (the app's foreground trigger on the web). */
+  async function hideAndShowTab(page) {
+    await page.evaluate(async () => {
+      for (const state of ['hidden', 'visible']) {
+        Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => state });
+        document.dispatchEvent(new Event('visibilitychange'));
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      }
+    });
+  }
+
+  it('a new device (OPFS) shows the Biblioteca from the server, and later remote changes on return', async () => {
+    const { context, page, auth, errors, pullRequests, booksRequests } = await newPage(390, {
+      serverBooks: [SECOND_BOOK],
+    });
+    const first = serverRow(auth, CATALOG_BOOK, 'own', '2026-12-30T10:00:00.000Z');
+    serverRow(auth, SECOND_BOOK, 'want', '2026-12-30T11:00:00.000Z');
+    try {
+      await seedSession(page);
+      await page.goto(`${baseUrl}/biblioteca`);
+      await page.getByRole('heading', { name: 'Biblioteca', level: 1 }).waitFor();
+      assert.equal(await page.evaluate(() => globalThis.crossOriginIsolated), true);
+      await libraryRow(page).filter({ hasText: 'Lo que no tiene nombre' }).waitFor();
+      await libraryRow(page).filter({ hasText: 'Delirio' }).waitFor();
+      assert.equal(await libraryRow(page).count(), 2);
+      await libraryRow(page).filter({ hasText: 'Delirio' }).getByText('Laura Restrepo · 2004').waitFor();
+      await libraryRow(page).filter({ hasText: 'Lo que no tiene nombre' }).getByText('Tengo', { exact: true }).waitFor();
+      // Never the false empty state.
+      assert.equal(await page.getByRole('heading', { name: 'Tu Biblioteca está vacía.' }).count(), 0);
+      // Asked by server_seq from the start, and the Libros by id.
+      assert.equal(new URL(pullRequests[0]).searchParams.get('server_seq'), 'gt.0');
+      assert.equal(new URL(pullRequests[0]).searchParams.get('order'), 'server_seq.asc');
+      assert.ok(booksRequests.length >= 1);
+
+      // Another phone changes the Estado and removes the second Libro.
+      const changed = auth.serverRows.get(first);
+      changed.status = 'read';
+      changed.field_clock = { ...changed.field_clock, status: '2026-12-31T09:00:00.000Z' };
+      auth.serverSeq += 1;
+      changed.server_seq = auth.serverSeq;
+      const removed = [...auth.serverRows.values()].find((row) => row.book_id === SECOND_BOOK.id);
+      removed.deleted_at = '2026-12-31T09:00:00+00:00';
+      auth.serverSeq += 1;
+      removed.server_seq = auth.serverSeq;
+
+      const before = pullRequests.length;
+      await hideAndShowTab(page);
+      await waitFor(() => pullRequests.slice(before).some((url) => new URL(url).searchParams.get('server_seq') === 'gt.2'));
+      await libraryRow(page).getByText('Leído', { exact: true }).waitFor();
+      await page.waitForFunction(() => !document.body.innerText.includes('Delirio'));
+      assert.equal(await libraryRow(page).count(), 1);
+
+      // Kept on the device: a reload shows it at once from SQLite.
+      await page.reload();
+      await libraryRow(page).getByText('Leído', { exact: true }).waitFor();
+      assert.deepEqual(errors, []);
+    } finally {
+      await context.close();
+    }
+  });
+
+  it('a new device without connection offers Reintentar instead of a false empty state (OPFS)', async () => {
+    const { context, page, auth, errors } = await newPage(390, { pull: 'offline' });
+    serverRow(auth, CATALOG_BOOK, 'own', '2026-12-30T10:00:00.000Z');
+    try {
+      await seedSession(page);
+      await page.goto(`${baseUrl}/biblioteca`);
+      // supabase-js retries a failed read a few times first: «Trayendo…» shows meanwhile.
+      await page.getByText('No pudimos traer tu Biblioteca de tu cuenta.', { exact: false }).waitFor({ timeout: 20_000 });
+      assert.equal(await page.getByRole('heading', { name: 'Tu Biblioteca está vacía.' }).count(), 0);
+      auth.pull = 'ok';
+      await page.getByRole('button', { name: 'Reintentar' }).click();
+      await libraryRow(page).filter({ hasText: 'Lo que no tiene nombre' }).waitFor();
+      assert.deepEqual(errors, []);
     } finally {
       await context.close();
     }

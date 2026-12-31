@@ -43,8 +43,11 @@ type EnqueueWrite = typeof defaultEnqueueWrite;
 const USER_BOOK_COLUMNS =
   'id, user_id, book_id, status, created_at, client_updated_at, field_clock, server_seq, deleted_at';
 
-/** Copies the Libro and its authors (in order) to the local Catálogo. Not synced: read-only data. */
-async function copyCatalogBook(tx: WriteTransaction, book: CatalogBook, bookId: string): Promise<void> {
+/**
+ * Copies the Libro and its authors (in order) to the local Catálogo. Not synced: read-only data.
+ * Saving a Libro and the download (src/data/sync/pull.ts) both write it this way.
+ */
+export async function copyCatalogBook(tx: WriteTransaction, book: CatalogBook, bookId: string): Promise<void> {
   await tx.db.runAsync(
     `INSERT INTO books (id, isbn13, title, subtitle, publisher, published_year, page_count, cover_url, language)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)

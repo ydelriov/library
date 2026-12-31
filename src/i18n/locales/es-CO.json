@@ -201,7 +201,10 @@
     "addHint": "Abre Agregar",
     "listLabel": "Tus libros",
     "retry": "Reintentar",
-    "retryHint": "Vuelve a cargar tu Biblioteca"
+    "retryHint": "Vuelve a cargar tu Biblioteca",
+    "pulling": "Trayendo tu Biblioteca…",
+    "pullFailed": "No pudimos traer tu Biblioteca de tu cuenta. Revisa tu conexión.",
+    "pullRetryHint": "Vuelve a traer tu Biblioteca de tu cuenta"
   },
   "descubrir": {
     "title": "Descubrir",

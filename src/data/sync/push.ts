@@ -46,7 +46,7 @@ export function parsePushResponse(data: unknown): PushResponse | null {
 }
 
 /** A 401, or PostgREST's JWT errors (expired or invalid token): the Reader must sign in again. */
-function isSessionError(status: number, error: unknown): boolean {
+export function isSessionError(status: number, error: unknown): boolean {
   if (status === 401) return true;
   const { code, message } = (error ?? {}) as { code?: unknown; message?: unknown };
   return (typeof code === 'string' && code.startsWith('PGRST3')) || (typeof message === 'string' && /JWT/i.test(message));

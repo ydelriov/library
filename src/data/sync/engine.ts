@@ -1,4 +1,4 @@
-import type { AppErrorCode } from '@/domain/result';
+import type { AppErrorCode, Result } from '@/domain/result';
 
 import { track as defaultTrack } from '../analytics/events';
 import type { Database } from '../db/database';
@@ -7,6 +7,7 @@ import type { createWriteQueue } from '../db/write-queue-core';
 import { retryDelay } from './backoff';
 import { pushEntry } from './entry';
 import type { PushBatch } from './push';
+import type { PullOutcome } from './pull';
 
 /** The Reader whose outbox goes up, and their open local database. */
 export interface SyncTarget {
@@ -23,6 +24,12 @@ export interface SyncEngineOptions {
   /** The write queue: the outbox is read and settled inside it, never in the middle of a write. */
   enqueueWrite: EnqueueWrite;
   push: PushBatch;
+  /**
+   * The download (Historia 2.5): brings what changed on the server since this device's cursor.
+   * Runs after every upload that ends well, also when the outbox was empty. Without it the engine
+   * only uploads.
+   */
+  pull?: (target: SyncTarget) => Promise<Result<PullOutcome>>;
   /** The server said `app_outdated`: the engine stops for good (until the app restarts). */
   onAppOutdated: () => void;
   /** The server said `account_deleted`: delete the Reader's local data and sign out. */
@@ -43,7 +50,8 @@ export interface SyncEngineOptions {
 }
 
 /**
- * How a run ended: `idle` (nothing to upload or no Reader), `done` (everything pending went up),
+ * How a run ended: `idle` (nothing to upload or download, or no Reader), `done` (everything
+ * pending went up, and what changed on the server came down),
  * `failed` (a transient failure; a retry is scheduled), `session_expired` (no retry until a reset:
  * the Reader has to sign in again), `app_outdated`, `account_deleted`.
  */
@@ -56,7 +64,7 @@ export interface SyncEngine {
    * waits from the shortest again.
    */
   request(options?: { reset?: boolean }): void;
-  /** Uploads now and resolves when this run (or the one already running, and then this) ends. */
+  /** Uploads (then downloads) now and resolves when this run (or the one already running, and then this) ends. */
   flush(): Promise<SyncRunOutcome>;
   /** Stops: no more runs or retries. */
   stop(): void;
@@ -68,18 +76,22 @@ export const SYNC_BATCH_SIZE = 50;
 export const SYNC_DEBOUNCE_MS = 400;
 
 /**
- * The upload engine (AD-2): the only code that sends the outbox to the server. One run at a time:
+ * The sync engine (AD-2, AD-3): the only code that sends the outbox to the server, and then brings
+ * down what changed there (`pull`, Historia 2.5). One run at a time:
  * it reads the oldest pending writes in `seq` order (at most `batchSize`), sends them to
  * `sync_push`, and in one transaction of the write queue removes the ones the server has
  * (`applied`, `stale`) and moves the refused ones to `outbox_dead` (`outbox_dead_added`), then goes
  * on with the next batch. A transient failure (no network, 5xx) leaves the outbox as it is, records
- * `sync_failed` and retries after a growing wait (with a ceiling and jitter).
+ * `sync_failed` and retries after a growing wait (with a ceiling and jitter). Once the outbox is
+ * empty the download runs; its failures go the same way (`sync_failed` once per streak, retries,
+ * `sync_session`).
  */
 export function createSyncEngine(options: SyncEngineOptions): SyncEngine {
   const {
     getTarget,
     enqueueWrite,
     push,
+    pull,
     onAppOutdated,
     onAccountDeleted,
     onSessionExpired = () => {},
@@ -139,10 +151,7 @@ export function createSyncEngine(options: SyncEngineOptions): SyncEngine {
       // Still open: a local failure, tried again later.
       if (!read.ok) return isCurrent(target) ? fail('db_unavailable') : 'idle';
       const batch = read.value;
-      if (batch.length === 0) {
-        failures = 0;
-        return uploaded ? 'done' : 'idle';
-      }
+      if (batch.length === 0) return download(target, uploaded);
 
       const response = await push(batch.map(pushEntry));
       if (stopped) return 'idle';
@@ -178,6 +187,23 @@ export function createSyncEngine(options: SyncEngineOptions): SyncEngine {
       if (settlements.length < batch.length) return fail('sync_unknown');
       failures = 0;
     }
+  }
+
+  /** After the upload (`uploaded`: something went up): the download, then the run ends. */
+  async function download(target: SyncTarget, uploaded: boolean): Promise<SyncRunOutcome> {
+    if (!pull) {
+      failures = 0;
+      return uploaded ? 'done' : 'idle';
+    }
+    const pulled = await pull(target);
+    if (stopped) return 'idle';
+    // Signed out (or another Reader) meanwhile: what failed belonged to a closed database.
+    if (!isCurrent(target)) return 'idle';
+    if (!pulled.ok) return fail(pulled.error.code === 'db_write_failed' ? 'db_unavailable' : pulled.error.code);
+    expired = false;
+    onSessionExpired(false);
+    failures = 0;
+    return uploaded || pulled.value.pulled > 0 ? 'done' : 'idle';
   }
 
   function run(): Promise<SyncRunOutcome> {

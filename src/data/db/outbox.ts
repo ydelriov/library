@@ -100,3 +100,17 @@ export async function countOutbox(db: Database): Promise<OutboxCounts> {
   );
   return { pending: Number(row?.pending ?? 0), dead: Number(row?.dead ?? 0) };
 }
+
+/**
+ * The columns of a row that still wait in the outbox (any pending entry for it). The download
+ * never overwrites them (AD-3): the upload settles them on the server by LWW.
+ */
+export async function pendingColumns(db: Database, table: SyncedTable, rowId: string): Promise<Set<string>> {
+  const rows = await db.getAllAsync<{ columns: string }>(
+    'SELECT columns FROM outbox WHERE "table" = ? AND row_id = ?',
+    [table, rowId],
+  );
+  const names = new Set<string>();
+  for (const row of rows) for (const name of Object.keys(parseColumns(row.columns) ?? {})) names.add(name);
+  return names;
+}

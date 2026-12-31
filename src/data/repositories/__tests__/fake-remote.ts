@@ -2,6 +2,7 @@
 // (`from('user_books')…` reads and `rpc('sync_push')`), with a server that keeps `user_books` and
 // applies entries with LWW per column like the real `sync_push`. Not a test file itself.
 import type { PushEntry } from '../../sync/entry';
+import type { PullSource } from '../../sync/pull';
 import { parsePushResponse, type PushBatch } from '../../sync/push';
 
 export interface RemoteBook {
@@ -28,6 +29,14 @@ export interface FakeRemote {
   client: unknown;
   /** sync_push as the engine calls it (pushBatch over this fake). */
   push: PushBatch;
+  /** The download's reads (Historia 2.5) over this server: by `server_seq`, as PostgREST with RLS. */
+  source: PullSource;
+  /** The last `server_seq` given (global, as the `assign_server_seq` trigger). */
+  seq: number;
+  /** Every `fetchUserBooks` call: `[after, limit]`. */
+  userBookReads: [number, number][];
+  /** Every `fetchBooks` call: the ids asked for. */
+  bookReads: string[][];
 }
 
 type Answer = { data: unknown; error: unknown; status: number };
@@ -44,6 +53,10 @@ export function createFakeRemote(userId: string): FakeRemote {
     push: async () => {
       throw new Error('not ready');
     },
+    source: null as unknown as PullSource,
+    seq: 0,
+    userBookReads: [],
+    bookReads: [],
   };
   const offlineAnswer: Answer = { data: null, error: { message: 'TypeError: Failed to fetch' }, status: 0 };
 
@@ -115,7 +128,7 @@ export function createFakeRemote(userId: string): FakeRemote {
         created_at: entry.columns.created_at,
         client_updated_at: entry.field_clock.status,
         field_clock: { ...entry.field_clock },
-        server_seq: remote.rows.size + 1,
+        server_seq: ++remote.seq,
         deleted_at: entry.columns.deleted_at ?? null,
       });
       return { seq: entry.seq, status: 'applied' };
@@ -130,6 +143,7 @@ export function createFakeRemote(userId: string): FakeRemote {
         applied = true;
       }
     }
+    if (applied) existing.server_seq = ++remote.seq;
     return { seq: entry.seq, status: applied ? 'applied' : 'stale' };
   }
 
@@ -163,6 +177,43 @@ export function createFakeRemote(userId: string): FakeRemote {
     if (answer.error) return { ok: false, error: { code: answer.status === 0 ? 'sync_network' : 'sync_unknown' } };
     const response = parsePushResponse(answer.data);
     return response ? { ok: true, value: response } : { ok: false, error: { code: 'sync_unknown' } };
+  };
+  const offlineError = { ok: false as const, error: { code: 'sync_network' as const } };
+  remote.source = {
+    async fetchUserBooks(user, after, limit) {
+      remote.userBookReads.push([after, limit]);
+      if (remote.offline) return offlineError;
+      const rows = [...remote.rows.values()]
+        .filter((row) => row.user_id === user && Number(row.server_seq) > after)
+        .sort((a, b) => Number(a.server_seq) - Number(b.server_seq))
+        .slice(0, limit)
+        .map((row) => ({ ...row, field_clock: { ...row.field_clock } }));
+      return { ok: true, value: rows };
+    },
+    async fetchBooks(ids) {
+      remote.bookReads.push(ids);
+      if (remote.offline) return offlineError;
+      const rows = ids.flatMap((id) => {
+        const book = remote.books.get(id);
+        return book
+          ? [
+              {
+                id: book.id,
+                isbn13: null,
+                title: book.title,
+                subtitle: null,
+                publisher: null,
+                published_year: book.published_year,
+                page_count: null,
+                cover_url: book.cover_url,
+                language: book.language,
+                book_authors: book.authors.map((name, position) => ({ position, authors: { name } })).reverse(),
+              },
+            ]
+          : [];
+      });
+      return { ok: true, value: rows };
+    },
   };
   return remote;
 }

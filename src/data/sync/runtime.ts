@@ -7,8 +7,15 @@ import { enqueueWrite } from '../db/write-queue';
 import { isAppOutdated } from './app-config';
 import { onConnectivityChange } from './connectivity';
 import { createSyncEngine, type SyncEngine } from './engine';
+import { pullUserBooks } from './pull';
 import { pushBatch } from './push';
-import { markAppOutdated, onAccountDeleted, reportAccountDeleted, setSessionExpired } from './status';
+import {
+  markAppOutdated,
+  onAccountDeleted,
+  reportAccountDeleted,
+  setInitialPull,
+  setSessionExpired,
+} from './status';
 
 let engine: SyncEngine | null = null;
 let starts = 0;
@@ -30,6 +37,19 @@ function wire(): () => void {
     getTarget: getSyncTarget,
     enqueueWrite,
     push: pushBatch,
+    pull: async ({ db, userId }) => {
+      const pulled = await pullUserBooks({
+        db,
+        userId,
+        enqueueWrite,
+        // Downloaded before on this device: its Biblioteca is there already.
+        onCursorRead: (cursor) => {
+          if (cursor !== null) setInitialPull(userId, 'done');
+        },
+      });
+      setInitialPull(userId, pulled.ok ? 'done' : 'failed');
+      return pulled;
+    },
     onAppOutdated: markAppOutdated,
     onAccountDeleted: async (userId) => reportAccountDeleted(userId),
     onSessionExpired: setSessionExpired,
@@ -89,9 +109,10 @@ function wire(): () => void {
 }
 
 /**
- * Starts the upload engine for the whole app (the root layout calls it once): it uploads the
- * signed-in Reader's outbox when they write, when their database opens, when the app comes back to
- * the foreground and when the browser is back online; and handles `account_deleted` by deleting
+ * Starts the sync engine for the whole app (the root layout calls it once): it uploads the
+ * signed-in Reader's outbox and then downloads what changed on the server (Historia 2.5) when they
+ * write, when their database opens, when the app comes back to the foreground and when the browser
+ * is back online; and handles `account_deleted` by deleting
  * the local database and signing out. Returns the function that stops it.
  */
 export function startSync(): () => void {
@@ -107,6 +128,15 @@ export function startSync(): () => void {
       teardown = null;
     }
   };
+}
+
+/**
+ * Syncs again soon, from the shortest wait («Reintentar» after a failed first download). A failed
+ * first download goes back to loading meanwhile.
+ */
+export function retrySync(userId: string): void {
+  setInitialPull(userId, null);
+  engine?.request({ reset: true });
 }
 
 /** Uploads now what is pending, if a Reader's database is open (e.g. before signing out, 2.6). */
