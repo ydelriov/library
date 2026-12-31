@@ -11,7 +11,7 @@ import { TabLockedScreen } from '@/features/session/TabLockedScreen';
 import { useReducedMotion } from '@/ui/accessibility';
 import { useAppFonts } from '@/ui/fonts';
 import { useTheme } from '@/ui/theme';
-import { ToastHost } from '@/ui/Toast';
+import { hideToast, ToastHost } from '@/ui/Toast';
 import { TypographyProvider } from '@/ui/typography';
 
 // Keep the splash screen until the fonts, the stored session and the Reader's consent are read.
@@ -38,6 +38,11 @@ export default function RootLayout() {
   useEffect(() => {
     if (!loading) void SplashScreen.hideAsync();
   }, [loading]);
+
+  // A locked tab shows no Toast: drop the one on screen, so it does not come back later.
+  useEffect(() => {
+    if (tabLocked) hideToast();
+  }, [tabLocked]);
 
   if (loading) return null;
 

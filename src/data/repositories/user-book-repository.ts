@@ -44,7 +44,7 @@ const USER_BOOK_COLUMNS =
   'id, user_id, book_id, status, created_at, client_updated_at, field_clock, server_seq, deleted_at';
 
 /** Copies the Libro and its authors (in order) to the local Catálogo. Not synced: read-only data. */
-async function copyCatalogBook(tx: WriteTransaction, book: CatalogBook): Promise<void> {
+async function copyCatalogBook(tx: WriteTransaction, book: CatalogBook, bookId: string): Promise<void> {
   await tx.db.runAsync(
     `INSERT INTO books (id, isbn13, title, subtitle, publisher, published_year, page_count, cover_url, language)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -58,7 +58,7 @@ async function copyCatalogBook(tx: WriteTransaction, book: CatalogBook): Promise
        cover_url = excluded.cover_url,
        language = excluded.language`,
     [
-      book.id,
+      bookId,
       book.isbn13,
       book.title,
       book.subtitle,
@@ -69,7 +69,7 @@ async function copyCatalogBook(tx: WriteTransaction, book: CatalogBook): Promise
       book.language,
     ],
   );
-  await tx.db.runAsync('DELETE FROM book_authors WHERE book_id = ?', [book.id]);
+  await tx.db.runAsync('DELETE FROM book_authors WHERE book_id = ?', [bookId]);
   const seen = new Set<string>();
   for (const name of book.authors) {
     if (!name.trim()) continue;
@@ -80,7 +80,7 @@ async function copyCatalogBook(tx: WriteTransaction, book: CatalogBook): Promise
       [authorId, name.trim()],
     );
     await tx.db.runAsync('INSERT INTO book_authors (book_id, author_id, position) VALUES (?, ?, ?)', [
-      book.id,
+      bookId,
       authorId,
       seen.size,
     ]);
@@ -89,18 +89,37 @@ async function copyCatalogBook(tx: WriteTransaction, book: CatalogBook): Promise
   tx.touch('books');
 }
 
-/** Writes the Estado of the Reader's row for `bookId`: new, another Estado, or back from removed. */
+/** Ids as stored: trimmed and lowercase (UUIDs compare without case). */
+function normalizeId(id: string): string {
+  return id.trim().toLowerCase();
+}
+
+type CurrentRow = { status: string; deleted_at: string | null } | null;
+
+function readRow(tx: WriteTransaction, id: string): Promise<CurrentRow> {
+  return tx.db.getFirstAsync<{ status: string; deleted_at: string | null }>(
+    'SELECT status, deleted_at FROM user_books WHERE id = ?',
+    [id],
+  );
+}
+
+/** Already in the Biblioteca with this Estado: nothing to write. */
+function isUnchanged(row: CurrentRow, status: ReadingStatus): boolean {
+  return row !== null && row.deleted_at === null && row.status === status;
+}
+
+/**
+ * Writes the Estado of the Reader's row for `bookId` (normalized ids): new, another Estado, or
+ * back from removed. `row` is the current row, read in the same transaction.
+ */
 async function writeStatus(
   tx: WriteTransaction,
   userId: string,
   bookId: string,
+  id: string,
+  row: CurrentRow,
   status: ReadingStatus,
 ): Promise<SaveOutcome> {
-  const id = userBookId(userId, bookId);
-  const row = await tx.db.getFirstAsync<{ status: string; deleted_at: string | null }>(
-    'SELECT status, deleted_at FROM user_books WHERE id = ?',
-    [id],
-  );
   if (!row) {
     await tx.writeRow({
       table: 'user_books',
@@ -127,21 +146,31 @@ export function createLocalUserBookRepository(
   userId: string,
   enqueueWrite: EnqueueWrite = defaultEnqueueWrite,
 ): UserBookRepository {
+  const user = normalizeId(userId);
   return {
     saveBook(book, status) {
       return enqueueWrite(db, async (tx) => {
-        await copyCatalogBook(tx, book);
-        return writeStatus(tx, userId, book.id, status);
+        const bookId = normalizeId(book.id);
+        const id = userBookId(user, bookId);
+        const row = await readRow(tx, id);
+        // Same Estado: no write at all, not even the Catálogo copy (nothing changes, no one is told).
+        if (isUnchanged(row, status)) return { userBookId: id, change: 'unchanged' as const };
+        await copyCatalogBook(tx, book, bookId);
+        return writeStatus(tx, user, bookId, id, row, status);
       });
     },
-    setStatus(bookId, status) {
-      return enqueueWrite(db, (tx) => writeStatus(tx, userId, bookId, status));
+    setStatus(rawBookId, status) {
+      return enqueueWrite(db, async (tx) => {
+        const bookId = normalizeId(rawBookId);
+        const id = userBookId(user, bookId);
+        return writeStatus(tx, user, bookId, id, await readRow(tx, id), status);
+      });
     },
     async getByBookId(bookId) {
       try {
         const row = await db.getFirstAsync<Record<string, unknown>>(
           `SELECT ${USER_BOOK_COLUMNS} FROM user_books WHERE id = ? AND deleted_at IS NULL`,
-          [userBookId(userId, bookId)],
+          [userBookId(user, bookId)],
         );
         return ok(userBookFromRow(row));
       } catch (cause) {
@@ -164,7 +193,7 @@ export function createLocalUserBookRepository(
            FROM user_books ub JOIN books b ON b.id = ub.book_id
            WHERE ub.user_id = ? AND ub.deleted_at IS NULL
            ORDER BY ub.created_at DESC, ub.id`,
-          [userId],
+          [user],
         );
         return ok(rows.flatMap((row) => entryFromRow(row)));
       } catch (cause) {

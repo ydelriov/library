@@ -55,8 +55,6 @@ function outbox(db: NodeTestDatabase) {
   return db.getAllAsync<OutboxRow>('SELECT seq, op, row_id, columns FROM outbox ORDER BY seq', []);
 }
 
-const tick = () => new Promise((resolve) => setTimeout(resolve, 5));
-
 describe.each([
   ['native queue', nativeEnqueueWrite],
   ['web queue', webEnqueueWrite],
@@ -102,11 +100,37 @@ describe.each([
     expect(JSON.parse(entries[1].columns)).toEqual({ status: 'read' });
   });
 
-  it('writes nothing when the Estado does not change', async () => {
+  it('writes nothing when the Estado does not change, not even the Catálogo copy', async () => {
     const { db, repository } = await setup(enqueue);
     await repository.saveBook(BOOK, 'want');
-    expect(await repository.saveBook(BOOK, 'want')).toMatchObject({ ok: true, value: { change: 'unchanged' } });
+    const heard: string[] = [];
+    const offs = [
+      onTableChange('user_books', () => heard.push('user_books')),
+      onTableChange('books', () => heard.push('books')),
+    ];
+    try {
+      const renamed = { ...BOOK, title: 'Otro título' };
+      expect(await repository.saveBook(renamed, 'want')).toMatchObject({ ok: true, value: { change: 'unchanged' } });
+    } finally {
+      for (const off of offs) off();
+    }
+    expect(heard).toEqual([]);
     expect(await outbox(db)).toHaveLength(1);
+    expect(await db.getFirstAsync('SELECT title FROM books', [])).toEqual({ title: BOOK.title });
+  });
+
+  it('stores trimmed lowercase ids, so the same Libro in another case is the same row', async () => {
+    const db: NodeTestDatabase = openNodeDatabase();
+    await migrate(db);
+    const repository = createLocalUserBookRepository(db, ` ${USER.toUpperCase()} `, enqueue);
+    await repository.saveBook({ ...BOOK, id: BOOK.id.toUpperCase() }, 'own');
+    expect(await repository.saveBook(BOOK, 'own')).toMatchObject({ ok: true, value: { change: 'unchanged' } });
+    expect(await db.getAllAsync('SELECT id, user_id, book_id FROM user_books', [])).toEqual([
+      { id: userBookId(USER, BOOK.id), user_id: USER, book_id: BOOK.id },
+    ]);
+    expect(await db.getAllAsync('SELECT id FROM books', [])).toEqual([{ id: BOOK.id }]);
+    const listed = await repository.listLibrary();
+    expect(listed.ok && listed.value.map((entry) => entry.title)).toEqual([BOOK.title]);
   });
 
   it('restores a soft-deleted Libro: op restore, deleted_at null, same row', async () => {
@@ -135,7 +159,6 @@ describe.each([
     const { repository } = await setup(enqueue);
     expect(await repository.listLibrary()).toEqual({ ok: true, value: [] });
     await repository.saveBook(BOOK, 'own');
-    await tick();
     await repository.saveBook(OTHER, 'read');
     const listed = await repository.listLibrary();
     expect(listed.ok).toBe(true);

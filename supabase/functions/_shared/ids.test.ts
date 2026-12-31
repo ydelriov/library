@@ -24,6 +24,11 @@ for (const { userId, bookId, id } of fixture.userBooks) {
 
 Deno.test('userBookId refuses an empty id', () => {
   assert.throws(() => userBookId('', '41149475-6937-55d4-8678-44aaea2d66b2'));
+  assert.throws(() => userBookId('8d3c2f1e-5b6a-4c7d-9e8f-0a1b2c3d4e5f', ' '));
+});
+
+Deno.test('userBookId refuses an id with the separator', () => {
+  assert.throws(() => userBookId('a:b', '41149475-6937-55d4-8678-44aaea2d66b2'));
 });
 
 Deno.test('bookIdFromIsbn13 refuses an ISBN that is not normalized', () => {

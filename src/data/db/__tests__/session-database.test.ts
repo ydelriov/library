@@ -117,6 +117,37 @@ describe('session database', () => {
     expect(version.user_version).toBeGreaterThan(0);
   });
 
+  it('lets a queued write finish before closing at sign-out', async () => {
+    await sessionDatabase.openSessionDatabase(A);
+    const library = await sessionDatabase.getLibraryRepository(A);
+    expect(library).not.toBeNull();
+    const saving = library!.saveBook(
+      {
+        id: '41149475-6937-55d4-8678-44aaea2d66b2',
+        isbn13: '9789584271136',
+        title: 'Lo que no tiene nombre',
+        subtitle: null,
+        authors: ['Piedad Bonnett'],
+        publisher: null,
+        publishedYear: null,
+        pageCount: null,
+        coverUrl: null,
+        language: null,
+      },
+      'own',
+    );
+    const closing = sessionDatabase.closeSessionDatabase();
+    expect(await saving).toMatchObject({ ok: true, value: { change: 'created' } });
+    await closing;
+    expect(mockOpen.opened[0].db.closed).toBe(true);
+    expect(await sessionDatabase.getLibraryRepository(A)).toBeNull();
+
+    // Kept in the file: the next open finds it.
+    await sessionDatabase.openSessionDatabase(A);
+    const reopened = await sessionDatabase.getLibraryRepository(A);
+    expect(await reopened!.listLibrary()).toMatchObject({ ok: true, value: [{ title: 'Lo que no tiene nombre' }] });
+  });
+
   it('opens once for concurrent calls of the same Reader', async () => {
     const [first, second] = await Promise.all([
       sessionDatabase.openSessionDatabase(A),

@@ -22,9 +22,10 @@ export interface Database {
   withTransactionAsync(task: () => Promise<void>): Promise<void>;
   /**
    * iPhone and Android (write-queue.ts): an exclusive transaction on its own connection; `task`
-   * must run every statement on `txn`. Not available on the web.
+   * must run every statement on `txn`. Not available on the web (expo-sqlite throws there), so
+   * optional: only write-queue.ts calls it.
    */
-  withExclusiveTransactionAsync(task: (txn: Database) => Promise<void>): Promise<void>;
+  withExclusiveTransactionAsync?(task: (txn: Database) => Promise<void>): Promise<void>;
 }
 
 /**

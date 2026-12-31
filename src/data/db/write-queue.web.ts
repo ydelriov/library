@@ -7,4 +7,10 @@ export type { OutboxOp, RowWrite, SyncedTable, WriteMutation, WriteTransaction }
  * memory keeps writes one at a time and each runs in `withTransactionAsync` on the only
  * connection. Same behavior as write-queue.ts.
  */
-export const enqueueWrite = createWriteQueue((db, task) => db.withTransactionAsync(() => task(db)));
+const queue = createWriteQueue((db, task) => db.withTransactionAsync(() => task(db)));
+
+/** Queues a write (see write-queue-core.ts). Every local write goes through here. */
+export const enqueueWrite = queue.enqueueWrite;
+
+/** Waits for the queued writes to finish (sign-out closes the database after this). */
+export const drainWrites = queue.drainWrites;

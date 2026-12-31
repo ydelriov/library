@@ -2,7 +2,7 @@
 title: 'Historia 2.3: Guardar un Libro en mi Biblioteca con un Estado'
 type: 'feature'
 created: '2026-12-31'
-status: 'in-progress'
+status: 'in-review'
 baseline_revision: '09bb8734394f844aa11d58fa424886f5c5e54990'
 review_loop_iteration: 0
 followup_review_recommended: false

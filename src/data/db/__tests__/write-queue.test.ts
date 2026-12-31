@@ -3,16 +3,27 @@
 // queue + withTransactionAsync).
 import { onTableChange } from '../change-bus';
 import { migrate } from '../migrate';
-import { enqueueWrite as nativeEnqueueWrite } from '../write-queue';
-import { enqueueWrite as webEnqueueWrite } from '../write-queue.web';
+import { drainWrites as nativeDrainWrites, enqueueWrite as nativeEnqueueWrite } from '../write-queue';
+import { drainWrites as webDrainWrites, enqueueWrite as webEnqueueWrite } from '../write-queue.web';
 import { openNodeDatabase, type NodeTestDatabase } from './node-database';
 
-type Variant = [string, typeof nativeEnqueueWrite, keyof NodeTestDatabase];
+type Variant = [string, typeof nativeEnqueueWrite, keyof NodeTestDatabase, typeof nativeDrainWrites];
 
 const VARIANTS: Variant[] = [
-  ['native (withExclusiveTransactionAsync)', nativeEnqueueWrite, 'withExclusiveTransactionAsync'],
-  ['web (in-memory queue + withTransactionAsync)', webEnqueueWrite, 'withTransactionAsync'],
+  ['native (withExclusiveTransactionAsync)', nativeEnqueueWrite, 'withExclusiveTransactionAsync', nativeDrainWrites],
+  ['web (in-memory queue + withTransactionAsync)', webEnqueueWrite, 'withTransactionAsync', webDrainWrites],
 ];
+
+/** A new row of user_books. */
+function newRow(id: string, status = 'own') {
+  return {
+    table: 'user_books' as const,
+    id,
+    op: 'upsert' as const,
+    insert: { user_id: 'u', book_id: `book-${id}`, created_at: '2026-12-31T00:00:00.000Z' },
+    changes: { status },
+  };
+}
 
 async function database(): Promise<NodeTestDatabase> {
   const db = openNodeDatabase();
@@ -33,7 +44,7 @@ function outbox(db: NodeTestDatabase): Promise<OutboxRow[]> {
   return db.getAllAsync<OutboxRow>('SELECT seq, "table", row_id, op, columns, created_at FROM outbox ORDER BY seq', []);
 }
 
-describe.each(VARIANTS)('enqueueWrite, %s', (_name, enqueueWrite, transactionMethod) => {
+describe.each(VARIANTS)('enqueueWrite, %s', (_name, enqueueWrite, transactionMethod, drainWrites) => {
   it('uses its own kind of transaction', async () => {
     const db = await database();
     const spy = jest.spyOn(db, transactionMethod as 'withTransactionAsync');
@@ -83,7 +94,6 @@ describe.each(VARIANTS)('enqueueWrite, %s', (_name, enqueueWrite, transactionMet
       });
       return tx.now;
     });
-    await new Promise((resolve) => setTimeout(resolve, 5));
     const second = await enqueueWrite(db, async (tx) => {
       await tx.writeRow({ table: 'user_books', id: 'ub-1', op: 'upsert', changes: { status: 'read' } });
       return tx.now;
@@ -220,5 +230,108 @@ describe.each(VARIANTS)('enqueueWrite, %s', (_name, enqueueWrite, transactionMet
     const empty = await enqueueWrite(db, (tx) => tx.writeRow({ table: 'user_books', id: 'x', op: 'upsert', changes: {} }));
     expect(empty.ok).toBe(false);
     expect(await outbox(db)).toEqual([]);
+  });
+
+  it('refuses to change user_id, book_id or created_at of an existing row', async () => {
+    const db = await database();
+    await enqueueWrite(db, (tx) => tx.writeRow(newRow('ub-1')));
+    for (const changes of [{ user_id: 'v' }, { book_id: 'other' }, { created_at: 'x' }] as Record<string, string>[]) {
+      const result = await enqueueWrite(db, (tx) =>
+        tx.writeRow({ table: 'user_books', id: 'ub-1', op: 'upsert', changes }),
+      );
+      expect(result).toMatchObject({ ok: false, error: { code: 'db_write_failed' } });
+    }
+    expect(await outbox(db)).toHaveLength(1);
+  });
+
+  it('keeps operations and deleted_at consistent', async () => {
+    const db = await database();
+    await enqueueWrite(db, (tx) => tx.writeRow(newRow('ub-1')));
+    const attempt = (op: 'upsert' | 'delete' | 'restore', changes: Record<string, string | null>, id = 'ub-1') =>
+      enqueueWrite(db, (tx) => tx.writeRow({ table: 'user_books', id, op, changes }));
+    // An upsert never deletes nor restores; a delete sets deleted_at; a restore clears it.
+    expect((await attempt('upsert', { deleted_at: '2026-12-31T00:00:00.000Z' })).ok).toBe(false);
+    expect((await attempt('upsert', { deleted_at: null })).ok).toBe(false);
+    expect((await attempt('delete', { status: 'read' })).ok).toBe(false);
+    expect((await attempt('delete', { deleted_at: null })).ok).toBe(false);
+    expect((await attempt('restore', { status: 'read' })).ok).toBe(false);
+    expect((await attempt('restore', { deleted_at: '2026-12-31T00:00:00.000Z' })).ok).toBe(false);
+    // Delete and restore need an existing row.
+    expect((await attempt('delete', { deleted_at: '2026-12-31T00:00:00.000Z' }, 'missing')).ok).toBe(false);
+    expect((await attempt('delete', { deleted_at: '2026-12-31T00:00:00.000Z' })).ok).toBe(true);
+    expect((await attempt('restore', { deleted_at: null })).ok).toBe(true);
+    expect((await outbox(db)).map((entry) => entry.op)).toEqual(['upsert', 'delete', 'restore']);
+  });
+
+  it('gives every write a strictly later time, even within the same millisecond', async () => {
+    const db = await database();
+    const now = jest.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-12-31T12:00:00.000Z'));
+    try {
+      const times: string[] = [];
+      for (let index = 0; index < 3; index += 1) {
+        const result = await enqueueWrite(db, async (tx) => tx.now);
+        if (result.ok) times.push(result.value);
+      }
+      expect(times).toHaveLength(3);
+      expect([...times].sort()).toEqual(times);
+      expect(new Set(times).size).toBe(3);
+    } finally {
+      now.mockRestore();
+    }
+  });
+
+  it('drains: waits for every queued write', async () => {
+    const db = await database();
+    let finished = false;
+    void enqueueWrite(db, async (tx) => {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      await tx.writeRow(newRow('ub-1'));
+      finished = true;
+    });
+    await drainWrites();
+    expect(finished).toBe(true);
+    expect(await outbox(db)).toHaveLength(1);
+  });
+});
+
+describe('the native queue without exclusive transactions', () => {
+  it('fails the write instead of running it outside a transaction', async () => {
+    const db = await database();
+    const { withExclusiveTransactionAsync: _unused, ...web } = db;
+    const result = await nativeEnqueueWrite(web as typeof db, (tx) => tx.writeRow(newRow('ub-1')));
+    expect(result).toMatchObject({ ok: false, error: { code: 'db_write_failed' } });
+  });
+});
+
+describe('the web queue on the single connection', () => {
+  it('never lets a profile save land inside another write (profile writes share the queue)', async () => {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports -- the repository under the web queue
+    const { createLocalProfileRepository } = require('../../repositories/profile-repository') as typeof import('../../repositories/profile-repository');
+    const db = await database();
+    const profiles = createLocalProfileRepository(db, webEnqueueWrite);
+    const order: string[] = [];
+    let releaseWrite: () => void = () => {};
+    const slow = webEnqueueWrite(db, async (tx) => {
+      order.push('write begins');
+      await new Promise<void>((resolve) => (releaseWrite = resolve));
+      await tx.writeRow(newRow('ub-1'));
+      order.push('write ends');
+    });
+    const save = profiles
+      .save({
+        id: 'u',
+        country: 'CO',
+        createdAt: 'x',
+        clientUpdatedAt: 'x',
+        fieldClock: {},
+        serverSeq: 1,
+        deletedAt: null,
+      })
+      .then((result) => order.push(`profile ${result.ok ? 'saved' : 'failed'}`));
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    expect(order).toEqual(['write begins']);
+    releaseWrite();
+    await Promise.all([slow, save]);
+    expect(order).toEqual(['write begins', 'write ends', 'profile saved']);
   });
 });

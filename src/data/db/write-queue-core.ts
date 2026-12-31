@@ -57,12 +57,33 @@ function parseClock(value: unknown): Record<string, string> {
   }
 }
 
+/** Columns set once, when the row is created: a later write may never change them. */
+const IMMUTABLE_COLUMNS = ['user_id', 'book_id', 'created_at'];
+
+/** Checks that the operation and the columns agree (AD-3: only `restore` undoes a delete). */
+function checkOperation(write: RowWrite, exists: boolean): void {
+  const touchesDeleted = 'deleted_at' in write.changes || (write.insert !== undefined && 'deleted_at' in write.insert);
+  if (write.op === 'upsert' && touchesDeleted) throw new Error('An upsert may not set deleted_at');
+  if (write.op === 'delete' && typeof write.changes.deleted_at !== 'string') {
+    throw new Error('A delete must set deleted_at');
+  }
+  if (write.op === 'restore' && !('deleted_at' in write.changes && write.changes.deleted_at === null)) {
+    throw new Error('A restore must clear deleted_at');
+  }
+  if (write.op !== 'upsert' && !exists) throw new Error(`A ${write.op} needs an existing row`);
+  if (exists) {
+    const fixed = Object.keys(write.changes).find((name) => IMMUTABLE_COLUMNS.includes(name));
+    if (fixed) throw new Error(`Column cannot change on an existing row: ${fixed}`);
+  }
+}
+
 async function writeRow(db: Database, write: RowWrite, now: string): Promise<void> {
   if (!SYNCED_TABLES.includes(write.table)) throw new Error(`Not a synced table: ${write.table}`);
   const existing = await db.getFirstAsync<{ field_clock: unknown }>(
     `SELECT field_clock FROM ${write.table} WHERE id = ?`,
     [write.id],
   );
+  checkOperation(write, existing !== null);
   // A new row: every column it gets is a change (and goes to the server).
   const written: Record<string, SqlValue> = existing ? { ...write.changes } : { ...write.insert, ...write.changes };
   const names = Object.keys(written);
@@ -95,23 +116,38 @@ async function writeRow(db: Database, write: RowWrite, now: string): Promise<voi
   );
 }
 
+export interface WriteQueue {
+  /** Queues a write: it runs after every write queued before, in one transaction. */
+  enqueueWrite<T>(db: Database, mutation: WriteMutation<T>): Promise<Result<T>>;
+  /** Waits until every write queued so far has finished (before closing the database). */
+  drainWrites(): Promise<void>;
+}
+
 /**
  * The single write queue (AD-2): writes run one after the other, each in one transaction that
  * holds the row, its `field_clock` and its outbox entry, so `outbox.seq` follows the order of the
  * writes. Listeners of the changed tables are told only after COMMIT. A failing write changes
  * nothing (`db_write_failed`) and does not stop the next ones.
  */
-export function createWriteQueue(runTransaction: RunTransaction) {
+export function createWriteQueue(runTransaction: RunTransaction): WriteQueue {
   let tail: Promise<unknown> = Promise.resolve();
+  // Last time issued, in ms: every write gets a strictly later one, even within the same ms or if
+  // the phone's clock goes back, so `field_clock` always orders the writes of this phone.
+  let lastNow = 0;
+  const nextNow = (): string => {
+    const time = Math.max(Date.now(), lastNow + 1);
+    lastNow = time;
+    return new Date(time).toISOString();
+  };
 
-  return function enqueueWrite<T>(db: Database, mutation: WriteMutation<T>): Promise<Result<T>> {
+  function enqueueWrite<T>(db: Database, mutation: WriteMutation<T>): Promise<Result<T>> {
     const run = async (): Promise<Result<T>> => {
       const touched = new Set<LocalTable>();
       let value: T;
       try {
         let result: { value: T } | null = null;
         await runTransaction(db, async (txn) => {
-          const now = new Date().toISOString();
+          const now = nextNow();
           const tx: WriteTransaction = {
             db: txn,
             now,
@@ -136,5 +172,10 @@ export function createWriteQueue(runTransaction: RunTransaction) {
     const next = tail.then(run, run);
     tail = next.catch(() => undefined);
     return next;
+  }
+
+  return {
+    enqueueWrite,
+    drainWrites: () => tail.then(() => undefined),
   };
 }

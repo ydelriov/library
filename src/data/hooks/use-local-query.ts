@@ -30,8 +30,8 @@ function getAccess(): Access {
 
 /**
  * Reads from the signed-in Reader's local database and reads again whenever one of `tables`
- * changes (the change bus). `read` answers null when the database is no longer the Reader's (it
- * stays loading). `key` identifies what is read: a new key reads again at once.
+ * changes (the change bus). `read` answers null when there is no local repository for the Reader
+ * (then `unavailable`). `key` identifies what is read: a new key reads again at once.
  */
 export function useLocalQuery<T>(
   tables: readonly LocalTable[],
@@ -58,7 +58,12 @@ export function useLocalQuery<T>(
       void read(access.userId)
         .catch(() => null)
         .then((result) => {
-          if (!active || current !== latest || !result) return;
+          if (!active || current !== latest) return;
+          // No repository (the database closed or went online meanwhile): say so, never stay empty.
+          if (!result) {
+            setState({ owner, value: { status: 'unavailable' } });
+            return;
+          }
           setState({
             owner,
             value: result.ok ? { status: 'ready', value: result.value } : { status: 'error', code: result.error.code },

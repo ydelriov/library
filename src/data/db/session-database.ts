@@ -14,6 +14,7 @@ import {
 import type { Database } from './database';
 import { migrate } from './migrate';
 import { openReaderDatabase, releaseTabLock } from './open-database';
+import { drainWrites } from './write-queue';
 
 /**
  * `closed`: no Reader (signed out) or not opened yet. `local`: the Reader's SQLite database is open.
@@ -79,6 +80,8 @@ async function closeCurrent(): Promise<void> {
   library = null;
   if (state.mode !== 'closed') publish(CLOSED);
   if (!current) return;
+  // Writes already queued finish (or fail) before the file closes: none is cut in the middle.
+  await drainWrites();
   try {
     await current.closeAsync();
   } catch {

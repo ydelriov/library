@@ -1799,7 +1799,8 @@ describe('Guardar un Libro en mi Biblioteca (Historia 2.3, catalog-lookup simula
       await lookUpFromLibrary(page);
       // Not in the Biblioteca yet: Quiero is offered; the five Estados are radios.
       assert.equal(await statusGroup(page).getByRole('radio').count(), 5);
-      assert.equal(await statusGroup(page).getByRole('radio', { name: 'Quiero' }).getAttribute('aria-checked'), 'true');
+      // Once the saved Estado is known (none yet), Quiero is chosen.
+      await statusGroup(page).locator('[aria-checked="true"]', { hasText: 'Quiero' }).waitFor();
       await statusGroup(page).getByRole('radio', { name: 'Tengo' }).click();
       assert.equal(await statusGroup(page).getByRole('radio', { name: 'Tengo' }).getAttribute('aria-checked'), 'true');
       assert.equal(await statusGroup(page).getByRole('radio', { name: 'Quiero' }).getAttribute('aria-checked'), 'false');

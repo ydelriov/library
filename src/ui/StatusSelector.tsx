@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { useId, useRef } from 'react';
 import { Platform, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import { READING_STATUSES, type ReadingStatus } from '@/domain/reading-status';
@@ -17,36 +17,39 @@ export interface StatusSelectorProps {
   /** The chosen Estado, or null when none is chosen yet. */
   value: ReadingStatus | null;
   onChange: (status: ReadingStatus) => void;
-  /** Web id prefix (the group label's id is `<id>-label`). */
-  id: string;
 }
 
 type Focusable = { focus?: () => void } | null;
 
 const NEXT_KEYS = ['ArrowRight', 'ArrowDown'];
 const PREVIOUS_KEYS = ['ArrowLeft', 'ArrowUp'];
+const LAST = READING_STATUSES.length - 1;
 
 /**
  * Selector de Estado of the Hoja de Resultado (`status-selector`, DESIGN.md § Components): the
  * five Chips de Estado of the Selector (`button` type, 48 high, the Estado's colors) as an
  * accessible radio group, in a row that wraps (one column from 150 % of the font size). The chosen
  * one has a check and a 2 px border of its own text color. On the web the arrows move the choice
- * (and the focus) and only the chosen one is a Tab stop. Choosing does not save: «Guardar» does.
+ * (and the focus), Home and End go to the first and last, and only the chosen one is a Tab stop. Choosing does not save: «Guardar» does.
  */
-export function StatusSelector({ label, labels, value, onChange, id }: StatusSelectorProps) {
+export function StatusSelector({ label, labels, value, onChange }: StatusSelectorProps) {
   const colors = useColors();
   const column = useWindowDimensions().fontScale >= 1.5;
   const refs = useRef<Partial<Record<ReadingStatus, Focusable>>>({});
-  const labelId = `${id}-label`;
+  const labelId = `status-selector-${useId().replace(/[^A-Za-z0-9_-]/g, '')}`;
   // The Tab stop: the chosen Estado, or the first one when none is chosen.
   const tabStop = value ?? READING_STATUSES[0];
 
   const onKeyDown = (event: { key: string; preventDefault: () => void }) => {
-    const step = NEXT_KEYS.includes(event.key) ? 1 : PREVIOUS_KEYS.includes(event.key) ? -1 : 0;
-    if (step === 0) return;
-    event.preventDefault();
     const index = READING_STATUSES.indexOf(tabStop);
-    const next = READING_STATUSES[(index + step + READING_STATUSES.length) % READING_STATUSES.length];
+    let target: number;
+    if (NEXT_KEYS.includes(event.key)) target = (index + 1) % READING_STATUSES.length;
+    else if (PREVIOUS_KEYS.includes(event.key)) target = (index + LAST) % READING_STATUSES.length;
+    else if (event.key === 'Home') target = 0;
+    else if (event.key === 'End') target = LAST;
+    else return;
+    event.preventDefault();
+    const next = READING_STATUSES[target];
     onChange(next);
     refs.current[next]?.focus?.();
   };
@@ -56,14 +59,20 @@ export function StatusSelector({ label, labels, value, onChange, id }: StatusSel
 
   return (
     <View style={styles.container}>
-      <Text variant="meta-strong" nativeID={labelId} {...(Platform.OS === 'web' ? { id: labelId } : {})}>
+      {/* Named once: on the web the group points at this visible label; on the phone the group
+          carries the name and the label is hidden from the screen reader. */}
+      <Text
+        variant="meta-strong"
+        {...(Platform.OS === 'web'
+          ? { id: labelId }
+          : { accessibilityElementsHidden: true, importantForAccessibility: 'no' as const })}
+      >
         {label}
       </Text>
       <View
         role="radiogroup"
         accessibilityRole="radiogroup"
-        accessibilityLabel={label}
-        aria-labelledby={labelId}
+        {...(Platform.OS === 'web' ? { 'aria-labelledby': labelId } : { accessibilityLabel: label })}
         {...webKeys}
         style={[styles.group, column ? styles.column : null]}
       >
