@@ -1,16 +1,32 @@
 ---
 title: 'Historia 2.8: Ficha del libro'
-type: 'feature'
+type: feature
 created: '2026-12-31'
-status: 'in-review'
-baseline_revision: '89e9cb39d2321b42c77ac55365bdb95ac0afee62'
+status: done
+baseline_revision: 89e9cb39d2321b42c77ac55365bdb95ac0afee62
 review_loop_iteration: 0
 followup_review_recommended: false
 context:
-  - '{project-root}/_bmad-output/implementation-artifacts/epic-2-context.md'
-  - '{project-root}/_bmad-output/planning-artifacts/ux-designs/ux-library-2026-12-29/DESIGN.md'
-  - '{project-root}/_bmad-output/planning-artifacts/ux-designs/ux-library-2026-12-29/EXPERIENCE.md'
-deferred: []
+- '{project-root}/_bmad-output/implementation-artifacts/epic-2-context.md'
+- '{project-root}/_bmad-output/planning-artifacts/ux-designs/ux-library-2026-12-29/DESIGN.md'
+- '{project-root}/_bmad-output/planning-artifacts/ux-designs/ux-library-2026-12-29/EXPERIENCE.md'
+deferred:
+- summary: Autor como Enlace a la pantalla de Autor y «Reportar» en el Menú «…».
+  evidence: Épica 9 y Libros comunitarios (2.9/Épica 5).
+  location: src/features/book-detail
+  severity: low
+- summary: Cuadrícula de Tarjetas desde 1024 px que abran la Ficha.
+  evidence: La Biblioteca sigue en lista.
+  location: src/features/library
+  severity: low
+- summary: ISBN con guiones por rangos oficiales.
+  evidence: Solo se separa el prefijo 978/979.
+  location: src/domain/isbn.ts
+  severity: low
+- summary: Probar la Ficha en dispositivos reales.
+  evidence: Solo Jest y Chromium.
+  location: app/(tabs)/libro/[id].tsx
+  severity: medium
 ---
 
 <intent-contract>
@@ -71,6 +87,23 @@ deferred: []
 
 ## Review Triage Log
 
+### 2026-12-31 — Review pass
+- verdicts: 33 findings — high 1, medium 12, low 9, false 0, descriptive 11 (+4 deferred)
+- findings:
+  - `[high]` `[patch]` Fila viva sin copia del Catálogo mostraba «No encontramos» sin poder quitarla (EC) — Ficha mínima con «…».
+  - `[medium]` `[patch]` Sin barra de navegación en la Ficha (coordinador) — ruta oculta dentro de las pestañas, Biblioteca marcada.
+  - `[medium]` `[patch]` ids inválidos daban error con Reintentar inútil (EC) — «No encontramos» sin consultar.
+  - `[medium]` `[patch]` Quitar sin guarda de doble toque, sin progreso, sin Deshacer, fallo sin prueba (BH, EC, VG) — corregido con pruebas.
+  - `[medium]` `[patch]` /agregar?libro= sobrescribía el Estado de un Libro ya guardado (EC) — «Ya está en tu Biblioteca».
+  - `[medium]` `[patch]` Pantallas en blanco mientras cargan (BH) — LoadingIndicator.
+  - `[medium]` `[patch]` Deshacer tras desmontar con datos congelados (EC) — relee la fila.
+  - `[medium]` `[patch]` Cascada a tablas hijas sin prueba; aviso solo de user_books (VG, BH) — pruebas local y online; aviso por tabla.
+  - `[medium]` `[patch]` RLS de Libros quitados sin prueba (BH) — aserción PGlite.
+  - `[medium]` `[patch]` OverflowMenu: flecha arriba, foco de vuelta, aria-expanded (BH) — corregidos con prueba.
+  - `[low]` `[patch]` Pista de la fila, rol sin href, activate con fila abierta; helpers duplicados; gemelo formatIsbn13 sin prueba (BH, EC) — corregidos.
+  - `[low]` `[defer]` Autor como enlace y Reportar; cuadrícula; ISBN por rangos; dispositivos reales.
+  - descriptivos de alineación (IA, 11): sin acción adicional.
+
 ## Design Notes
 
 Slots: `app/libro/[id].tsx` arma `sections = [<BookStatusBlock/>, /* Prestado 3.x */, /* Progreso 5.x */, /* Listas 3.x */, /* Dónde comprarlo 4.x */, /* Notas */]`; cada épica agrega su bloque desde su propia feature sin que `book-detail` la importe.
@@ -84,3 +117,10 @@ Slots: `app/libro/[id].tsx` arma `sections = [<BookStatusBlock/>, /* Prestado 3.
 - `npm run test:functions` -- expected: verdes
 - `npm run test:web` -- expected: verdes
 - `EXPO_OFFLINE=1 npx expo export --platform android` y `--platform ios`, y `npm run web:build` -- expected: compilan
+
+## Auto Run Result
+
+- **Cambio:** Ficha del libro en `app/(tabs)/libro/[id].tsx` compuesta por bloques independientes y slots; datos del Libro, Chip de Estado con Hoja y Deshacer, «Quitar de mi Biblioteca» con confirmación y Deshacer (op delete con cascada a hijos), volver a agregar por restore; dos columnas desde 1024 px con barra/riel visibles.
+- **Revisión:** 1 high, 12 medium y 9 low corregidos; 4 diferidos.
+- **Verificación:** lint, typecheck, `npm test` (874), `test:functions` (148), `test:web` (73), export Android, iOS y web: verdes.
+- **Riesgo residual:** sin prueba en dispositivo real.
