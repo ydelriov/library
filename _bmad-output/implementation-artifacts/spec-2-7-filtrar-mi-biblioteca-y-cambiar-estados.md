@@ -2,7 +2,8 @@
 title: 'Historia 2.7: Filtrar mi Biblioteca y cambiar Estados'
 type: 'feature'
 created: '2026-12-31'
-status: 'draft'
+status: 'in-progress'
+baseline_revision: '1cd84b96f06fad08468c054c22959922f6ddc649'
 review_loop_iteration: 0
 followup_review_recommended: false
 context:
