@@ -8,14 +8,32 @@ export type SyncedTable = 'user_books';
 
 const SYNCED_TABLES: readonly SyncedTable[] = ['user_books'];
 
-/** What an outbox entry asks the server to do with the row (AD-2). */
-export type OutboxOp = 'upsert' | 'delete' | 'restore';
+/** What an outbox entry of a synced row asks the server to do with it (AD-2). */
+export type RowOp = 'upsert' | 'delete' | 'restore';
+
+/**
+ * Entries of the outbox that are not a row change (Historia 2.9): `books`/`submit` sends a Libro
+ * created by hand to `book-submit` (before the `user_books` entries that reference it) and
+ * `covers`/`upload` its photo to Storage (after the submit).
+ */
+export type CommandTable = 'books' | 'covers';
+
+/** Every table an outbox entry may name. */
+export type OutboxTable = SyncedTable | CommandTable;
+
+/** Every operation of an outbox entry. */
+export type OutboxOp = RowOp | 'submit' | 'upload';
+
+/** One outbox entry that is not a row change. Its columns are frozen as they are now. */
+export type CommandEntry =
+  | { table: 'books'; rowId: string; op: 'submit'; columns: Record<string, SqlValue> }
+  | { table: 'covers'; rowId: string; op: 'upload'; columns: Record<string, SqlValue> };
 
 /** One change to a synced row, as the repositories describe it. Column names are `snake_case`. */
 export interface RowWrite {
   table: SyncedTable;
   id: string;
-  op: OutboxOp;
+  op: RowOp;
   /** The columns this write changes and their new values. */
   changes: Record<string, SqlValue>;
   /**
@@ -33,6 +51,8 @@ export interface WriteTransaction {
   now: string;
   /** Writes the row, stamps its changed columns in `field_clock` and adds the outbox entry. */
   writeRow(write: RowWrite): Promise<void>;
+  /** Adds an outbox entry that is not a row change (`books`/`submit`, `covers`/`upload`). */
+  addCommand(entry: CommandEntry): Promise<void>;
   /** Marks a local-only table as changed (e.g. the Catálogo copy), to tell its listeners. */
   touch(table: LocalTable): void;
 }
@@ -77,8 +97,13 @@ function checkOperation(write: RowWrite, exists: boolean): void {
   }
 }
 
-async function writeRow(db: Database, write: RowWrite, now: string): Promise<void> {
-  if (!SYNCED_TABLES.includes(write.table)) throw new Error(`Not a synced table: ${write.table}`);
+async function writeRow(
+  db: Database,
+  write: RowWrite,
+  now: string,
+  syncedTables: readonly string[],
+): Promise<void> {
+  if (!syncedTables.includes(write.table)) throw new Error(`Not a synced table: ${write.table}`);
   const existing = await db.getFirstAsync<{ field_clock: unknown }>(
     `SELECT field_clock FROM ${write.table} WHERE id = ?`,
     [write.id],
@@ -116,6 +141,17 @@ async function writeRow(db: Database, write: RowWrite, now: string): Promise<voi
   );
 }
 
+const COMMANDS: Record<CommandTable, OutboxOp> = { books: 'submit', covers: 'upload' };
+
+async function addCommand(db: Database, entry: CommandEntry, now: string): Promise<void> {
+  if (COMMANDS[entry.table] !== entry.op) throw new Error(`Not an outbox command: ${entry.table}/${entry.op}`);
+  if (!entry.rowId) throw new Error('An outbox command needs a row id');
+  await db.runAsync(
+    'INSERT INTO outbox ("table", row_id, op, columns, created_at) VALUES (?, ?, ?, ?, ?)',
+    [entry.table, entry.rowId, entry.op, JSON.stringify(entry.columns), now],
+  );
+}
+
 export interface WriteQueue {
   /** Queues a write: it runs after every write queued before, in one transaction. */
   enqueueWrite<T>(db: Database, mutation: WriteMutation<T>): Promise<Result<T>>;
@@ -129,7 +165,11 @@ export interface WriteQueue {
  * writes. Listeners of the changed tables are told only after COMMIT. A failing write changes
  * nothing (`db_write_failed`) and does not stop the next ones.
  */
-export function createWriteQueue(runTransaction: RunTransaction): WriteQueue {
+export function createWriteQueue(
+  runTransaction: RunTransaction,
+  /** The tables it may write: SYNCED_TABLES (tests add a child table of `user_books`). */
+  syncedTables: readonly string[] = SYNCED_TABLES,
+): WriteQueue {
   let tail: Promise<unknown> = Promise.resolve();
   // Last time issued, in ms: every write gets a strictly later one, even within the same ms or if
   // the phone's clock goes back, so `field_clock` always orders the writes of this phone.
@@ -152,8 +192,12 @@ export function createWriteQueue(runTransaction: RunTransaction): WriteQueue {
             db: txn,
             now,
             writeRow: async (write) => {
-              await writeRow(txn, write, now);
+              await writeRow(txn, write, now, syncedTables);
               touched.add(write.table);
+              touched.add('outbox');
+            },
+            addCommand: async (entry) => {
+              await addCommand(txn, entry, now);
               touched.add('outbox');
             },
             touch: (table) => {

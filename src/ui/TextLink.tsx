@@ -11,11 +11,13 @@ export interface TextLinkProps {
   role?: 'link' | 'button';
   /** Not usable now (e.g. a sign-in is running): announced as disabled and drawn in `ink-secondary`. */
   disabled?: boolean;
+  /** Web id of the text that says why it is disabled (`aria-describedby`). */
+  describedBy?: string;
   onPress: () => void;
 }
 
 /** Enlace (DESIGN.md): underlined `accent` text, 48 high touch target, keyboard focus ring. */
-export function TextLink({ label, hint, role = 'link', disabled = false, onPress }: TextLinkProps) {
+export function TextLink({ label, hint, role = 'link', disabled = false, describedBy, onPress }: TextLinkProps) {
   const colors = useColors();
   return (
     <Pressable
@@ -23,6 +25,7 @@ export function TextLink({ label, hint, role = 'link', disabled = false, onPress
       accessibilityLabel={label}
       accessibilityHint={hint}
       accessibilityState={{ disabled }}
+      aria-describedby={describedBy}
       disabled={disabled}
       onPress={onPress}
       style={({ pressed, focused }: FocusableState) => [

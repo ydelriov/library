@@ -16,13 +16,15 @@ export interface EmptyStateProps {
   level?: 2 | 3;
   /** The action that solves it (Botón primario). */
   action?: { label: string; hint?: string; onPress: () => void };
+  /** A second way (Botón secundario under the action), e.g. «Escanear código ISBN» on the phone. */
+  secondaryAction?: { label: string; hint?: string; onPress: () => void };
 }
 
 /**
  * Estado vacío (DESIGN.md / EXPERIENCE.md): a minimal book outline with a dashed `accent` stroke in
  * a soft halo (the lamp halo by night), a headline, a short text and one primary action.
  */
-export function EmptyState({ title, body, level = 2, action }: EmptyStateProps) {
+export function EmptyState({ title, body, level = 2, action, secondaryAction }: EmptyStateProps) {
   const { colors, elevation, dark } = useTheme();
   // From 1024 px the side rail already shows the yellow Agregar: one primary button per screen.
   const wide = useWideLayout();
@@ -68,6 +70,16 @@ export function EmptyState({ title, body, level = 2, action }: EmptyStateProps) 
           variant={wide ? 'secondary' : 'primary'}
           align={wide ? 'start' : 'stretch'}
           onPress={action.onPress}
+          style={wide ? styles.actionWide : styles.action}
+        />
+      ) : null}
+      {secondaryAction ? (
+        <Button
+          label={secondaryAction.label}
+          hint={secondaryAction.hint}
+          variant="secondary"
+          align={wide ? 'start' : 'stretch'}
+          onPress={secondaryAction.onPress}
           style={wide ? styles.actionWide : styles.action}
         />
       ) : null}

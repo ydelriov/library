@@ -1,5 +1,5 @@
 {
-  "description": "Casos compartidos de normalización de ISBN (AD-6). Los corren src/domain/__tests__/isbn.test.ts (Jest) y supabase/functions/_shared/isbn.test.ts (Deno). expected = ISBN-13 normalizado, o null si no es válido.",
+  "description": "Casos compartidos de normalización de ISBN (AD-6). Los corren src/domain/__tests__/isbn.test.ts (Jest) y supabase/functions/_shared/isbn.test.ts (Deno). expected = ISBN-13 normalizado, o null si no es válido. format = formatIsbn13 (Ficha del libro): entrada → texto mostrado.",
   "cases": [
     {
       "input": "9780306406157",
@@ -170,6 +170,28 @@
       "input": "cien años de soledad",
       "expected": null,
       "why": "texto"
+    }
+  ],
+  "format": [
+    {
+      "input": "9789584271136",
+      "expected": "978-9584271136",
+      "why": "ISBN-13 con prefijo 978"
+    },
+    {
+      "input": "9791032305690",
+      "expected": "979-1032305690",
+      "why": "ISBN-13 con prefijo 979"
+    },
+    {
+      "input": "978-0-306-40615-7",
+      "expected": "978-0-306-40615-7",
+      "why": "sin normalizar: igual"
+    },
+    {
+      "input": "9780306406158",
+      "expected": "9780306406158",
+      "why": "dígito de control inválido: igual"
     }
   ]
 }

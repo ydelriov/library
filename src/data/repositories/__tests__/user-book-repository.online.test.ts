@@ -5,7 +5,9 @@ import type { CatalogBook } from '@/domain/catalog';
 import { userBookId } from '@/domain/ids';
 
 import { onTableChange } from '../../db/change-bus';
+import type { SyncedTable } from '../../db/write-queue-core';
 import { getSyncFlags, onAccountDeleted, resetSyncFlags } from '../../sync/status';
+import type { SubmitBook } from '../../sync/submit';
 import { createOnlineUserBookRepository } from '../user-book-repository.online';
 import { createFakeRemote, type FakeRemote } from './fake-remote';
 
@@ -106,9 +108,115 @@ describe('createOnlineUserBookRepository', () => {
 
     remote.rows.get(ROW)!.deleted_at = '2026-12-31T11:00:00.000Z';
     expect(await repo.getByBookId(BOOK.id)).toEqual({ ok: true, value: null });
+    // setStatus never restores (nor creates): only an existing row changes.
+    expect(await repo.setStatus(BOOK.id, 'own')).toMatchObject({ ok: false, error: { code: 'library_row_missing' } });
+    expect(remote.pushes).toHaveLength(2);
     clock += 1000;
     expect(await repo.saveBook(BOOK, 'own')).toMatchObject({ ok: true, value: { change: 'restored' } });
     expect(remote.pushes[2][0]).toMatchObject({ op: 'restore', columns: { status: 'own', deleted_at: null } });
+  });
+
+  it('removes a Libro with one delete entry (Historia 2.8), and adding it again restores the same row', async () => {
+    const repo = repository();
+    await repo.saveBook(BOOK, 'read');
+    clock += 1000;
+    const heard: string[] = [];
+    const off = onTableChange('user_books', () => heard.push('user_books'));
+    try {
+      expect(await repo.removeFromLibrary(BOOK.id)).toEqual({ ok: true, value: { userBookId: ROW, change: 'removed' } });
+    } finally {
+      off();
+    }
+    expect(heard).toEqual(['user_books']);
+    const at = '2026-12-31T10:00:01.000Z';
+    expect(remote.pushes[1]).toEqual([
+      { seq: 1, table: 'user_books', row_id: ROW, op: 'delete', columns: { deleted_at: at }, field_clock: { deleted_at: at } },
+    ]);
+    expect(remote.rows.get(ROW)!.deleted_at).toBe(at);
+    expect(await repo.getByBookId(BOOK.id)).toEqual({ ok: true, value: null });
+    expect(await repo.listLibrary()).toEqual({ ok: true, value: [] });
+    // Already removed: nothing is sent.
+    expect(await repo.removeFromLibrary(BOOK.id)).toMatchObject({ ok: false, error: { code: 'library_row_missing' } });
+    expect(remote.pushes).toHaveLength(2);
+
+    clock += 1000;
+    expect(await repo.saveBook(BOOK, 'want')).toEqual({ ok: true, value: { userBookId: ROW, change: 'restored' } });
+    expect(remote.pushes[2]).toEqual([
+      expect.objectContaining({ row_id: ROW, op: 'restore', columns: { status: 'want', deleted_at: null } }),
+    ]);
+    expect(remote.rows.size).toBe(1);
+    expect(await repo.getByBookId(BOOK.id)).toMatchObject({ ok: true, value: { id: ROW, status: 'want' } });
+  });
+
+  it('removing fails with sync_network without connection, and the Libro stays', async () => {
+    await repository().saveBook(BOOK, 'own');
+    remote.offline = true;
+    expect(await repository().removeFromLibrary(BOOK.id)).toMatchObject({ ok: false, error: { code: 'sync_network' } });
+    remote.offline = false;
+    expect(remote.rows.get(ROW)!.deleted_at).toBeNull();
+  });
+
+  it('removes the live children in the same batch, first; a rejected entry fails the removal', async () => {
+    const CHILD = 'test_children' as SyncedTable;
+    const children = new Map<string, { id: string; field_clock: Record<string, string> } & Record<string, unknown>>();
+    remote.children.set(CHILD, children);
+    const repo = createOnlineUserBookRepository(USER, { now: () => clock, childTables: [CHILD] });
+    await repo.saveBook(BOOK, 'own');
+    children.set('child-live', { id: 'child-live', user_id: USER, user_book_id: ROW, deleted_at: null, field_clock: {} });
+    children.set('child-gone', { id: 'child-gone', user_id: USER, user_book_id: ROW, deleted_at: 'x', field_clock: {} });
+    const heard: string[] = [];
+    const offs = [
+      onTableChange('user_books', () => heard.push('user_books')),
+      onTableChange(CHILD as never, () => heard.push(CHILD)),
+    ];
+    clock += 1000;
+    remote.rejectSeq = 2;
+    try {
+      expect(await repo.removeFromLibrary(BOOK.id)).toMatchObject({ ok: false, error: { code: 'sync_rejected' } });
+    } finally {
+      for (const off of offs) off();
+    }
+    expect(remote.pushes[1].map((entry) => [entry.seq, entry.table, entry.row_id, entry.op])).toEqual([
+      [1, CHILD, 'child-live', 'delete'],
+      [2, 'user_books', ROW, 'delete'],
+    ]);
+    expect(remote.rows.get(ROW)!.deleted_at).toBeNull();
+    // The child's removal may have landed: every table of the batch is read again.
+    expect(heard.sort()).toEqual([CHILD, 'user_books']);
+
+    remote.rejectSeq = null;
+    clock += 1000;
+    expect(await repo.removeFromLibrary(BOOK.id)).toMatchObject({ ok: true, value: { change: 'removed' } });
+    // The child removed earlier was already gone: only the row goes this time.
+    expect(remote.pushes[2].map((entry) => [entry.table, entry.row_id])).toEqual([['user_books', ROW]]);
+    expect(remote.rows.get(ROW)!.deleted_at).toBe(remote.pushes[2][0].columns.deleted_at);
+  });
+
+  it('a link that is not an id reads as nothing, without asking the server', async () => {
+    expect(await repository().getByBookId('not:an-id')).toEqual({ ok: true, value: null });
+    expect(await repository().removeFromLibrary('')).toMatchObject({ ok: false, error: { code: 'library_row_missing' } });
+    expect(remote.pushes).toHaveLength(0);
+  });
+
+  it('reads a Libro of the Catálogo from the server, or null', async () => {
+    expect(await repository().getCatalogBook(BOOK.id)).toEqual({
+      ok: true,
+      value: {
+        id: BOOK_ID,
+        isbn13: null,
+        title: BOOK.title,
+        subtitle: null,
+        authors: ['Héctor Abad Faciolince', 'Piedad Bonnett'],
+        publisher: null,
+        publishedYear: 2013,
+        pageCount: null,
+        coverUrl: 'https://books.example/c.jpg',
+        language: 'es',
+        moderationStatus: null,
+        createdBy: null,
+      },
+    });
+    expect(await repository().getCatalogBook('00000000-0000-5000-8000-000000000000')).toEqual({ ok: true, value: null });
   });
 
   it('fails with sync_network without connection, and writes nothing', async () => {
@@ -162,5 +270,123 @@ describe('createOnlineUserBookRepository', () => {
       off();
     }
     expect(deleted).toEqual([USER]);
+  });
+});
+
+describe('creating a Libro by hand online (Historia 2.9)', () => {
+  const INPUT = { title: 'Cartas', authors: ['Ana Pérez'], publisher: null, isbn13: '9786287641013', pageCount: null };
+  const PHOTO = 'data:image/jpeg;base64,/9j/';
+
+  function online(options: {
+    submit?: SubmitBook;
+    owner?: string | null;
+    upload?: 'uploaded' | 'rejected' | 'offline';
+  } = {}) {
+    const calls: string[] = [];
+    const repo = createOnlineUserBookRepository(USER, {
+      now: () => clock,
+      push: async (entries) => {
+        calls.push('push');
+        return remote.push(entries);
+      },
+      submit:
+        options.submit ??
+        (async (request) => {
+          calls.push('submit');
+          return {
+            ok: true,
+            value: {
+              kind: 'accepted',
+              book: {
+                id: request.id,
+                isbn13: request.isbn,
+                title: request.title,
+                subtitle: null,
+                authors: request.authors,
+                publisher: null,
+                publishedYear: null,
+                pageCount: null,
+                coverUrl: null,
+                language: null,
+                moderationStatus: options.owner === null ? 'approved' : 'pending',
+                createdBy: options.owner === undefined ? USER : options.owner,
+              },
+            },
+          };
+        }),
+      upload: async () => {
+        calls.push('upload');
+        if (options.upload === 'offline') return { ok: false, error: { code: 'sync_network' } };
+        return { ok: true, value: options.upload ?? 'uploaded' };
+      },
+    });
+    return { repo, calls };
+  }
+
+  it('calls book-submit, then sync_push, then uploads the photo and sends the Libro again with it', async () => {
+    const { repo, calls } = online();
+    const created = await repo.createCommunityBook(INPUT, 'own', PHOTO);
+    expect(created).toMatchObject({ ok: true, value: { change: 'created', coverFailed: false } });
+    expect(calls).toEqual(['submit', 'push', 'upload', 'submit']);
+    expect([...remote.rows.values()].map((row) => row.status)).toEqual(['own']);
+  });
+
+  it('a photo that could not be uploaded leaves the Libro saved, and says so', async () => {
+    const { repo } = online({ upload: 'offline' });
+    expect(await repo.createCommunityBook(INPUT, 'want', PHOTO)).toMatchObject({ ok: true, value: { coverFailed: true } });
+  });
+
+  it('an existing Libro that is not the Reader’s gets no photo, and the Reader is told', async () => {
+    const { repo, calls } = online({ owner: null });
+    expect(await repo.createCommunityBook(INPUT, 'want', PHOTO)).toMatchObject({ ok: true, value: { coverFailed: true } });
+    expect(calls).toEqual(['submit', 'push']);
+  });
+
+  it('without ISBN, a retry uses the same id (never a second Libro)', async () => {
+    const ids: string[] = [];
+    let first = true;
+    const { repo } = online({
+      submit: async (request) => {
+        ids.push(request.id);
+        if (first) {
+          first = false;
+          return { ok: false, error: { code: 'sync_network' } };
+        }
+        return { ok: true, value: { kind: 'accepted', book: { id: request.id, isbn13: null, title: 'x', subtitle: null, authors: [], publisher: null, publishedYear: null, pageCount: null, coverUrl: null, language: null } } };
+      },
+    });
+    const input = { ...INPUT, isbn13: null, id: '0190f5b4-0000-7000-8000-0000000000aa' };
+    await repo.createCommunityBook(input, 'want', null);
+    await repo.createCommunityBook(input, 'want', null);
+    expect(ids).toEqual([input.id, input.id]);
+  });
+
+  it('another Reader’s Libro in review, or too many today: says so, nothing written', async () => {
+    const review = online({ submit: async () => ({ ok: true, value: { kind: 'waiting', code: 'book_in_review' } }) });
+    expect(await review.repo.createCommunityBook(INPUT, 'want', null)).toMatchObject({
+      ok: false,
+      error: { code: 'book_in_review' },
+    });
+    const limited = online({ submit: async () => ({ ok: true, value: { kind: 'waiting', code: 'rate_limited' } }) });
+    expect(await limited.repo.createCommunityBook(INPUT, 'want', null)).toMatchObject({
+      ok: false,
+      error: { code: 'book_rate_limited' },
+    });
+    expect(remote.rows.size).toBe(0);
+  });
+
+  it('a refused Libro is book_rejected and nothing is written; no connection is sync_network', async () => {
+    const refused = online({ submit: async () => ({ ok: true, value: { kind: 'rejected', code: 'book_unavailable' } }) });
+    expect(await refused.repo.createCommunityBook(INPUT, 'want', null)).toMatchObject({
+      ok: false,
+      error: { code: 'book_rejected' },
+    });
+    const offline = online({ submit: async () => ({ ok: false, error: { code: 'sync_network' } }) });
+    expect(await offline.repo.createCommunityBook(INPUT, 'want', null)).toMatchObject({
+      ok: false,
+      error: { code: 'sync_network' },
+    });
+    expect(refused.calls).toEqual([]);
+    expect(remote.rows.size).toBe(0);
   });
 });

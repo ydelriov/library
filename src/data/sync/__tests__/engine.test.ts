@@ -11,6 +11,7 @@ import { enqueueWrite as webEnqueueWrite } from '../../db/write-queue.web';
 import { createFakeRemote, type FakeRemote } from '../../repositories/__tests__/fake-remote';
 import { createLocalUserBookRepository } from '../../repositories/user-book-repository';
 import { createSyncEngine, type SyncEngineOptions } from '../engine';
+import { pullUserBooks } from '../pull';
 import type { PushEntry } from '../entry';
 import type { PushResponse } from '../push';
 
@@ -400,5 +401,188 @@ describe.each(VARIANTS)('sync engine, %s', (_name, enqueueWrite) => {
     expect(Object.keys(merged.field_clock)).toEqual(expect.arrayContaining(['status', 'deleted_at']));
     expect(await outboxSeqs(phoneA)).toEqual([]);
     expect(await outboxSeqs(phoneB)).toEqual([]);
+  });
+});
+
+describe.each(VARIANTS)('sync engine with the download (Historia 2.5), %s', (_name, enqueueWrite) => {
+  let remote: FakeRemote;
+  let timers: ReturnType<typeof manualTimers>;
+
+  beforeEach(() => {
+    remote = createFakeRemote(USER);
+    timers = manualTimers();
+  });
+
+  /** A phone of the Reader: its own database and engine, against the same server. */
+  async function phone(options: Partial<SyncEngineOptions> = {}) {
+    const db = await database();
+    const order: string[] = [];
+    const tracked: [string, Record<string, unknown>][] = [];
+    const sync = createSyncEngine({
+      getTarget: () => ({ db, userId: USER }),
+      enqueueWrite,
+      push: async (entries) => {
+        order.push('push');
+        return remote.push(entries);
+      },
+      pull: (target) => {
+        order.push('pull');
+        return pullUserBooks({ db: target.db, userId: target.userId, enqueueWrite, source: remote.source });
+      },
+      onAppOutdated: () => {},
+      onAccountDeleted: async () => {},
+      track: ((event: string, properties: Record<string, unknown>) => tracked.push([event, properties])) as never,
+      setTimer: timers.setTimer,
+      clearTimer: timers.clearTimer,
+      random: () => 1,
+      ...options,
+    });
+    return { db, sync, order, tracked, repo: createLocalUserBookRepository(db, USER, enqueueWrite) };
+  }
+
+  async function row(db: NodeTestDatabase) {
+    return db.getFirstAsync<{ status: string; deleted_at: string | null }>('SELECT status, deleted_at FROM user_books', []);
+  }
+
+  it('uploads first and then downloads, also with an empty outbox', async () => {
+    const a = await phone();
+    expect(await a.sync.flush()).toBe('idle');
+    expect(a.order).toEqual(['pull']);
+    await a.repo.saveBook(book(1), 'want');
+    expect(await a.sync.flush()).toBe('done');
+    expect(a.order).toEqual(['pull', 'push', 'pull']);
+  });
+
+  it('brings what another phone uploaded', async () => {
+    const a = await phone();
+    const b = await phone();
+    await a.repo.saveBook(book(1), 'own');
+    remote.books.set(book(1).id, {
+      id: book(1).id,
+      title: 'Libro 1',
+      published_year: null,
+      cover_url: null,
+      language: 'es',
+      authors: ['Autora'],
+    });
+    await a.sync.flush();
+    expect(await b.sync.flush()).toBe('done');
+    const library = await b.repo.listLibrary();
+    expect(library.ok && library.value.map((entry) => [entry.title, entry.userBook.status, entry.authors])).toEqual([
+      ['Libro 1', 'own', ['Autora']],
+    ]);
+    expect(await outboxSeqs(b.db)).toEqual([]);
+  });
+
+  it('treats a failed download like a failed upload: sync_failed once, retry with a wait', async () => {
+    const a = await phone();
+    remote.offline = true;
+    expect(await a.sync.flush()).toBe('failed');
+    expect(a.tracked).toEqual([['sync_failed', { error_code: 'sync_network' }]]);
+    expect(timers.delays()).toEqual([2000]);
+    remote.offline = false;
+    timers.runAll();
+    await a.sync.flush();
+    expect(a.sync.failures()).toBe(0);
+  });
+
+  it('stops on sync_session from the download until a reset', async () => {
+    const expired: boolean[] = [];
+    const a = await phone({
+      pull: async () => ({ ok: false, error: { code: 'sync_session' } }),
+      onSessionExpired: (value) => expired.push(value),
+    });
+    expect(await a.sync.flush()).toBe('session_expired');
+    expect(expired).toEqual([true]);
+    expect(timers.delays()).toEqual([]);
+  });
+
+  it('tells how each run ended for the first download, only for the current Reader', async () => {
+    const ends: [string, unknown][] = [];
+    const a = await phone({ onRunEnd: (userId, end) => ends.push([userId, end]) });
+    await a.sync.flush();
+    expect(ends).toEqual([[USER, { outcome: 'idle', downloaded: true, code: null }]]);
+
+    // The upload fails first: no download in that run.
+    await a.repo.saveBook(book(1), 'want');
+    remote.offline = true;
+    await a.sync.flush();
+    expect(ends.at(-1)).toEqual([USER, { outcome: 'failed', downloaded: false, code: 'sync_network' }]);
+
+    remote.offline = false;
+    remote.code = 'app_outdated';
+    await a.sync.flush();
+    expect(ends.at(-1)).toEqual([USER, { outcome: 'app_outdated', downloaded: false, code: 'app_outdated' }]);
+
+    // Signed out during the run: nothing is said.
+    const quiet: unknown[] = [];
+    const db = await database();
+    let target: { db: NodeTestDatabase; userId: string } | null = { db, userId: USER };
+    const b = createSyncEngine({
+      getTarget: () => target,
+      enqueueWrite,
+      push: remote.push,
+      pull: async () => {
+        target = null;
+        return { ok: true, value: { pulled: 0, skipped: 0 } };
+      },
+      onAppOutdated: () => {},
+      onAccountDeleted: async () => {},
+      onRunEnd: (...args) => quiet.push(args),
+      setTimer: timers.setTimer,
+      clearTimer: timers.clearTimer,
+    });
+    await b.flush();
+    expect(quiet).toEqual([]);
+  });
+
+  it('says whether a request will start a run', async () => {
+    const a = await phone({ pull: async () => ({ ok: false, error: { code: 'sync_session' } }) });
+    expect(a.sync.request()).toBe(true);
+    timers.runAll();
+    await a.sync.flush();
+    // Waiting for a reset after an expired session.
+    expect(a.sync.request()).toBe(false);
+    expect(a.sync.request({ reset: true })).toBe(true);
+    a.sync.stop();
+    expect(a.sync.request({ reset: true })).toBe(false);
+  });
+
+  it('two phones changing different columns offline both end with both changes', async () => {
+    const a = await phone();
+    const b = await phone();
+    remote.books.set(book(1).id, {
+      id: book(1).id,
+      title: 'Libro 1',
+      published_year: null,
+      cover_url: null,
+      language: 'es',
+      authors: ['Autora'],
+    });
+    await a.repo.saveBook(book(1), 'want');
+    await a.sync.flush();
+    await b.sync.flush();
+    expect(await row(b.db)).toEqual({ status: 'want', deleted_at: null });
+
+    // Offline: phone A changes the Estado, phone B removes the Libro.
+    await a.repo.setStatus(book(1).id, 'read');
+    const rowId = [...remote.rows.keys()][0];
+    await enqueueWrite(b.db, (tx) =>
+      tx.writeRow({ table: 'user_books', id: rowId, op: 'delete', changes: { deleted_at: tx.now } }),
+    );
+
+    // Back online, in any order; each syncs once more to bring the other's change.
+    await b.sync.flush();
+    await a.sync.flush();
+    await b.sync.flush();
+    for (const db of [a.db, b.db]) {
+      const merged = await row(db);
+      expect(merged?.status).toBe('read');
+      expect(typeof merged?.deleted_at).toBe('string');
+      expect(await outboxSeqs(db)).toEqual([]);
+    }
+    const server = remote.rows.get(rowId)!;
+    expect(server.status).toBe('read');
+    expect(typeof server.deleted_at).toBe('string');
   });
 });

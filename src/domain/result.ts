@@ -14,6 +14,8 @@ export const APP_ERROR_CODES = [
   'catalog_network',
   'catalog_session',
   'catalog_unknown',
+  'catalog_invalid_query',
+  'catalog_aborted',
   'consent_network',
   'consent_unknown',
   'db_unavailable',
@@ -26,6 +28,12 @@ export const APP_ERROR_CODES = [
   'sync_rejected',
   'app_outdated',
   'account_deleted',
+  'library_row_missing',
+  'book_rejected',
+  'book_in_review',
+  'book_rate_limited',
+  'cover_permission',
+  'cover_failed',
 ] as const;
 
 export type AppErrorCode = (typeof APP_ERROR_CODES)[number];

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState, type ComponentRef } from 'react';
 import {
   Platform,
   StyleSheet,
@@ -8,6 +8,7 @@ import {
   type TextInputProps,
 } from 'react-native';
 
+import { IconButton } from './IconButton';
 import { Icon } from './icons/Icon';
 import { Text } from './Text';
 import { focusStyles, useColors } from './theme';
@@ -36,6 +37,13 @@ export interface TextFieldProps {
   onBlur?: () => void;
   /** Base for the ids that tie the label and the error to the field on the web. */
   id: string;
+  /**
+   * A Botón de ícono after the field while it has text («Borrar búsqueda»): empties it with
+   * `onChangeText('')` and gives the focus back to the field.
+   */
+  clearLabel?: string;
+  /** Takes the focus when it appears (and opens the keyboard on the phone). */
+  autoFocus?: boolean;
 }
 
 /**
@@ -58,7 +66,10 @@ export function TextField({
   onSubmit,
   onBlur,
   id,
+  clearLabel,
+  autoFocus,
 }: TextFieldProps) {
+  const input = useRef<ComponentRef<typeof TextInput>>(null);
   const colors = useColors();
   const settings = useTypography();
   const [focused, setFocused] = useState(false);
@@ -78,40 +89,55 @@ export function TextField({
       <Text variant="meta" weight="600" nativeID={labelId}>
         {label}
       </Text>
-      <TextInput
-        nativeID={id}
-        value={value}
-        onChangeText={onChangeText}
-        placeholder={placeholder}
-        placeholderTextColor={colors.inkSecondary}
-        keyboardType={keyboardType}
-        inputMode={inputMode}
-        returnKeyType={returnKeyType}
-        autoCapitalize={autoCapitalize}
-        autoCorrect={autoCorrect}
-        autoComplete={autoComplete}
-        spellCheck={autoCorrect}
-        accessibilityLabel={label}
-        accessibilityLabelledBy={labelId}
-        accessibilityHint={error ?? help}
-        onSubmitEditing={onSubmit}
-        onFocus={() => setFocused(true)}
-        onBlur={() => {
-          setFocused(false);
-          onBlur?.();
-        }}
-        {...web}
-        style={[
-          fontStyle('body', settings),
-          styles.input,
-          {
-            color: colors.ink,
-            backgroundColor: colors.surface,
-            borderColor: error ? colors.error : colors.fieldBorder,
-          },
-          focused && Platform.OS === 'web' ? [focusStyles.ring, { outlineColor: colors.focusRing }] : null,
-        ]}
-      />
+      <View style={styles.row}>
+        <TextInput
+          ref={input}
+          autoFocus={autoFocus}
+          nativeID={id}
+          value={value}
+          onChangeText={onChangeText}
+          placeholder={placeholder}
+          placeholderTextColor={colors.inkSecondary}
+          keyboardType={keyboardType}
+          inputMode={inputMode}
+          returnKeyType={returnKeyType}
+          autoCapitalize={autoCapitalize}
+          autoCorrect={autoCorrect}
+          autoComplete={autoComplete}
+          spellCheck={autoCorrect}
+          accessibilityLabel={label}
+          accessibilityLabelledBy={labelId}
+          accessibilityHint={error ?? help}
+          onSubmitEditing={onSubmit}
+          onFocus={() => setFocused(true)}
+          onBlur={() => {
+            setFocused(false);
+            onBlur?.();
+          }}
+          {...web}
+          style={[
+            fontStyle('body', settings),
+            styles.input,
+            {
+              color: colors.ink,
+              backgroundColor: colors.surface,
+              borderColor: error ? colors.error : colors.fieldBorder,
+            },
+            styles.grow,
+            focused && Platform.OS === 'web' ? [focusStyles.ring, { outlineColor: colors.focusRing }] : null,
+          ]}
+        />
+        {clearLabel && value ? (
+          <IconButton
+            icon="cerrar"
+            label={clearLabel}
+            onPress={() => {
+              onChangeText('');
+              input.current?.focus();
+            }}
+          />
+        ) : null}
+      </View>
       {error ? (
         <View style={styles.message}>
           <Icon name="alerta" color={colors.error} size={20} />
@@ -138,6 +164,8 @@ export function TextField({
 
 const styles = StyleSheet.create({
   container: { gap: spacing['2'] },
+  row: { flexDirection: 'row', alignItems: 'center', gap: spacing['2'] },
+  grow: { flex: 1, minWidth: 0 },
   input: {
     minHeight: spacing['target-min'],
     borderWidth: components.textField.borderWidth,

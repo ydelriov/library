@@ -1,3 +1,4 @@
+import type { ComponentRef, Ref } from 'react';
 import { Text as RNText, type TextProps as RNTextProps } from 'react-native';
 
 import { useColors } from './theme';
@@ -11,6 +12,8 @@ export interface TextProps extends RNTextProps {
   color?: keyof Colors;
   /** Overrides the variant's weight with another loaded weight. */
   weight?: FontWeight;
+  /** The native text (e.g. to move the focus to a Hoja's title). */
+  ref?: Ref<ComponentRef<typeof RNText>>;
 }
 
 /**

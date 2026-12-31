@@ -18,6 +18,8 @@ npx expo start              # solo el servidor de desarrollo, con un development
 
 Para agregar dependencias usa siempre `npx expo install <paquete>` (elige la versión compatible con el SDK).
 
+Si una historia agrega un módulo nativo (p. ej. `expo-camera` en la 2.10), hay que recompilar el development build: ver [`docs/dev-build.md`](docs/dev-build.md).
+
 ### Verificación
 
 ```bash

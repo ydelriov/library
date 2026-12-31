@@ -36,7 +36,7 @@ export async function signInWithGoogle(): Promise<Result<SignedInReader>> {
 export async function signOut(): Promise<Result<void>> {
   const supabase = getSupabase();
   if (!supabase) return ok(undefined);
-  // Close the Reader's local database first (the file stays on the device; Historia 2.5).
+  // Close the Reader's local database first; the sign-out flow (./sign-out-flow.ts) then deletes it.
   await closeSessionDatabase();
   try {
     // A network error here is expected offline; the local session is already gone.

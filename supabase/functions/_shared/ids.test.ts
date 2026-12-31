@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 
 import fixture from '../../../tests/fixtures/ids-cases.json' with { type: 'json' };
-import { authorIdFromName, bookIdFromIsbn13, userBookId } from './ids.ts';
+import { authorIdFromName, bookIdFromIsbn13, isUuidV7, newBookId, userBookId } from './ids.ts';
 
 // The same cases as src/domain/__tests__/ids.test.ts (Jest): app and function compute equal ids.
 for (const { isbn13, id } of fixture.books) {
@@ -33,4 +33,11 @@ Deno.test('userBookId refuses an id with the separator', () => {
 
 Deno.test('bookIdFromIsbn13 refuses an ISBN that is not normalized', () => {
   assert.throws(() => bookIdFromIsbn13('0306406152'));
+});
+
+Deno.test('newBookId is a UUID v7 that isUuidV7 accepts, and never a v5 of an ISBN', () => {
+  const id = newBookId();
+  assert.equal(isUuidV7(id), true);
+  assert.notEqual(newBookId(), id);
+  assert.equal(isUuidV7(bookIdFromIsbn13('9780306406157')), false);
 });

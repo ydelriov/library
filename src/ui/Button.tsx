@@ -12,8 +12,12 @@ export interface ButtonProps {
   loadingLabel?: string;
   loading?: boolean;
   disabled?: boolean;
-  /** `primary` (yellow, one per screen) or `secondary` (lavender tint). Default `primary`. */
-  variant?: 'primary' | 'secondary';
+  /**
+   * `primary` (yellow, one per screen), `secondary` (lavender tint) or `destructive` (irreversible
+   * actions in a confirmation: `error` text and a 2 px `error` border on `surface-lifted`, never an
+   * `error` fill). Default `primary`.
+   */
+  variant?: 'primary' | 'secondary' | 'destructive';
   /** Duotone icon before the label (e.g. «+» of Agregar in the side rail). */
   icon?: IconName;
   /** Full width (`stretch`, default for primary) or as wide as its content (`start`). */
@@ -44,8 +48,15 @@ export function Button({
   const { colors, elevation } = useTheme();
   const inactive = disabled || loading;
   const primary = variant === 'primary';
-  const background = disabled ? colors.surfaceRaised : primary ? colors.primary : colors.accentTint;
-  const foreground = disabled ? 'inkSecondary' : primary ? 'onPrimary' : 'accent';
+  const destructive = variant === 'destructive';
+  const background = disabled
+    ? colors.surfaceRaised
+    : primary
+      ? colors.primary
+      : destructive
+        ? colors.surfaceLifted
+        : colors.accentTint;
+  const foreground = disabled ? 'inkSecondary' : primary ? 'onPrimary' : destructive ? 'error' : 'accent';
   const glow = primary && !disabled ? elevation.primaryGlow : null;
   return (
     <Pressable
@@ -60,6 +71,8 @@ export function Button({
         styles.button,
         (align ?? (primary ? 'stretch' : 'start')) === 'start' ? styles.start : null,
         { backgroundColor: background, opacity: !inactive && pressed ? 0.85 : 1 },
+        // Destructive: `error` text with a 2 px `error` border, so it never reads as disabled.
+        destructive && !disabled ? { borderWidth: 2, borderColor: colors.error } : null,
         glow ? { boxShadow: glow } : null,
         focused ? [focusStyles.ring, { outlineColor: colors.focusRing }] : null,
         style,

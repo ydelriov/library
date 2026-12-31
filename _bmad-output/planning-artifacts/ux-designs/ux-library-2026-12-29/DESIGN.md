@@ -55,6 +55,8 @@ colors:
   shadow-tab-bar: '#1D172912'
   # Velo detrás de hojas y menús: deriva de ink en claro y de negro en oscuro (par -dark abajo).
   scrim: '#1D172973'
+  scanner-bg: '#000000'
+  scanner-guide: '#FFFFFF'
   # Modo oscuro (noche · Nocturno)
   background-dark: '#15112A'
   surface-dark: '#201A38'
@@ -96,6 +98,8 @@ colors:
   shadow-lifted-dark: '#0000004D'
   shadow-cover-dark: '#0000004D'
   scrim-dark: '#0000008C'
+  scanner-bg-dark: '#000000'
+  scanner-guide-dark: '#FFFFFF'
   # Resplandores: solo decorativos y solo en modo oscuro.
   glow-primary-dark: '#FFD54A44'
   glow-add-dark: '#FFD54A55'
@@ -526,6 +530,8 @@ La app sigue el ajuste del sistema: modo claro de día, modo oscuro (Nocturno) d
 | `tab-bar-bg` | `#FFFFFF` | `#201A38` | Fondo de la barra inferior y del riel lateral | `ink-secondary` 6.83 / 7.11 · píldora activa 5.72 / 8.09 |
 | `toast-bg` / `toast-text` / `toast-icon` | `#1D1729` / `#FFFFFF` / `#FFCB2E` | `#F6F2FF` / `#1D1729` / `#7B3FE4` | Toast invertido | 17.40 / 15.80 · ícono 11.46 / 5.19 |
 | `scrim` | `#1D172973` (`ink` al 45 %) | `#0000008C` (negro al 55 %) | Velo detrás de hojas y menús anclados — **decorativo** | n/a (no lleva texto) |
+| `scanner-bg` | `#000000` | `#000000` | Fondo del Escáner detrás de la cámara (igual en ambos modos) | n/a (el texto va en píldoras `surface`) |
+| `scanner-guide` | `#FFFFFF` | `#FFFFFF` | Marco guía del Escáner sobre la cámara — **decorativo** | 21:1 sobre `scanner-bg` |
 
 **Regla del amarillo (relleno).** `{colors.primary}` nunca es texto ni trazo sobre fondo claro (1.52:1 contra blanco). Solo es relleno, siempre con `{colors.on-primary}` encima. El botón amarillo se identifica por su texto oscuro (11.46:1), no por su borde. Única excepción: el anillo del Temporizador (ver Components), que es redundante con las cifras. Sobre el Toast claro (fondo oscuro) el amarillo sí es trazo válido: es `{colors.focus-ring-on-inverse}`.
 

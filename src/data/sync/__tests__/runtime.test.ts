@@ -52,8 +52,20 @@ jest.mock('../push', () => ({
   },
 }));
 
+const mockPull: { cursor: number | null; fails: boolean; calls: number } = { cursor: null, fails: false, calls: 0 };
+
+jest.mock('../pull', () => ({
+  pullUserBooks: async (options: { onCursorRead?: (cursor: number | null) => void }) => {
+    mockPull.calls += 1;
+    options.onCursorRead?.(mockPull.cursor);
+    return mockPull.fails
+      ? { ok: false, error: { code: 'sync_network' } }
+      : { ok: true, value: { pulled: 0, skipped: 0 } };
+  },
+}));
+
 // eslint-disable-next-line import/first -- after the mocks
-import { startSync } from '../runtime';
+import { retrySync, startSync } from '../runtime';
 
 const USER = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
 
@@ -82,6 +94,12 @@ async function pendingDatabase(): Promise<NodeTestDatabase> {
   return db;
 }
 
+async function migratedDatabase(): Promise<NodeTestDatabase> {
+  const db = openNodeDatabase();
+  await migrate(db);
+  return db;
+}
+
 async function outbox(db: NodeTestDatabase): Promise<number> {
   return (await db.getAllAsync('SELECT seq FROM outbox', [])).length;
 }
@@ -97,6 +115,7 @@ beforeEach(() => {
   mockDb.deleteFails = false;
   mockPush.offline = false;
   mockPush.batches = [];
+  Object.assign(mockPull, { cursor: null, fails: false, calls: 0 });
   resetSyncFlags();
   appStateListener = null;
   jest.spyOn(AppState, 'addEventListener').mockImplementation(((_event: string, listener: (state: string) => void) => {
@@ -195,5 +214,76 @@ describe('startSync', () => {
     } finally {
       stop();
     }
+  });
+
+  describe('first download (Historia 2.5)', () => {
+    it('is done once a download ends', async () => {
+      const stop = startSync();
+      try {
+        openDatabase(await migratedDatabase());
+        await settle(600);
+        expect(getSyncFlags().initialPull[USER]).toEqual({ status: 'done' });
+      } finally {
+        stop();
+      }
+    });
+
+    it('stays done when the device downloaded before (cursor 0) even if this download fails', async () => {
+      mockPull.cursor = 0;
+      mockPull.fails = true;
+      const stop = startSync();
+      try {
+        openDatabase(await migratedDatabase());
+        await settle(600);
+        expect(mockPull.calls).toBeGreaterThan(0);
+        expect(getSyncFlags().initialPull[USER]).toEqual({ status: 'done' });
+      } finally {
+        stop();
+      }
+    });
+
+    it('fails with its code on a new device whose download fails, and Reintentar clears it', async () => {
+      mockPull.fails = true;
+      const stop = startSync();
+      try {
+        openDatabase(await migratedDatabase());
+        await settle(600);
+        expect(getSyncFlags().initialPull[USER]).toEqual({ status: 'failed', code: 'sync_network' });
+        mockPull.fails = false;
+        retrySync(USER);
+        expect(getSyncFlags().initialPull[USER]).toBeUndefined();
+        await settle(600);
+        expect(getSyncFlags().initialPull[USER]).toEqual({ status: 'done' });
+      } finally {
+        stop();
+      }
+    });
+
+    it('fails when the upload fails before the download could run', async () => {
+      mockPush.offline = true;
+      const stop = startSync();
+      try {
+        openDatabase(await pendingDatabase());
+        await settle(600);
+        expect(mockPull.calls).toBe(0);
+        expect(getSyncFlags().initialPull[USER]).toEqual({ status: 'failed', code: 'sync_network' });
+      } finally {
+        stop();
+      }
+    });
+
+    it('is forgotten when the Reader’s local database is deleted', async () => {
+      const stop = startSync();
+      try {
+        openDatabase(await migratedDatabase());
+        await settle(600);
+        expect(getSyncFlags().initialPull[USER]).toEqual({ status: 'done' });
+        reportAccountDeleted(USER);
+        await settle();
+        expect(getSyncFlags().initialPull[USER]).toBeUndefined();
+      } finally {
+        stop();
+      }
+    });
   });
 });

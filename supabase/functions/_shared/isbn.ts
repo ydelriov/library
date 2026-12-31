@@ -50,3 +50,14 @@ export function normalizeIsbn(raw: unknown): string | null {
   }
   return null;
 }
+
+/**
+ * An ISBN-13 as people read it (the Ficha del libro): the prefix and the rest, `978-9584271136`.
+ * Without the ranges table of the International ISBN Agency the group and publisher cannot be told
+ * apart, so only the 978/979 prefix is set off. Anything that is not a normalized ISBN-13 comes
+ * back as it is.
+ */
+export function formatIsbn13(isbn13: string): string {
+  if (!isIsbn13(isbn13)) return isbn13;
+  return `${isbn13.slice(0, 3)}-${isbn13.slice(3)}`;
+}

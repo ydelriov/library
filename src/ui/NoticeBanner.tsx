@@ -13,8 +13,11 @@ export interface NoticeBannerProps {
   tone?: keyof Pick<Colors, 'ink' | 'error' | 'warning' | 'success'>;
   /** Duotone notice icon before the text, in the text's color. */
   icon?: boolean;
-  /** Its action, as an Enlace («Reintentar»). */
-  action?: { label: string; hint?: string; onPress: () => void };
+  /**
+   * Its action, as an Enlace («Reintentar»); `disabled` with `describedBy` (web id of the reason)
+   * when it cannot work now.
+   */
+  action?: { label: string; hint?: string; onPress: () => void; disabled?: boolean; describedBy?: string };
   /** Id of the text, so a disabled button can point to it as its reason (`aria-describedby`). */
   textId?: string;
 }
@@ -47,7 +50,14 @@ export function NoticeBanner({ text, tone = 'ink', icon = false, action, textId 
       </View>
       {action ? (
         <View style={icon ? styles.actionIndent : null}>
-          <TextLink role="button" label={action.label} hint={action.hint} onPress={action.onPress} />
+          <TextLink
+            role="button"
+            label={action.label}
+            hint={action.hint}
+            disabled={action.disabled}
+            describedBy={action.describedBy}
+            onPress={action.onPress}
+          />
         </View>
       ) : null}
     </View>

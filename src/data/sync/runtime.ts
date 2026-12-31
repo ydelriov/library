@@ -1,28 +1,51 @@
 import { AppState } from 'react-native';
 
-import { signOut } from '../auth/google';
+import { signOutFlow } from '../auth/sign-out-flow';
 import { onTableChange } from '../db/change-bus';
-import { deleteSessionDatabase, getDatabaseState, getSyncTarget, subscribeDatabaseState } from '../db/session-database';
+import { getDatabaseState, getSyncTarget, subscribeDatabaseState } from '../db/session-database';
 import { enqueueWrite } from '../db/write-queue';
 import { isAppOutdated } from './app-config';
 import { onConnectivityChange } from './connectivity';
-import { createSyncEngine, type SyncEngine } from './engine';
+import { createSyncEngine, type SyncEngine, type SyncRunEnd } from './engine';
+import { pullUserBooks } from './pull';
+import { clearSignedCovers } from '../media/cover-source';
+import { uploadCover } from '../media/covers';
 import { pushBatch } from './push';
-import { markAppOutdated, onAccountDeleted, reportAccountDeleted, setSessionExpired } from './status';
+import { submitBook } from './submit';
+import {
+  markAppOutdated,
+  onAccountDeleted,
+  reportAccountDeleted,
+  setInitialPull,
+  setSessionExpired,
+} from './status';
 
 let engine: SyncEngine | null = null;
 let starts = 0;
 let teardown: (() => void) | null = null;
 
-/** Deletes the Reader's local data and signs out (the root layout then shows the entry). */
-async function forgetAccount(userId: string): Promise<void> {
-  try {
-    await deleteSessionDatabase(userId);
-  } catch {
-    // Signing out matters more: the account is gone either way.
-  } finally {
-    await signOut();
+/**
+ * How a run went for the Reader's first download (the engine calls it only while they are still
+ * the current Reader): `done` once a download ended; `failed` when a run ended without it (the
+ * upload failed first, the session expired, the app is outdated), so the Biblioteca never waits
+ * for ever.
+ */
+export function noteInitialPull(userId: string, end: SyncRunEnd): void {
+  if (end.downloaded) {
+    setInitialPull(userId, { status: 'done' });
+    return;
   }
+  if (end.outcome === 'failed' || end.outcome === 'session_expired' || end.outcome === 'app_outdated') {
+    setInitialPull(userId, { status: 'failed', code: end.code ?? 'sync_unknown' });
+  }
+}
+
+/**
+ * Deletes the Reader's local data and signs out (the root layout then shows the entry), through the
+ * sign-out flow's lock so it never runs alongside a «Cerrar sesión» (Historia 2.6).
+ */
+function forgetAccount(userId: string): Promise<void> {
+  return signOutFlow.accountDeleted(userId);
 }
 
 function wire(): () => void {
@@ -30,6 +53,22 @@ function wire(): () => void {
     getTarget: getSyncTarget,
     enqueueWrite,
     push: pushBatch,
+    submit: submitBook,
+    uploadCover,
+    pull: ({ db, userId }) =>
+      pullUserBooks({
+        db,
+        userId,
+        enqueueWrite,
+        // Downloaded before on this device: its Biblioteca is there already.
+        onCursorRead: (cursor) => {
+          const target = getSyncTarget();
+          if (cursor !== null && target?.db === db && target.userId === userId) {
+            setInitialPull(userId, { status: 'done' });
+          }
+        },
+      }),
+    onRunEnd: noteInitialPull,
     onAppOutdated: markAppOutdated,
     onAccountDeleted: async (userId) => reportAccountDeleted(userId),
     onSessionExpired: setSessionExpired,
@@ -56,6 +95,8 @@ function wire(): () => void {
     if (userId !== lastUser) {
       lastUser = userId;
       setSessionExpired(false);
+      // Signed cover URLs belong to the previous Reader's session.
+      clearSignedCovers();
     }
     if (userId && (mode === 'local' || mode === 'online') && checkedFor !== userId) {
       checkedFor = userId;
@@ -63,14 +104,15 @@ function wire(): () => void {
         if (outdated) markAppOutdated();
       });
     }
-    // A Reader's database just opened: upload what was left pending.
-    if (getSyncTarget()) current.request({ reset: true });
+    // A Reader's database just opened (app start): upload what was left pending, Libros created
+    // by hand that waited for a review included.
+    if (getSyncTarget()) current.request({ reset: true, review: true });
   };
   const offDatabase = subscribeDatabaseState(onDatabase);
   // Every local write adds an outbox entry.
   const offOutbox = onTableChange('outbox', () => current.request());
   const appState = AppState.addEventListener('change', (next) => {
-    if (next === 'active') current.request({ reset: true });
+    if (next === 'active') current.request({ reset: true, review: true });
   });
   const offConnectivity = onConnectivityChange((online) => {
     if (online) current.request({ reset: true });
@@ -89,9 +131,10 @@ function wire(): () => void {
 }
 
 /**
- * Starts the upload engine for the whole app (the root layout calls it once): it uploads the
- * signed-in Reader's outbox when they write, when their database opens, when the app comes back to
- * the foreground and when the browser is back online; and handles `account_deleted` by deleting
+ * Starts the sync engine for the whole app (the root layout calls it once): it uploads the
+ * signed-in Reader's outbox and then downloads what changed on the server (Historia 2.5) when they
+ * write, when their database opens, when the app comes back to the foreground and when the browser
+ * is back online; and handles `account_deleted` by deleting
  * the local database and signing out. Returns the function that stops it.
  */
 export function startSync(): () => void {
@@ -107,6 +150,14 @@ export function startSync(): () => void {
       teardown = null;
     }
   };
+}
+
+/**
+ * Syncs again soon, from the shortest wait («Reintentar» after a failed first download). A failed
+ * first download goes back to loading meanwhile.
+ */
+export function retrySync(userId: string): void {
+  if (engine?.request({ reset: true })) setInitialPull(userId, null);
 }
 
 /** Uploads now what is pending, if a Reader's database is open (e.g. before signing out, 2.6). */

@@ -477,6 +477,17 @@ describe('books read through user_books', () => {
     await db.exec(`update public.books set deleted_at = now() where id = '${BOOK}'`);
     expect(await asRole('authenticated', 'select id from public.books')).toEqual([]);
   });
+  it('keeps a Libro readable after the Reader removed it from their Biblioteca (the Ficha shows it)', async () => {
+    await push([created(1)]);
+    await push([
+      pushEntry({ seq: 2, table: 'user_books', rowId: ROW, op: 'delete', columns: { deleted_at: T2 }, createdAt: T2 }),
+    ]);
+    expect((await stored())!.deleted_at).not.toBeNull();
+    // Not approved any more: only the soft-deleted row of the Reader's Biblioteca lets them read it.
+    await db.exec(`update public.books set moderation_status = 'rejected' where id = '${BOOK}'`);
+    expect(await asRole('authenticated', `select id from public.books where id = '${BOOK}'`)).toEqual([{ id: BOOK }]);
+    expect(await asRole('authenticated', `select id from public.books where id = '${BOOK}'`, OTHER)).toEqual([]);
+  });
 });
 
 describe('app_config', () => {

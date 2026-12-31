@@ -4,6 +4,8 @@ import {
   USER_BOOK_NAMESPACE,
   authorIdFromName,
   bookIdFromIsbn13,
+  isUuidV7,
+  newBookId,
   normalizeAuthorName,
   userBookId,
 } from '../ids';
@@ -81,5 +83,18 @@ describe('namespaces', () => {
     expect(AUTHOR_NAMESPACE).toBe('a6b5183c-d32d-46cc-8f4b-e158e12b7311');
     expect(USER_BOOK_NAMESPACE).toBe('5951e64e-367e-40eb-ac52-dedc480f62be');
     expect(new Set([BOOK_NAMESPACE, AUTHOR_NAMESPACE, USER_BOOK_NAMESPACE]).size).toBe(3);
+  });
+});
+
+describe('newBookId (Libro without ISBN)', () => {
+  it('is a lowercase UUID v7, different every time', () => {
+    const ids = new Set(Array.from({ length: 50 }, () => newBookId()));
+    expect(ids.size).toBe(50);
+    for (const id of ids) expect(isUuidV7(id)).toBe(true);
+  });
+
+  it('never looks like the id of a Libro with ISBN (v5)', () => {
+    expect(isUuidV7(bookIdFromIsbn13('9780306406157'))).toBe(false);
+    for (const value of ['', null, 42, newBookId().toUpperCase()]) expect(isUuidV7(value)).toBe(false);
   });
 });

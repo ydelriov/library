@@ -4,6 +4,7 @@ import type { CatalogBook } from '@/domain/catalog';
 import { authorIdFromName, userBookId } from '@/domain/ids';
 
 import { onTableChange } from '../../db/change-bus';
+import { createWriteQueue, type SyncedTable } from '../../db/write-queue-core';
 import { migrate } from '../../db/migrate';
 import { enqueueWrite as nativeEnqueueWrite } from '../../db/write-queue';
 import { enqueueWrite as webEnqueueWrite } from '../../db/write-queue.web';
@@ -155,6 +156,17 @@ describe.each([
     expect((await outbox(db)).map((entry) => entry.seq)).toEqual([1, 2]);
   });
 
+  it('setStatus never creates nor restores a row: library_row_missing, nothing written', async () => {
+    const { db, repository } = await setup(enqueue);
+    expect(await repository.setStatus(BOOK.id, 'read')).toMatchObject({ ok: false, error: { code: 'library_row_missing' } });
+    expect(await db.getAllAsync('SELECT id FROM user_books', [])).toHaveLength(0);
+    await repository.saveBook(BOOK, 'own');
+    await db.runAsync("UPDATE user_books SET deleted_at = '2026-12-30T00:00:00.000Z'", []);
+    expect(await repository.setStatus(BOOK.id, 'read')).toMatchObject({ ok: false, error: { code: 'library_row_missing' } });
+    expect(await repository.getByBookId(BOOK.id)).toEqual({ ok: true, value: null });
+    expect(await outbox(db)).toHaveLength(1);
+  });
+
   it('lists the Biblioteca most recent first, with authors in order', async () => {
     const { repository } = await setup(enqueue);
     expect(await repository.listLibrary()).toEqual({ ok: true, value: [] });
@@ -215,10 +227,138 @@ describe.each([
     expect(await db.getAllAsync('SELECT id FROM books', [])).toEqual([]);
   });
 
+  it('removes a Libro (Historia 2.8): op delete with deleted_at, out of the list and the counts', async () => {
+    const { db, repository } = await setup(enqueue);
+    await repository.saveBook(BOOK, 'own');
+    await repository.saveBook(OTHER, 'read');
+    const heard: string[] = [];
+    const off = onTableChange('user_books', () => heard.push('user_books'));
+    try {
+      expect(await repository.removeFromLibrary(BOOK.id.toUpperCase())).toEqual({
+        ok: true,
+        value: { userBookId: userBookId(USER, BOOK.id), change: 'removed' },
+      });
+    } finally {
+      off();
+    }
+    expect(heard).toEqual(['user_books']);
+    expect(await repository.getByBookId(BOOK.id)).toEqual({ ok: true, value: null });
+    const listed = await repository.listLibrary();
+    expect(listed.ok && listed.value.map((entry) => entry.title)).toEqual([OTHER.title]);
+    // Soft delete: the row stays, with deleted_at stamped in its field_clock.
+    const row = await db.getFirstAsync<{ deleted_at: string; field_clock: string; client_updated_at: string }>(
+      'SELECT deleted_at, field_clock, client_updated_at FROM user_books WHERE id = ?',
+      [userBookId(USER, BOOK.id)],
+    );
+    expect(row!.deleted_at).toBe(row!.client_updated_at);
+    expect(JSON.parse(row!.field_clock).deleted_at).toBe(row!.deleted_at);
+    const entries = await outbox(db);
+    expect(entries.map((entry) => entry.op)).toEqual(['upsert', 'upsert', 'delete']);
+    expect(entries[2].row_id).toBe(userBookId(USER, BOOK.id));
+    expect(JSON.parse(entries[2].columns)).toEqual({ deleted_at: row!.deleted_at });
+    // The Catálogo copy stays: the Ficha can still show the Libro.
+    expect(await repository.getCatalogBook(BOOK.id)).toMatchObject({ ok: true, value: { title: BOOK.title } });
+  });
+
+  it('removing a Libro that is not in the Biblioteca (or already removed) writes nothing', async () => {
+    const { db, repository } = await setup(enqueue);
+    expect(await repository.removeFromLibrary(BOOK.id)).toMatchObject({ ok: false, error: { code: 'library_row_missing' } });
+    await repository.saveBook(BOOK, 'own');
+    await repository.removeFromLibrary(BOOK.id);
+    expect(await repository.removeFromLibrary(BOOK.id)).toMatchObject({ ok: false, error: { code: 'library_row_missing' } });
+    expect((await outbox(db)).map((entry) => entry.op)).toEqual(['upsert', 'delete']);
+  });
+
+  it('adding a removed Libro again restores the same row (op restore, same id)', async () => {
+    const { db, repository } = await setup(enqueue);
+    await repository.saveBook(BOOK, 'read');
+    await repository.removeFromLibrary(BOOK.id);
+    expect(await repository.saveBook(BOOK, 'want')).toEqual({
+      ok: true,
+      value: { userBookId: userBookId(USER, BOOK.id), change: 'restored' },
+    });
+    expect(await db.getAllAsync('SELECT id, status, deleted_at FROM user_books', [])).toEqual([
+      { id: userBookId(USER, BOOK.id), status: 'want', deleted_at: null },
+    ]);
+    const entries = await outbox(db);
+    expect(entries.map((entry) => [entry.op, entry.row_id])).toEqual([
+      ['upsert', userBookId(USER, BOOK.id)],
+      ['delete', userBookId(USER, BOOK.id)],
+      ['restore', userBookId(USER, BOOK.id)],
+    ]);
+    expect(JSON.parse(entries[2].columns)).toEqual({ status: 'want', deleted_at: null });
+  });
+
+  it('a failed removal changes nothing (db_write_failed)', async () => {
+    const { db, repository } = await setup(enqueue);
+    await repository.saveBook(BOOK, 'own');
+    await db.execAsync('DROP TABLE outbox');
+    expect(await repository.removeFromLibrary(BOOK.id)).toMatchObject({ ok: false, error: { code: 'db_write_failed' } });
+    expect(await repository.getByBookId(BOOK.id)).toMatchObject({ ok: true, value: { status: 'own' } });
+  });
+
+  it('reads a Libro of the local Catálogo with its data, or null when it is not there', async () => {
+    const { repository } = await setup(enqueue);
+    expect(await repository.getCatalogBook(BOOK.id)).toEqual({ ok: true, value: null });
+    await repository.saveBook(BOOK, 'own');
+    await repository.saveBook(OTHER, 'own');
+    // Unknown moderation (a catalog-lookup answer does not say it).
+    const known = { moderationStatus: null, createdBy: null };
+    expect(await repository.getCatalogBook(BOOK.id.toUpperCase())).toEqual({ ok: true, value: { ...BOOK, ...known } });
+    expect(await repository.getCatalogBook(OTHER.id)).toEqual({ ok: true, value: { ...OTHER, ...known } });
+  });
+
   it('answers db_unavailable when reading fails', async () => {
     const { db, repository } = await setup(enqueue);
     await db.closeAsync();
     expect(await repository.listLibrary()).toMatchObject({ ok: false, error: { code: 'db_unavailable' } });
     expect(await repository.getByBookId(BOOK.id)).toMatchObject({ ok: false, error: { code: 'db_unavailable' } });
+    expect(await repository.getCatalogBook(BOOK.id)).toMatchObject({ ok: false, error: { code: 'db_unavailable' } });
   });
+});
+
+describe('removing a Libro with child rows (AD-3: the delete cascades)', () => {
+  // A child table of user_books as later épicas will add (Listas, Prestado…), injected for the test.
+  const CHILD = 'test_children' as SyncedTable;
+  const queue = createWriteQueue((db, task) => db.withTransactionAsync(() => task(db)), ['user_books', CHILD]);
+
+  it('deletes the live children first, then the row, all with the same deleted_at; a removed child is untouched', async () => {
+    const db: NodeTestDatabase = openNodeDatabase();
+    await migrate(db);
+    await db.execAsync(`CREATE TABLE test_children (
+      id TEXT PRIMARY KEY NOT NULL, user_id TEXT NOT NULL, user_book_id TEXT NOT NULL,
+      created_at TEXT NOT NULL, client_updated_at TEXT NOT NULL, field_clock TEXT NOT NULL DEFAULT '{}',
+      server_seq INTEGER NOT NULL DEFAULT 0, deleted_at TEXT)`);
+    const repository = createLocalUserBookRepository(db, USER, queue.enqueueWrite, [CHILD]);
+    await repository.saveBook(BOOK, 'own');
+    const rowId = userBookId(USER, BOOK.id);
+    const old = '2026-12-01T00:00:00.000Z';
+    await db.runAsync(
+      `INSERT INTO test_children (id, user_id, user_book_id, created_at, client_updated_at, deleted_at)
+       VALUES ('child-live', ?, ?, ?, ?, NULL), ('child-gone', ?, ?, ?, ?, ?)`,
+      [USER, rowId, old, old, USER, rowId, old, old, old],
+    );
+
+    expect(await repository.removeFromLibrary(BOOK.id)).toMatchObject({ ok: true, value: { change: 'removed' } });
+    const entries = (await outbox(db)).slice(1);
+    expect(entries.map((entry) => [entry.op, entry.row_id])).toEqual([
+      ['delete', 'child-live'],
+      ['delete', rowId],
+    ]);
+    const stamps = entries.map((entry) => JSON.parse(entry.columns).deleted_at);
+    expect(stamps[0]).toBe(stamps[1]);
+    expect(await db.getAllAsync('SELECT id, deleted_at FROM test_children ORDER BY id', [])).toEqual([
+      { id: 'child-gone', deleted_at: old },
+      { id: 'child-live', deleted_at: stamps[0] },
+    ]);
+  });
+});
+
+it('a link that is not an id reads as nothing and removes nothing', async () => {
+  const db: NodeTestDatabase = openNodeDatabase();
+  await migrate(db);
+  const repository = createLocalUserBookRepository(db, USER, webEnqueueWrite);
+  expect(await repository.getByBookId('not:an-id')).toEqual({ ok: true, value: null });
+  expect(await repository.getCatalogBook(' ')).toEqual({ ok: true, value: null });
+  expect(await repository.removeFromLibrary('a:b')).toMatchObject({ ok: false, error: { code: 'library_row_missing' } });
 });

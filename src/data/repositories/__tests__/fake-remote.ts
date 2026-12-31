@@ -2,6 +2,7 @@
 // (`from('user_books')…` reads and `rpc('sync_push')`), with a server that keeps `user_books` and
 // applies entries with LWW per column like the real `sync_push`. Not a test file itself.
 import type { PushEntry } from '../../sync/entry';
+import type { PullSource } from '../../sync/pull';
 import { parsePushResponse, type PushBatch } from '../../sync/push';
 
 export interface RemoteBook {
@@ -11,6 +12,12 @@ export interface RemoteBook {
   cover_url: string | null;
   language: string | null;
   authors: string[];
+  isbn13?: string | null;
+  subtitle?: string | null;
+  publisher?: string | null;
+  page_count?: number | null;
+  moderation_status?: string;
+  created_by?: string | null;
 }
 
 type Row = Record<string, unknown> & { id: string; field_clock: Record<string, string> };
@@ -24,26 +31,87 @@ export interface FakeRemote {
   code: 'app_outdated' | 'account_deleted' | null;
   /** Rejects every entry with this code. */
   reject: string | null;
+  /** Rejects only the entry with this `seq` of each batch (`book_not_found`). */
+  rejectSeq: number | null;
+  /**
+   * Child tables of `user_books` (Listas, Prestado… in later épicas): rows by id, read with
+   * `from(table)` (`eq`, `is`) and written by sync_push entries of that table.
+   */
+  children: Map<string, Map<string, Row>>;
   pushes: PushEntry[][];
   client: unknown;
   /** sync_push as the engine calls it (pushBatch over this fake). */
   push: PushBatch;
+  /** The download's reads (Historia 2.5) over this server: by `server_seq`, as PostgREST with RLS. */
+  source: PullSource;
+  /** The last `server_seq` given (global, as the `assign_server_seq` trigger). */
+  seq: number;
+  /** Every `fetchUserBooks` call: `[after, limit]`. */
+  userBookReads: [number, number][];
+  /** Every `fetchBooks` call: the ids asked for. */
+  bookReads: string[][];
 }
 
 type Answer = { data: unknown; error: unknown; status: number };
 
 export function createFakeRemote(userId: string): FakeRemote {
+  // The download's reads, over `remote` below (called only once it exists).
+  const offlineError = { ok: false as const, error: { code: 'sync_network' as const } };
+  const source: PullSource = {
+    async fetchUserBooks(user, after, limit) {
+      remote.userBookReads.push([after, limit]);
+      if (remote.offline) return offlineError;
+      const rows = [...remote.rows.values()]
+        .filter((row) => row.user_id === user && Number(row.server_seq) > after)
+        .sort((a, b) => Number(a.server_seq) - Number(b.server_seq))
+        .slice(0, limit)
+        .map((row) => ({ ...row, field_clock: { ...row.field_clock } }));
+      return { ok: true, value: rows };
+    },
+    async fetchBooks(ids) {
+      remote.bookReads.push(ids);
+      if (remote.offline) return offlineError;
+      const rows = ids.flatMap((id) => {
+        const book = remote.books.get(id);
+        return book
+          ? [
+              {
+                id: book.id,
+                isbn13: null,
+                title: book.title,
+                subtitle: null,
+                publisher: null,
+                published_year: book.published_year,
+                page_count: null,
+                cover_url: book.cover_url,
+                language: book.language,
+                moderation_status: book.moderation_status ?? 'approved',
+                created_by: book.created_by ?? null,
+                book_authors: book.authors.map((name, position) => ({ position, authors: { name } })).reverse(),
+              },
+            ]
+          : [];
+      });
+      return { ok: true, value: rows };
+    },
+  };
   const remote: FakeRemote = {
     rows: new Map(),
     books: new Map(),
     offline: false,
     code: null,
     reject: null,
+    rejectSeq: null,
+    children: new Map(),
     pushes: [],
     client: null,
     push: async () => {
       throw new Error('not ready');
     },
+    source,
+    seq: 0,
+    userBookReads: [],
+    bookReads: [],
   };
   const offlineAnswer: Answer = { data: null, error: { message: 'TypeError: Failed to fetch' }, status: 0 };
 
@@ -68,7 +136,7 @@ export function createFakeRemote(userId: string): FakeRemote {
     return out;
   }
 
-  function query(columns: string) {
+  function query(columns: string, source: Map<string, Row> = remote.rows) {
     const filters: ((row: Row) => boolean)[] = [(row) => row.user_id === userId];
     let single = false;
     const builder = {
@@ -92,7 +160,7 @@ export function createFakeRemote(userId: string): FakeRemote {
       },
       then(resolve: (answer: Answer) => unknown, reject?: (cause: unknown) => unknown) {
         if (remote.offline) return Promise.resolve(offlineAnswer).then(resolve, reject);
-        const rows = [...remote.rows.values()]
+        const rows = [...source.values()]
           .filter((row) => filters.every((filter) => filter(row)))
           .sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)))
           .map((row) => project(row, columns));
@@ -105,9 +173,12 @@ export function createFakeRemote(userId: string): FakeRemote {
 
   function apply(entry: PushEntry): { seq: number; status: string; code?: string } {
     if (remote.reject) return { seq: entry.seq, status: 'rejected', code: remote.reject };
-    const existing = remote.rows.get(entry.row_id);
+    if (remote.rejectSeq === entry.seq) return { seq: entry.seq, status: 'rejected', code: 'book_not_found' };
+    const table = entry.table === 'user_books' ? remote.rows : remote.children.get(entry.table);
+    if (!table) return { seq: entry.seq, status: 'rejected', code: 'unknown_table' };
+    const existing = table.get(entry.row_id);
     if (!existing) {
-      remote.rows.set(entry.row_id, {
+      table.set(entry.row_id, {
         id: entry.row_id,
         user_id: userId,
         book_id: entry.columns.book_id,
@@ -115,7 +186,7 @@ export function createFakeRemote(userId: string): FakeRemote {
         created_at: entry.columns.created_at,
         client_updated_at: entry.field_clock.status,
         field_clock: { ...entry.field_clock },
-        server_seq: remote.rows.size + 1,
+        server_seq: ++remote.seq,
         deleted_at: entry.columns.deleted_at ?? null,
       });
       return { seq: entry.seq, status: 'applied' };
@@ -130,11 +201,52 @@ export function createFakeRemote(userId: string): FakeRemote {
         applied = true;
       }
     }
+    if (applied) existing.server_seq = ++remote.seq;
     return { seq: entry.seq, status: applied ? 'applied' : 'stale' };
+  }
+
+  /** `from('books')`: the Catálogo by id, with its authors (every Libro here is readable). */
+  function bookQuery() {
+    let id: unknown = null;
+    const builder = {
+      eq(column: string, value: unknown) {
+        if (column === 'id') id = value;
+        return builder;
+      },
+      abortSignal() {
+        return builder;
+      },
+      maybeSingle() {
+        return builder;
+      },
+      then(resolve: (answer: Answer) => unknown, reject?: (cause: unknown) => unknown) {
+        if (remote.offline) return Promise.resolve(offlineAnswer).then(resolve, reject);
+        const book = typeof id === 'string' ? remote.books.get(id) : undefined;
+        const data = book
+          ? {
+              id: book.id,
+              isbn13: book.isbn13 ?? null,
+              title: book.title,
+              subtitle: book.subtitle ?? null,
+              publisher: book.publisher ?? null,
+              published_year: book.published_year,
+              page_count: book.page_count ?? null,
+              cover_url: book.cover_url,
+              language: book.language,
+              book_authors: book.authors.map((name, position) => ({ position, authors: { name } })).reverse(),
+            }
+          : null;
+        return Promise.resolve({ data, error: null, status: 200 }).then(resolve, reject);
+      },
+    };
+    return builder;
   }
 
   remote.client = {
     from: (table: string) => {
+      if (table === 'books') return { select: () => bookQuery() };
+      const children = remote.children.get(table);
+      if (children) return { select: (columns: string) => query(columns, children) };
       if (table !== 'user_books') throw new Error(`unexpected table ${table}`);
       return { select: (columns: string) => query(columns) };
     },

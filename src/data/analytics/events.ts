@@ -10,6 +10,12 @@
 import type { CatalogSource } from '@/domain/catalog';
 import type { AppErrorCode } from '@/domain/result';
 
+/**
+ * What started a Catálogo lookup by ISBN: the Escáner (Historia 2.10), the ISBN written (2.2) or a
+ * search result chosen (2.11).
+ */
+export type LookupTrigger = 'scan' | 'typed' | 'search';
+
 export interface AnalyticsEvents {
   /**
    * A Catálogo lookup by ISBN finished: found (`source` says where), not found (`none`) or failed
@@ -19,6 +25,31 @@ export interface AnalyticsEvents {
     source: CatalogSource | 'none';
     duration_ms: number;
     error_code?: AppErrorCode;
+    trigger: LookupTrigger;
+  };
+  /**
+   * A search by title or author finished (Historia 2.11): how many results, how long, and which
+   * sources answered (`catalog,google,openlibrary`, comma-separated; empty when it failed, then with
+   * `error_code`). Never the text searched nor what was found.
+   */
+  catalog_search_completed: {
+    result_count: number;
+    duration_ms: number;
+    sources: string;
+    error_code?: AppErrorCode;
+  };
+  /**
+   * The Escáner read an ISBN that no source of the Catálogo knows (Historia 2.10): measures the
+   * Catálogo's coverage of scanned Libros (goal 80 %). No properties: never the ISBN.
+   */
+  scan_unresolved: Record<string, never>;
+  /**
+   * The Escáner got the Catálogo's answer for an ISBN it read (Historia 2.10): found (`resolved`,
+   * also when it was already in the Biblioteca) or not. Once per ISBN per visit to the Escáner; the
+   * denominator of the coverage of scanned Libros (SM-5). Never the ISBN.
+   */
+  scan_completed: {
+    resolved: boolean;
   };
   /**
    * An upload of pending changes failed for a transient reason (no network, server error); the
@@ -35,6 +66,14 @@ export interface AnalyticsEvents {
     table: string;
     error_code: string;
   };
+  /**
+   * The Reader signed out and accepted to lose changes this device had not uploaded (offline, or the
+   * upload did not end). Only how many: pending ones and ones the server had refused.
+   */
+  sign_out_with_pending: {
+    pending: number;
+    dead: number;
+  };
 }
 
 export type AnalyticsEventName = keyof AnalyticsEvents;
@@ -42,8 +81,12 @@ export type AnalyticsEventName = keyof AnalyticsEvents;
 /** Every declared event (tests check they are `snake_case`). */
 export const ANALYTICS_EVENT_NAMES = [
   'catalog_lookup_completed',
+  'catalog_search_completed',
+  'scan_unresolved',
+  'scan_completed',
   'sync_failed',
   'outbox_dead_added',
+  'sign_out_with_pending',
 ] as const satisfies readonly AnalyticsEventName[];
 
 export type AnalyticsProperties = Record<string, string | number | boolean>;

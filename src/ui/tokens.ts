@@ -49,6 +49,8 @@ export const colorTokens = {
   'shadow-cover': '#1D172933',
   'shadow-tab-bar': '#1D172912',
   scrim: '#1D172973',
+  'scanner-bg': '#000000',
+  'scanner-guide': '#FFFFFF',
   'background-dark': '#15112A',
   'surface-dark': '#201A38',
   'surface-raised-dark': '#2C2547',
@@ -89,6 +91,8 @@ export const colorTokens = {
   'shadow-lifted-dark': '#0000004D',
   'shadow-cover-dark': '#0000004D',
   'scrim-dark': '#0000008C',
+  'scanner-bg-dark': '#000000',
+  'scanner-guide-dark': '#FFFFFF',
   'glow-primary-dark': '#FFD54A44',
   'glow-add-dark': '#FFD54A55',
   'glow-racha-dark': '#A685FF44',
@@ -158,6 +162,8 @@ export const PAIRED_COLORS = [
   'estado-abandonado-bg',
   'shadow-cover',
   'scrim',
+  'scanner-bg',
+  'scanner-guide',
 ] as const;
 
 type PairedColor = (typeof PAIRED_COLORS)[number];

@@ -127,6 +127,7 @@ function fake(
       }
       return Promise.resolve(table);
     },
+    searchCatalog: () => Promise.resolve([]),
     fetch: fetchFake,
     sourceTimeoutMs: 50,
     corsHeaders: CORS,
@@ -343,6 +344,21 @@ Deno.test('another Reader’s pending Libro is approved with the external data, 
   assert.equal(JSON.stringify(body).includes('Pendiente ajeno'), false);
   // Later lookups come from the Catálogo.
   assert.equal((await (await handler(request())).json()).source, 'cache');
+});
+
+Deno.test('another Reader’s pending Libro that no source knows: not found, nothing of it revealed (2.9)', async () => {
+  const hidden = cachedBook({
+    book: { ...cachedBook().book, title: 'Pendiente ajeno', authors: ['Autora secreta'] },
+    moderationStatus: 'pending',
+    createdBy: OTHER_ID,
+  });
+  const f = fake({ cache: hidden, google: 'missing', openlibrary: 'missing' });
+  const response = await createHandler(f.deps)(request());
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.deepEqual(body, { book: null, source: 'none', code: 'catalog_not_found' });
+  assert.deepEqual(f.stored, []);
+  assert.equal(JSON.stringify(body).includes('Pendiente ajeno'), false);
 });
 
 Deno.test('a Google volume without identifiers yields its title and authors to Open Library', async () => {

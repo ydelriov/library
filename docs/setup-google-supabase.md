@@ -1,4 +1,4 @@
-# Conectar Google, Apple y Supabase (Historias 1.2, 1.3, 1.5, 1.6, 2.2 y 2.4)
+# Conectar Google, Apple y Supabase (Historias 1.2, 1.3, 1.5, 1.6, 2.2, 2.4 y 2.9)
 
 La app ya trae el código de "Continuar con Google". Para que funcione de verdad hay que crear el
 proyecto Supabase `dev` y los IDs de cliente OAuth de Google, y poner los valores en `.env.local`.
@@ -366,3 +366,147 @@ datos del Lector.
    ahora.».
 4. Opcional, en el Mac con Docker: `supabase test db` ejecuta también
    `supabase/tests/user_books_sync.test.sql`.
+
+## 10. Crear un Libro a mano (Historia 2.9)
+
+Cuando un ISBN no está en ninguna fuente, el Lector lo crea a mano. El Libro queda como **Libro
+comunitario Pendiente** (`source = 'community'`, `moderation_status = 'pending'`, `created_by` = su
+usuario): solo él lo ve hasta que se revise (Épica 5). Esta migración crea:
+
+- `catalog_submit_community_book(p_user_id, p_book, p_authors)`: guarda el Libro con sus autores, o
+  devuelve sin tocarlo el que ya existe con ese ISBN si el Lector puede leerlo (`stored`); si es un
+  Pendiente de otro Lector responde `in_review`, y si está rechazado, retirado o con otro id,
+  `hidden`, sin revelar nada; sin ISBN, un id de otro Lector es `id_taken`; más de 30 Libros
+  Pendientes nuevos del mismo Lector en 24 horas, `rate_limited`. Solo la ejecuta `service_role`
+  (la Edge Function `book-submit`). El id de un Libro con ISBN debe ser el UUID v5 de su ISBN-13;
+  sin ISBN, un UUID v7 del teléfono. `cover_url` solo se fija cuando la foto ya está en el bucket
+  (la app vuelve a enviar el Libro con `coverUploaded` después de subirla).
+- El bucket privado `covers` (solo `image/jpeg`, hasta 2 MB): una portada por Libro,
+  `covers/<book_id>.jpg`. Se lee con la misma regla que la fila de `books` (aprobados, propios o en
+  la Biblioteca del Lector); solo el creador de un Libro Pendiente la sube o la reemplaza; nadie la
+  borra desde la app. `cover_url` del Libro apunta a
+  `<SUPABASE_URL>/storage/v1/object/authenticated/covers/<book_id>.jpg` y la app pide una URL
+  firmada para mostrarla.
+
+### 10.1 Aplicar la migración y desplegar `book-submit`
+
+Requiere las migraciones de las secciones 8 y 9 (`books`, `uuid-ossp` y `sync_push`):
+
+```bash
+# catalog_submit_community_book, bucket covers y sus políticas de storage.objects
+supabase db push
+
+# La misma clave secret de la sección 6.3 (si ya la configuraste, este paso sobra).
+supabase secrets set SB_SECRET_KEY=<sb_secret_…>
+
+# La función valida el JWT en su código, por eso se despliega sin la verificación del gateway.
+supabase functions deploy book-submit --no-verify-jwt
+```
+
+`--no-verify-jwt` solo es seguro porque la función valida el JWT en su código (`auth.getUser`)
+antes de guardar nada. Responde 200 con `{ book }` (con `moderationStatus` y `createdBy`), 400
+`invalid_book` con el campo inválido (título 1–1000, autores 1–20 de 1–500, editorial ≤ 500,
+páginas 1–100000, ISBN, id), 409 `book_unavailable` o `id_taken`, 401 sin JWT válido y 500 si no
+pudo guardar; 409 `book_in_review` (otro Lector ya lo creó y está en revisión) y 429
+`rate_limited` no son definitivos: la app los deja esperando y los reintenta al abrirse o al volver al
+primer plano, sin frenar los demás cambios. Reenviar el mismo Libro responde lo mismo
+(idempotente). Sus logs solo registran códigos.
+
+Con el stack local (`supabase start`), `SUPABASE_URL` dentro de las funciones no es https
+(`http://kong:8000`): como `books.cover_url` solo acepta https, la función deja `cover_url` en null
+aunque la foto se haya subido. En el proyecto `dev` (https) se fija normalmente.
+
+La app sube en este orden lo que el Lector creó, aunque lo haya hecho sin conexión: primero
+`book-submit`, luego la fila de `user_books` por `sync_push` y al final la foto a `covers` (y otra
+vez `book-submit` para enlazarla). Si `book-submit` rechaza el Libro para siempre, esa entrada y las
+que dependen de él pasan a `outbox_dead` (aviso en Perfil y Biblioteca; la Ficha dice «No pudimos
+guardar este Libro en el Catálogo. Sigue solo en este teléfono.»; analítica `outbox_dead_added`
+con `table` `books`, `user_books` o `covers`). Crearlo otra vez lo vuelve a enviar.
+
+### 10.2 Verificar
+
+1. En Agregar, busca un ISBN que no exista (p. ej. uno colombiano 978-628…): «No encontramos este
+   ISBN. ¿Lo creas tú?» → «Créalo a mano» abre «Crear Libro» con el ISBN escrito. Guarda con título y
+   autor: aparece en la Biblioteca y su Ficha dice «Solo tú ves este Libro hasta que lo revisemos.».
+2. En **Table Editor**, `books` tiene la fila con `source = community`, `moderation_status = pending`
+   y tu `created_by`; `user_books` su fila. Con foto, **Storage → covers** tiene `<book_id>.jpg`.
+3. Con otra cuenta, busca el mismo ISBN: «No encontramos este ISBN» (el Pendiente ajeno no se ve).
+4. En modo avión crea otro Libro sin ISBN: queda en la Biblioteca; al volver la red, sube solo.
+5. Opcional, en el Mac con Docker: `supabase test db` ejecuta también
+   `supabase/tests/community_books.test.sql`.
+
+## 11. Buscar Libros por título o autor (Historia 2.11)
+
+`catalog-lookup` también busca por texto: con `{ query }` (2 a 200 caracteres) devuelve hasta 20
+candidatos sin ISBN repetidos, combinando los Libros del Catálogo que el Lector puede ver
+(aprobados, o sus propios Pendientes; nunca borrados), Google Books (`country=CO`,
+`maxResults=20`, con `GOOGLE_BOOKS_API_KEY` si existe) y Open Library (`search.json`). En modo texto
+**no guarda nada**: cuando el Lector elige un resultado externo, la app lo consulta por ISBN (sección
+8) y ahí entra al Catálogo. Responde 200 `{ results, sources }` (vacío si nadie encontró nada), 400
+`invalid_query`, 401 sin JWT válido y 502 `sources_unavailable` si todas las fuentes fallaron. Sus logs
+solo registran conteos y duraciones, nunca el texto buscado.
+
+La migración `20270102000000_catalog_search.sql` crea:
+
+- la extensión `unaccent` en el esquema `extensions` (si el proyecto la ofrece; Supabase sí): así
+  «garcia» encuentra «García». Sin ella la búsqueda solo ignora mayúsculas;
+- `catalog_search_fold(text)` (inmutable: minúsculas y, con `unaccent`, sin acentos, con el
+  diccionario explícito) y `catalog_search_books(p_user_id, p_query, p_limit)`: la búsqueda por
+  título o autor en el Catálogo, solo para `service_role`;
+- la extensión `pg_trgm` (si está disponible) y dos índices GIN de trigramas sobre el texto plegado:
+  `books_title_fold_trgm_idx` y `authors_name_fold_trgm_idx`.
+
+La respuesta mezcla como mucho 10 Libros del Catálogo, intercalados con los externos para que estos
+siempre aparezcan. Los Libros del Catálogo se devuelven tal como están guardados.
+
+**Cuota de Google Books.** Cada búsqueda por texto puede llamar a Google Books y a Open Library (la
+app espera 300 ms sin escribir antes de buscar). Para no gastar la cuota diaria de Google (baja
+sin clave), la función reutiliza durante 60 s la respuesta de cada fuente externa
+para el mismo texto (sin distinguir mayúsculas ni espacios), mientras la instancia siga viva. El
+Catálogo se consulta siempre. Con mucho uso, configura `GOOGLE_BOOKS_API_KEY` y revisa la cuota en
+Google Cloud Console → APIs → Books API → Cuotas.
+
+### 11.1 Aplicar la migración y volver a desplegar `catalog-lookup`
+
+Requiere las migraciones de las secciones 8 a 10:
+
+```bash
+# unaccent, catalog_search_fold y catalog_search_books
+supabase db push
+
+# El mismo comando de la sección 8: el modo texto va en la misma función.
+supabase functions deploy catalog-lookup --no-verify-jwt
+```
+
+Para comprobar si `unaccent` quedó activa (y en qué esquema), en **SQL Editor**:
+
+```sql
+select e.extname, n.nspname from pg_extension e join pg_namespace n on n.oid = e.extnamespace
+where e.extname in ('unaccent', 'pg_trgm');
+select public.catalog_search_fold('García');  -- «garcia» con unaccent; «garcía» sin ella
+```
+
+Si `unaccent` se activó **después** de aplicar la migración (la búsqueda solo ignoraba mayúsculas),
+recrea la función con el diccionario explícito y reconstruye los índices que dependen de ella:
+
+```sql
+create or replace function public.catalog_search_fold(p_text text) returns text
+language sql immutable set search_path = ''
+as $$ select lower(extensions.unaccent('extensions.unaccent'::regdictionary, coalesce(p_text, ''))) $$;
+reindex index public.books_title_fold_trgm_idx;
+reindex index public.authors_name_fold_trgm_idx;
+```
+
+(Cambia `extensions` por el esquema que mostró la primera consulta; omite los `reindex` si no hay
+`pg_trgm`.)
+
+### 11.2 Verificar
+
+1. En Agregar (o con «Buscar» del Escáner) escribe «garcia marquez» y espera: aparece la lista de
+   resultados y el lector de pantalla dice «N resultados para "garcia marquez"».
+2. Toca uno externo: muestra el Libro con su Estado y «Guardar»; en **Table Editor**, `books` tiene
+   su fila solo después de elegirlo. Busca otra vez: la fila muestra su Chip de Estado y abre su Ficha.
+3. Busca algo que no exista («zzyzx»): «No encontramos nada con "zzyzx".» y «Crearlo a mano» abre
+   «Crear Libro» con ese texto en el título.
+4. Opcional, en el Mac con Docker: `supabase test db` ejecuta también
+   `supabase/tests/catalog_search.test.sql`.

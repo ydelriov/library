@@ -1,17 +1,37 @@
+import { useCallback, useMemo, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { StyleSheet, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, View } from 'react-native';
 
+import { useDatabaseState } from '@/data/hooks/use-database-mode';
 import { useLibrary } from '@/data/hooks/use-library';
-import { useSignInAgain, useSyncStatus } from '@/data/hooks/use-sync-status';
+import { useInitialPull, useSignInAgain, useSyncStatus } from '@/data/hooks/use-sync-status';
 import type { LibraryEntry } from '@/domain/user-book';
-import { BookRow } from '@/ui/BookRow';
+import { BookRow, BookRowList } from '@/ui/BookRow';
+import { Button } from '@/ui/Button';
 import { EmptyState } from '@/ui/EmptyState';
+import { FilterChips, type FilterChipOption } from '@/ui/FilterChips';
 import { NoticeBanner } from '@/ui/NoticeBanner';
+import { StatusSheet } from '@/ui/StatusSheet';
+import { Text } from '@/ui/Text';
+import { useColors } from '@/ui/theme';
 import { spacing } from '@/ui/tokens';
+
+import {
+  LIBRARY_FILTERS,
+  rememberedFilter,
+  rememberFilter,
+  selectLibrary,
+  type LibraryFilter,
+} from './library-filter';
+import { useChangeStatus, type StatusTarget } from './use-change-status';
 
 export interface LibraryScreenProps {
   /** Opens Agregar (the empty state's action). */
   onAdd: () => void;
+  /** Opens the Ficha del libro of a row (Historia 2.8). */
+  onOpen?: (bookId: string) => void;
+  /** Web address of a Libro's Ficha, so each row is a real link. */
+  bookHref?: (bookId: string) => string;
 }
 
 function metaLine(entry: LibraryEntry): string | null {
@@ -19,18 +39,82 @@ function metaLine(entry: LibraryEntry): string | null {
   return parts.filter(Boolean).join(' · ') || null;
 }
 
+/** What «Cambiar Estado» needs of a row. */
+function statusTarget(entry: LibraryEntry): StatusTarget {
+  return {
+    bookId: entry.userBook.bookId,
+    status: entry.userBook.status,
+    title: entry.title,
+    language: entry.language,
+  };
+}
+
+/** The scope of the Biblioteca's Toasts: Ctrl/Cmd+Z undoes only while this screen is mounted. */
+const TOAST_SCOPE = 'biblioteca';
+
 /**
  * The Biblioteca's content (Historia 2.3): the Reader's Libros as Filas de libro, most recently
  * added first, refreshed by themselves when a Libro is saved. Read from SQLite (no loading
  * indicator) or, in browsers that work online only, from the server (Historia 2.4; a failed read
- * shows the notice with «Reintentar»). Empty → the empty state. When the server refused some
+ * shows the notice with «Reintentar»). Empty → the empty state. While the first download on this
+ * device has not ended (Historia 2.5), «Trayendo tu Biblioteca…» shows above what is there (alone
+ * when nothing is: never a false «vacía»); when runs end without it, a notice says why, with
+ * «Reintentar» (and, when empty, the empty state's «Agregar»). When the server refused some
  * changes for good, a notice says so first.
+ *
+ * Historia 2.7: Chips de filtro by Estado with live counts («Todos» by default, the last chip chosen
+ * remembered per Reader during the app session), counted from the same read as the list. Each Fila
+ * offers «Cambiar Estado» (swipe, «…» on the web, an accessibility action), which opens the Hoja de
+ * Estado: choosing saves at once through the repository (write queue, or the server in online mode)
+ * and shows «Guardado en {Estado}.» with «Deshacer» (another write with the previous Estado). A
+ * failed write shows a notice with «Reintentar»; online only without connection, the action is
+ * disabled with its reason.
+ *
+ * Historia 2.8: touching a row (not its «…») opens its Ficha del libro.
  */
-export function LibraryScreen({ onAdd }: LibraryScreenProps) {
+export function LibraryScreen({ onAdd, onOpen, bookHref }: LibraryScreenProps) {
   const { t } = useTranslation();
+  const colors = useColors();
   const library = useLibrary();
+  const initialPull = useInitialPull();
   const { dead, sessionExpired } = useSyncStatus();
   const signInAgain = useSignInAgain();
+  const userId = useDatabaseState().userId;
+
+  const [chosen, setChosen] = useState<{ owner: string | null; filter: LibraryFilter }>(() => ({
+    owner: userId,
+    filter: rememberedFilter(userId),
+  }));
+  // Another Reader on this screen: their own chip (or «Todos»).
+  const filter = chosen.owner === userId ? chosen.filter : rememberedFilter(userId);
+  const setFilter = useCallback(
+    (next: LibraryFilter) => {
+      rememberFilter(userId, next);
+      setChosen({ owner: userId, filter: next });
+    },
+    [userId],
+  );
+
+  const entries = library.status === 'ready' ? library.value : null;
+  const targets = useMemo(() => (entries ? entries.map(statusTarget) : null), [entries]);
+  // The bookId of a row that left the chosen chip after a change: the chips take the focus back.
+  const [leaving, setLeaving] = useState<string | null>(null);
+  const change = useChangeStatus({
+    scope: TOAST_SCOPE,
+    targets,
+    // The row leaves the chosen chip: the chips take the Reader back once it is gone.
+    onChanged: (bookId, next) => {
+      if (filter !== 'all' && filter !== next) setLeaving(bookId);
+    },
+  });
+  const { labels, offline, offlineId } = change;
+  const shownFailure = change.failure;
+
+  const filterLabel = useCallback(
+    (value: LibraryFilter) => (value === 'all' ? t('biblioteca.filterAll') : labels[value]),
+    [labels, t],
+  );
+
   const deadNotice =
     dead > 0 || sessionExpired ? (
       <>
@@ -45,6 +129,35 @@ export function LibraryScreen({ onAdd }: LibraryScreenProps) {
         {dead > 0 ? <NoticeBanner icon tone="warning" text={t('sync.deadNotice')} /> : null}
       </>
     ) : null;
+
+  // The first download on this device (Historia 2.5): on its way, or it could not end.
+  let pullNotice: ReactNode = null;
+  if (initialPull.state === 'pending') {
+    pullNotice = (
+      <View role="status" aria-live="polite" style={styles.pulling}>
+        <ActivityIndicator color={colors.accent} />
+        <Text variant="body" color="inkSecondary">
+          {t('biblioteca.pulling')}
+        </Text>
+      </View>
+    );
+  } else if (initialPull.state === 'failed') {
+    const expired = sessionExpired || initialPull.code === 'sync_session';
+    const reason = expired ? 'sync_session' : PULL_REASONS.includes(initialPull.code) ? initialPull.code : 'other';
+    pullNotice = (
+      <NoticeBanner
+        icon
+        tone="error"
+        text={`${t('biblioteca.pullFailed')} ${t(`biblioteca.pullReason.${reason}`)}`}
+        // With an expired session, «Volver a entrar» above is the way out.
+        action={
+          expired || initialPull.code === 'app_outdated'
+            ? undefined
+            : { label: t('biblioteca.retry'), hint: t('biblioteca.pullRetryHint'), onPress: initialPull.retry }
+        }
+      />
+    );
+  }
 
   const empty = (
     <EmptyState
@@ -76,35 +189,126 @@ export function LibraryScreen({ onAdd }: LibraryScreenProps) {
       </>
     );
   }
+  const offlineNotice = offline ? <NoticeBanner icon text={t('biblioteca.offlineChange')} textId={offlineId} /> : null;
+  const failureNotice = shownFailure ? (
+    <NoticeBanner
+      icon
+      tone="error"
+      text={t(`errors.${shownFailure.code}`)}
+      action={
+        shownFailure.retry
+          ? {
+              label: t('biblioteca.retry'),
+              hint: t('biblioteca.changeRetryHint'),
+              onPress: shownFailure.retry,
+              // Online only without connection: it would fail the same way; the reason is above.
+              disabled: offline,
+              describedBy: offline ? offlineId : undefined,
+            }
+          : undefined
+      }
+    />
+  ) : null;
+
   if (library.value.length === 0) {
     return (
       <>
         {deadNotice}
-        {empty}
+        {pullNotice}
+        {offlineNotice}
+        {failureNotice}
+        {/* Never a false «vacía» while the Biblioteca is on its way; after a failure, still «Agregar». */}
+        {initialPull.state === 'pending' ? null : empty}
       </>
     );
   }
+  const { counts, visible } = selectLibrary(library.value, filter);
+  const options: FilterChipOption<LibraryFilter>[] = LIBRARY_FILTERS.map((value) => ({
+    value,
+    label: filterLabel(value),
+    count: counts[value],
+    accessibilityLabel: t('biblioteca.filterChip', { label: filterLabel(value), count: counts[value] }),
+  }));
+  const result = (value: LibraryFilter) =>
+    value === 'all'
+      ? t('biblioteca.filterResultAll', { count: counts.all })
+      : t('biblioteca.filterResult', { label: filterLabel(value), count: counts[value] });
+
   return (
     <>
       {deadNotice}
-      <View role="list" aria-label={t('biblioteca.listLabel')} style={styles.list}>
-        {library.value.map((entry) => (
-          <BookRow
-            key={entry.userBook.id}
-            title={entry.title}
-            meta={metaLine(entry)}
-            author={entry.authors[0] ?? null}
-            coverUrl={entry.coverUrl}
-            language={entry.language}
-            status={entry.userBook.status}
-            statusLabel={t(`status.${entry.userBook.status}`)}
+      {pullNotice}
+      {offlineNotice}
+      {failureNotice}
+      <FilterChips
+        label={t('biblioteca.filterLabel')}
+        options={options}
+        value={filter}
+        onChange={setFilter}
+        result={result}
+        focusRequest={leaving !== null && !visible.some((entry) => entry.userBook.bookId === leaving) ? leaving : null}
+        onFocusRequestHandled={() => setLeaving(null)}
+      />
+      {visible.length === 0 ? (
+        <View style={styles.filterEmpty}>
+          <Text variant="body" color="inkSecondary">
+            {t('biblioteca.filterEmpty', { status: filterLabel(filter) })}
+          </Text>
+          <Button
+            variant="secondary"
+            label={t('biblioteca.showAll')}
+            hint={t('biblioteca.showAllHint')}
+            onPress={() => setFilter('all')}
           />
-        ))}
-      </View>
+        </View>
+      ) : (
+        <BookRowList label={t('biblioteca.listLabel')} resetKey={filter} style={styles.list}>
+          {visible.map((entry) => {
+            const statusLabel = labels[entry.userBook.status];
+            const author = entry.authors.join(', ');
+            return (
+              <BookRow
+                key={entry.userBook.id}
+                title={entry.title}
+                meta={metaLine(entry)}
+                author={author || null}
+                coverUrl={entry.coverUrl}
+                language={entry.language}
+                status={entry.userBook.status}
+                statusLabel={statusLabel}
+                accessibilityLabel={
+                  author
+                    ? t('biblioteca.rowLabel', { title: entry.title, author, status: statusLabel })
+                    : t('biblioteca.rowLabelNoAuthor', { title: entry.title, status: statusLabel })
+                }
+                action={{
+                  label: t('biblioteca.changeStatus'),
+                  buttonLabel: t('biblioteca.changeStatusOf', { title: entry.title }),
+                  disabled: offline,
+                  describedBy: offline ? offlineId : undefined,
+                  disabledReason: offline ? t('biblioteca.offlineChange') : undefined,
+                  onPress: () => change.open(statusTarget(entry)),
+                }}
+                onPress={onOpen ? () => onOpen(entry.userBook.bookId) : undefined}
+                href={bookHref?.(entry.userBook.bookId)}
+                openHint={t('ficha.openHint')}
+              />
+            );
+          })}
+        </BookRowList>
+      )}
+      {/* Mounted only while open: closing removes it at once (react-native-web's fade-out can stay
+          on screen, trapping the focus, after a quick pick) and the focus goes back to «…». */}
+      {change.sheet ? <StatusSheet {...change.sheet} /> : null}
     </>
   );
 }
 
+/** Failure codes with their own reason after «No pudimos traer tu Biblioteca.». */
+const PULL_REASONS: readonly string[] = ['sync_network', 'sync_session', 'app_outdated', 'db_unavailable'];
+
 const styles = StyleSheet.create({
   list: { gap: spacing['3'] },
+  filterEmpty: { gap: spacing['3'], paddingVertical: spacing['4'] },
+  pulling: { flexDirection: 'row', alignItems: 'center', gap: spacing['3'], paddingVertical: spacing['4'] },
 });

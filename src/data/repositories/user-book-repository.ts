@@ -1,12 +1,16 @@
-import type { CatalogBook } from '@/domain/catalog';
-import { authorIdFromName, userBookId } from '@/domain/ids';
+import { isModerationStatus, isSubmitState, type CatalogBook } from '@/domain/catalog';
+import type { CommunityBookInput } from '@/domain/community-book';
+import { authorIdFromName, bookIdFromIsbn13, newBookId, userBookId } from '@/domain/ids';
 import type { ReadingStatus } from '@/domain/reading-status';
 import { appError, err, ok, type Result } from '@/domain/result';
 import type { LibraryEntry, UserBook } from '@/domain/user-book';
 
 import { userBookFromRow } from '../db/case';
 import type { Database } from '../db/database';
+import { reviveDeadChain } from '../db/outbox';
 import { enqueueWrite as defaultEnqueueWrite, type WriteTransaction } from '../db/write-queue';
+import type { SyncedTable } from '../db/write-queue-core';
+import { submitColumns } from '../sync/submit';
 
 /**
  * What saving did: `created` (new in the Biblioteca), `status` (another Estado), `restored` (it had
@@ -20,6 +24,30 @@ export interface SaveOutcome {
 }
 
 /**
+ * What creating a Libro by hand did (Historia 2.9): like saving, plus the Libro's id (UUID v5 of
+ * its ISBN, or a new UUID v7) and, online only, whether its photo could not be uploaded (the Libro
+ * is saved without it).
+ */
+export interface CreateOutcome extends SaveOutcome {
+  bookId: string;
+  coverFailed: boolean;
+}
+
+/** What removing did: the Reader's row for the Libro now has `deleted_at`. */
+export interface RemoveOutcome {
+  userBookId: string;
+  change: 'removed';
+}
+
+/**
+ * Synced tables whose rows hang from a `user_books` row through `user_book_id` (Listas, Prestado,
+ * Sesiones de lectura in later épicas). Removing a Libro from the Biblioteca removes them too, in the
+ * same transaction (AD-3: the delete cascades to the children). Empty today: each épica adds its
+ * table here.
+ */
+export const USER_BOOK_CHILD_TABLES: readonly SyncedTable[] = [];
+
+/**
  * The Reader's Biblioteca in their local database. Every write goes through the write queue (one
  * transaction: the row, its `field_clock` and an outbox entry). Never throws: reads fail with
  * `db_unavailable`, writes with `db_write_failed`.
@@ -30,8 +58,34 @@ export interface UserBookRepository {
    * Catálogo and writes `user_books`, all in one transaction.
    */
   saveBook(book: CatalogBook, status: ReadingStatus): Promise<Result<SaveOutcome>>;
-  /** Sets the Estado of a Libro whose Catálogo copy is already on the device. */
+  /**
+   * Creates a Libro by hand (Historia 2.9) and saves it with an Estado: a community Libro, pending
+   * and visible only to the Reader until it is reviewed. `cover`: its photo, compressed, as a
+   * `data:image/jpeg;base64,…` URI, or null. With a local database, in one transaction: the Libro
+   * in the local Catálogo with its final id, then the outbox entries `books`/`submit`,
+   * `user_books`/`upsert` and (with a photo) `covers`/`upload`, in that order; the sync engine sends
+   * the submit to `book-submit` before the `user_books` entry. A Libro already on the device (same
+   * ISBN) is not submitted again: only its Estado is saved. Online only: `book-submit` at once, then
+   * `sync_push`, then the photo.
+   */
+  createCommunityBook(input: CommunityBookInput, status: ReadingStatus, cover: string | null): Promise<Result<CreateOutcome>>;
+  /**
+   * Sets the Estado of a Libro already in the Biblioteca (its row exists and is not removed). Never
+   * creates nor restores a row: a missing or removed one fails with `library_row_missing`.
+   */
   setStatus(bookId: string, status: ReadingStatus): Promise<Result<SaveOutcome>>;
+  /**
+   * Removes a Libro from the Biblioteca: op `delete` with `deleted_at` on its row and on every child
+   * row (USER_BOOK_CHILD_TABLES), in one transaction. The row stays (soft delete): saving the Libro
+   * again restores it with op `restore`. A missing or already removed row fails with
+   * `library_row_missing`.
+   */
+  removeFromLibrary(bookId: string): Promise<Result<RemoveOutcome>>;
+  /**
+   * The Libro as the Catálogo knows it (the local copy, or the server's in online mode), whether or
+   * not it is in the Biblioteca; null when it is not there (or the Reader may not read it).
+   */
+  getCatalogBook(bookId: string): Promise<Result<CatalogBook | null>>;
   /** The Reader's row for this Libro, or null when it is not in the Biblioteca (or was removed). */
   getByBookId(bookId: string): Promise<Result<UserBook | null>>;
   /** The Biblioteca, most recently added first. */
@@ -43,11 +97,18 @@ type EnqueueWrite = typeof defaultEnqueueWrite;
 const USER_BOOK_COLUMNS =
   'id, user_id, book_id, status, created_at, client_updated_at, field_clock, server_seq, deleted_at';
 
-/** Copies the Libro and its authors (in order) to the local Catálogo. Not synced: read-only data. */
-async function copyCatalogBook(tx: WriteTransaction, book: CatalogBook, bookId: string): Promise<void> {
+/**
+ * Copies the Libro and its authors (in order) to the local Catálogo. Not synced: read-only data.
+ * Saving a Libro and the download (src/data/sync/pull.ts) both write it this way.
+ */
+export async function copyCatalogBook(tx: WriteTransaction, book: CatalogBook, bookId: string): Promise<void> {
+  // The photo kept on the device (read back as the cover of a Libro created by hand) stays in
+  // `local_cover_uri`: `cover_url` keeps the server's.
+  const keepCover = book.coverUrl?.startsWith('data:') ?? false;
   await tx.db.runAsync(
-    `INSERT INTO books (id, isbn13, title, subtitle, publisher, published_year, page_count, cover_url, language)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `INSERT INTO books (id, isbn13, title, subtitle, publisher, published_year, page_count, cover_url, language,
+       moderation_status, created_by)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT (id) DO UPDATE SET
        isbn13 = excluded.isbn13,
        title = excluded.title,
@@ -55,8 +116,10 @@ async function copyCatalogBook(tx: WriteTransaction, book: CatalogBook, bookId: 
        publisher = excluded.publisher,
        published_year = excluded.published_year,
        page_count = excluded.page_count,
-       cover_url = excluded.cover_url,
-       language = excluded.language`,
+       cover_url = CASE WHEN ? = 1 THEN books.cover_url ELSE excluded.cover_url END,
+       language = excluded.language,
+       moderation_status = coalesce(excluded.moderation_status, books.moderation_status),
+       created_by = CASE WHEN excluded.moderation_status IS NULL THEN books.created_by ELSE excluded.created_by END`,
     [
       bookId,
       book.isbn13,
@@ -65,8 +128,13 @@ async function copyCatalogBook(tx: WriteTransaction, book: CatalogBook, bookId: 
       book.publisher,
       book.publishedYear,
       book.pageCount,
-      book.coverUrl,
+      keepCover ? null : book.coverUrl,
       book.language,
+      // Only when the source knows them (the download, book-submit): a catalog-lookup answer keeps
+      // what the device had.
+      book.moderationStatus ?? null,
+      book.moderationStatus ? (book.createdBy ?? null) : null,
+      keepCover ? 1 : 0,
     ],
   );
   await tx.db.runAsync('DELETE FROM book_authors WHERE book_id = ?', [bookId]);
@@ -87,6 +155,15 @@ async function copyCatalogBook(tx: WriteTransaction, book: CatalogBook, bookId: 
     seen.add(authorId);
   }
   tx.touch('books');
+}
+
+/** The Reader's row id for a Libro, or null when `bookId` cannot be an id (a bad link). */
+export function userBookIdOrNull(userId: string, bookId: string): string | null {
+  try {
+    return userBookId(userId, bookId);
+  } catch {
+    return null;
+  }
 }
 
 /** Ids as stored: trimmed and lowercase (UUIDs compare without case). */
@@ -140,11 +217,82 @@ async function writeStatus(
   return { userBookId: id, change: 'status' };
 }
 
+/**
+ * Removes the row `id` of `user_books` and its children (`childTables`, by `user_book_id`) with op
+ * `delete`, all with the same `deleted_at` (the write's clock), inside the caller's transaction.
+ * The children go first, so the server never sees a live child of a removed row.
+ */
+export async function removeUserBook(
+  tx: WriteTransaction,
+  id: string,
+  childTables: readonly SyncedTable[] = USER_BOOK_CHILD_TABLES,
+): Promise<void> {
+  const deletedAt = tx.now;
+  for (const table of childTables) {
+    const children = await tx.db.getAllAsync<{ id: string }>(
+      `SELECT id FROM ${table} WHERE user_book_id = ? AND deleted_at IS NULL ORDER BY id`,
+      [id],
+    );
+    for (const child of children) {
+      await tx.writeRow({ table, id: child.id, op: 'delete', changes: { deleted_at: deletedAt } });
+    }
+  }
+  await tx.writeRow({ table: 'user_books', id, op: 'delete', changes: { deleted_at: deletedAt } });
+}
+
+const CATALOG_BOOK_COLUMNS =
+  'id, isbn13, title, subtitle, publisher, published_year, page_count, cover_url, language, moderation_status, created_by, local_cover_uri, submit_state';
+
+/** A photo kept on the device (`data:` of a Libro created by hand), shown before the uploaded one. */
+function localCover(value: unknown): string | null {
+  return typeof value === 'string' && value.startsWith('data:image/') ? value : null;
+}
+
+/**
+ * The Libro book-submit accepted (Historia 2.9), as the local Catálogo keeps it: the server's data
+ * (the existing Libro when that ISBN was already there), its moderation and creator; it is no longer
+ * in review nor rejected. When it is not the Reader's own pending Libro, their photo is not used:
+ * it is forgotten on the device and its `covers` entries still waiting are returned (`seq`), for the
+ * caller to settle (Storage only takes it from the creator of a pending Libro).
+ */
+export async function applySubmittedBook(tx: WriteTransaction, book: CatalogBook, userId: string): Promise<number[]> {
+  const bookId = normalizeId(book.id);
+  await copyCatalogBook(tx, book, bookId);
+  await tx.db.runAsync('UPDATE books SET submit_state = NULL WHERE id = ?', [bookId]);
+  const own = book.moderationStatus === 'pending' && book.createdBy === normalizeId(userId);
+  if (own) return [];
+  await tx.db.runAsync('UPDATE books SET local_cover_uri = NULL WHERE id = ?', [bookId]);
+  const rows = await tx.db.getAllAsync<{ seq: number }>(
+    `SELECT seq FROM outbox WHERE "table" = 'covers' AND row_id = ? ORDER BY seq`,
+    [bookId],
+  );
+  return rows.map((row) => Number(row.seq));
+}
+
+/** The photo of a Libro kept on the device, if any. */
+async function localPhoto(tx: WriteTransaction, bookId: string): Promise<string | null> {
+  const row = await tx.db.getFirstAsync<{ local_cover_uri: string | null }>(
+    'SELECT local_cover_uri FROM books WHERE id = ?',
+    [bookId],
+  );
+  return localCover(row?.local_cover_uri);
+}
+
+/** Whether book-submit refused this Libro for good (its submit is in `outbox_dead`). */
+async function submitRefused(tx: WriteTransaction, bookId: string): Promise<boolean> {
+  const row = await tx.db.getFirstAsync<{ seq: number }>(
+    `SELECT seq FROM outbox_dead WHERE "table" = 'books' AND row_id = ? LIMIT 1`,
+    [bookId],
+  );
+  return row !== null;
+}
+
 /** The repository of `userId`'s Biblioteca over their SQLite database. */
 export function createLocalUserBookRepository(
   db: Database,
   userId: string,
   enqueueWrite: EnqueueWrite = defaultEnqueueWrite,
+  childTables: readonly SyncedTable[] = USER_BOOK_CHILD_TABLES,
 ): UserBookRepository {
   const user = normalizeId(userId);
   return {
@@ -153,24 +301,134 @@ export function createLocalUserBookRepository(
         const bookId = normalizeId(book.id);
         const id = userBookId(user, bookId);
         const row = await readRow(tx, id);
+        // Created by hand and refused, but the Catálogo knows it now (Historia 2.9): its rows go up.
+        const refused = await submitRefused(tx, bookId);
         // Same Estado: no write at all, not even the Catálogo copy (nothing changes, no one is told).
-        if (isUnchanged(row, status)) return { userBookId: id, change: 'unchanged' as const };
+        if (!refused && isUnchanged(row, status)) return { userBookId: id, change: 'unchanged' as const };
         await copyCatalogBook(tx, book, bookId);
+        if (refused) {
+          await tx.db.runAsync('UPDATE books SET submit_state = NULL WHERE id = ?', [bookId]);
+          await reviveDeadChain(tx, bookId, { covers: false });
+          if (isUnchanged(row, status)) return { userBookId: id, change: 'unchanged' as const };
+        }
         return writeStatus(tx, user, bookId, id, row, status);
       });
     },
-    setStatus(rawBookId, status) {
+    createCommunityBook(input, status, cover) {
       return enqueueWrite(db, async (tx) => {
-        const bookId = normalizeId(rawBookId);
+        const bookId = input.isbn13 ? bookIdFromIsbn13(input.isbn13) : normalizeId(input.id ?? newBookId());
         const id = userBookId(user, bookId);
-        return writeStatus(tx, user, bookId, id, await readRow(tx, id), status);
+        const known = await tx.db.getFirstAsync<{ id: string }>('SELECT id FROM books WHERE id = ?', [bookId]);
+        const row = await readRow(tx, id);
+        // Refused before: created again, it is sent again (with what the Reader wrote now).
+        const again = known !== null && (await submitRefused(tx, bookId));
+        if (known && !again) {
+          // Already on this device (this ISBN was saved or created before): no second submit, and
+          // the photo is not used.
+          const coverFailed = cover !== null;
+          if (isUnchanged(row, status)) return { userBookId: id, change: 'unchanged' as const, bookId, coverFailed };
+          return { ...(await writeStatus(tx, user, bookId, id, row, status)), bookId, coverFailed };
+        }
+        const book: CatalogBook = {
+          id: bookId,
+          isbn13: input.isbn13,
+          title: input.title,
+          subtitle: null,
+          authors: input.authors,
+          publisher: input.publisher,
+          publishedYear: null,
+          pageCount: input.pageCount,
+          coverUrl: null,
+          language: null,
+          moderationStatus: 'pending',
+          createdBy: user,
+        };
+        await copyCatalogBook(tx, book, bookId);
+        await tx.db.runAsync('UPDATE books SET submit_state = NULL WHERE id = ?', [bookId]);
+        if (cover) await tx.db.runAsync('UPDATE books SET local_cover_uri = ? WHERE id = ?', [cover, bookId]);
+        const photo = cover ?? (again ? await localPhoto(tx, bookId) : null);
+        const request = {
+          id: bookId,
+          isbn: input.isbn13,
+          title: input.title,
+          authors: input.authors,
+          publisher: input.publisher,
+          pageCount: input.pageCount,
+          hasCover: photo !== null,
+        };
+        // In this order (AD-6): the Libro goes to book-submit before the user_books entries that
+        // reference it, and its photo after it.
+        await tx.addCommand({ table: 'books', rowId: bookId, op: 'submit', columns: submitColumns(request) });
+        // Sent again: the rows that died with the refused submit go up behind the new one.
+        if (again) await reviveDeadChain(tx, bookId, { covers: false });
+        const outcome = isUnchanged(row, status)
+          ? { userBookId: id, change: 'unchanged' as const }
+          : await writeStatus(tx, user, bookId, id, row, status);
+        if (photo) {
+          // The request travels with the photo: once uploaded, the Libro is sent again with it.
+          await tx.addCommand({
+            table: 'covers',
+            rowId: bookId,
+            op: 'upload',
+            columns: { ...submitColumns(request), content_type: 'image/jpeg' },
+          });
+        }
+        return { ...outcome, bookId, coverFailed: false };
       });
     },
+    async setStatus(rawBookId, status) {
+      const written = await enqueueWrite(db, async (tx) => {
+        const bookId = normalizeId(rawBookId);
+        const id = userBookId(user, bookId);
+        const row = await readRow(tx, id);
+        // Only an existing row changes: never brought back from removed, nor created, from here.
+        if (!row || row.deleted_at !== null) return null;
+        return writeStatus(tx, user, bookId, id, row, status);
+      });
+      if (written.ok && written.value === null) return err(appError('library_row_missing'));
+      return written as Result<SaveOutcome>;
+    },
+    async removeFromLibrary(rawBookId) {
+      const target = userBookIdOrNull(user, normalizeId(rawBookId));
+      if (!target) return err(appError('library_row_missing'));
+      const removed = await enqueueWrite(db, async (tx) => {
+        const id = target;
+        const row = await readRow(tx, id);
+        if (!row || row.deleted_at !== null) return null;
+        await removeUserBook(tx, id, childTables);
+        return { userBookId: id, change: 'removed' as const };
+      });
+      if (removed.ok && removed.value === null) return err(appError('library_row_missing'));
+      return removed as Result<RemoveOutcome>;
+    },
+    async getCatalogBook(rawBookId) {
+      if (!normalizeId(rawBookId)) return ok(null);
+      try {
+        const row = await db.getFirstAsync<Record<string, unknown>>(
+          `SELECT ${CATALOG_BOOK_COLUMNS},
+             (SELECT json_group_array(name) FROM (
+                SELECT a.name AS name FROM book_authors ba JOIN authors a ON a.id = ba.author_id
+                WHERE ba.book_id = books.id ORDER BY ba.position
+             )) AS authors
+           FROM books WHERE id = ? AND deleted_at IS NULL`,
+          [normalizeId(rawBookId)],
+        );
+        const found = row ? catalogBookFromRow(row, parseAuthors(row.authors)) : null;
+        const cover = localCover(row?.local_cover_uri);
+        const book = found && cover ? { ...found, coverUrl: cover } : found;
+        return ok(book && isSubmitState(row?.submit_state) ? { ...book, submitState: row.submit_state } : book);
+      } catch (cause) {
+        return err(appError('db_unavailable', cause));
+      }
+    },
     async getByBookId(bookId) {
+      const id = userBookIdOrNull(user, bookId);
+      // Not an id (a bad link): no such Libro.
+      if (!id) return ok(null);
       try {
         const row = await db.getFirstAsync<Record<string, unknown>>(
           `SELECT ${USER_BOOK_COLUMNS} FROM user_books WHERE id = ? AND deleted_at IS NULL`,
-          [userBookId(user, bookId)],
+          [id],
         );
         return ok(userBookFromRow(row));
       } catch (cause) {
@@ -185,7 +443,7 @@ export function createLocalUserBookRepository(
             .map((column) => `ub.${column}`)
             .join(', ')},
              b.title AS book_title, b.published_year AS book_published_year,
-             b.cover_url AS book_cover_url, b.language AS book_language,
+             coalesce(b.local_cover_uri, b.cover_url) AS book_cover_url, b.language AS book_language,
              (SELECT json_group_array(name) FROM (
                 SELECT a.name AS name FROM book_authors ba JOIN authors a ON a.id = ba.author_id
                 WHERE ba.book_id = ub.book_id ORDER BY ba.position
@@ -211,6 +469,34 @@ function parseAuthors(value: unknown): string[] {
   } catch {
     return [];
   }
+}
+
+const text = (value: unknown): string | null => (typeof value === 'string' && value.trim() !== '' ? value : null);
+const integer = (value: unknown): number | null =>
+  typeof value === 'number' && Number.isInteger(value) && value > 0 ? value : null;
+
+/**
+ * A Libro of the Catálogo from a `snake_case` `books` row (SQLite or Supabase) and its authors in
+ * order. Null without an id or a title. Only https covers are kept (else the text cover is drawn).
+ */
+export function catalogBookFromRow(row: Record<string, unknown>, authors: string[]): CatalogBook | null {
+  const title = text(row.title);
+  if (typeof row.id !== 'string' || !title) return null;
+  const cover = text(row.cover_url);
+  return {
+    id: row.id.toLowerCase(),
+    isbn13: text(row.isbn13),
+    title,
+    subtitle: text(row.subtitle),
+    authors,
+    publisher: text(row.publisher),
+    publishedYear: integer(row.published_year),
+    pageCount: integer(row.page_count),
+    coverUrl: cover && cover.startsWith('https://') ? cover : null,
+    language: text(row.language),
+    moderationStatus: isModerationStatus(row.moderation_status) ? row.moderation_status : null,
+    createdBy: typeof row.created_by === 'string' ? row.created_by.toLowerCase() : null,
+  };
 }
 
 function entryFromRow(row: Record<string, unknown>): LibraryEntry[] {

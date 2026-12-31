@@ -2,20 +2,10 @@ import { useRouter } from 'expo-router';
 import { Tabs, type BottomTabBarProps } from 'expo-router/js-tabs';
 import { useTranslation } from 'react-i18next';
 
-import { DESTINATIONS, type NavItem } from '@/ui/navigation/destinations';
+import { addFlowPath, DESTINATIONS, webHref, type NavItem } from '@/ui/navigation/destinations';
 import { SideRail } from '@/ui/navigation/SideRail';
 import { TabBar } from '@/ui/navigation/TabBar';
 import { useWideLayout } from '@/ui/layout';
-
-/**
- * Web address of an app path, with the base URL of the export (GitHub Pages: `/library`). A base
- * of `/` (or empty) adds nothing, never a protocol-relative `//path`.
- */
-function webHref(path: string): string {
-  const raw = process.env.NODE_ENV !== 'development' ? process.env.EXPO_BASE_URL : undefined;
-  const base = (raw ?? '').replace(/^\/+|\/+$/g, '');
-  return base ? `/${base}${path}` : path;
-}
 
 /**
  * The main navigation (EXPERIENCE.md § Navegación principal), fed by the single DESTINATIONS list:
@@ -27,11 +17,15 @@ function Navigation({ state, emitter, navigateToTab, insets }: BottomTabBarProps
   const router = useRouter();
   const wide = useWideLayout();
   const current = state.routes[state.index]?.name;
+  // A screen pushed inside a destination keeps that destination marked (the Ficha → Biblioteca).
+  const marked = current ? (PUSHED_IN[current] ?? current) : current;
 
   const items: NavItem[] = DESTINATIONS.flatMap((destination) => {
     const route = state.routes.find((r) => r.name === destination.route);
     if (!route) return [];
-    const active = current === destination.route;
+    const active = marked === destination.route;
+    // On a pushed screen its destination is marked, and pressing it goes back there.
+    const onDestination = current === destination.route;
     return [
       {
         key: destination.key,
@@ -41,7 +35,7 @@ function Navigation({ state, emitter, navigateToTab, insets }: BottomTabBarProps
         active,
         onPress: () => {
           const event = emitter.emit({ type: 'tabPress', target: route.key, canPreventDefault: true });
-          if (!active && !event.defaultPrevented) navigateToTab(route.key);
+          if (!onDestination && !event.defaultPrevented) navigateToTab(route.key);
         },
         onLongPress: () => emitter.emit({ type: 'tabLongPress', target: route.key }),
       },
@@ -50,7 +44,8 @@ function Navigation({ state, emitter, navigateToTab, insets }: BottomTabBarProps
   const add = {
     label: t('nav.agregar'),
     hint: t('nav.agregarHint'),
-    onPress: () => router.push('/agregar'),
+    // iPhone and Android: the Escáner (Historia 2.10); the web keeps the ISBN field.
+    onPress: () => router.push(addFlowPath()),
   };
 
   return wide ? (
@@ -67,6 +62,12 @@ function Navigation({ state, emitter, navigateToTab, insets }: BottomTabBarProps
   );
 }
 
+/** Hidden routes of this navigator, and the destination they belong to. */
+const PUSHED_IN: Record<string, string> = {
+  // Historia 2.8: the Ficha del libro, /libro/<book_id>, with the bar or the rail still visible.
+  'libro/[id]': 'biblioteca',
+};
+
 export default function TabsLayout() {
   const wide = useWideLayout();
   return (
@@ -77,6 +78,8 @@ export default function TabsLayout() {
       {DESTINATIONS.map((destination) => (
         <Tabs.Screen key={destination.key} name={destination.route} />
       ))}
+      {/* Not a destination: no item of its own (the custom bar draws only DESTINATIONS). */}
+      <Tabs.Screen name="libro/[id]" options={{ href: null }} />
     </Tabs>
   );
 }

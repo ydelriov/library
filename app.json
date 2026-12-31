@@ -42,7 +42,24 @@
       "expo-localization",
       "expo-secure-store",
       "expo-apple-authentication",
-      "expo-sqlite"
+      "expo-sqlite",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Readi usa tus fotos solo para la portada de los libros que creas a mano.",
+          "cameraPermission": "Readi usa la cámara solo para escanear el ISBN de los libros y tomar la portada de los que creas a mano.",
+          "microphonePermission": false
+        }
+      ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Readi usa la cámara solo para escanear el ISBN de los libros y tomar la portada de los que creas a mano.",
+          "microphonePermission": false,
+          "recordAudioAndroid": false,
+          "barcodeScannerEnabled": true
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,

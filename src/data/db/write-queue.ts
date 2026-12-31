@@ -1,6 +1,15 @@
 import { createWriteQueue } from './write-queue-core';
 
-export type { OutboxOp, RowWrite, SyncedTable, WriteMutation, WriteTransaction } from './write-queue-core';
+export type {
+  CommandEntry,
+  OutboxOp,
+  OutboxTable,
+  RowOp,
+  RowWrite,
+  SyncedTable,
+  WriteMutation,
+  WriteTransaction,
+} from './write-queue-core';
 
 /**
  * iPhone and Android: each queued write runs in `withExclusiveTransactionAsync`, on its own

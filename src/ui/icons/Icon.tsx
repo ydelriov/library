@@ -11,7 +11,12 @@ export type IconName =
   | 'perfil'
   | 'cerrar'
   | 'check'
-  | 'alerta';
+  | 'alerta'
+  | 'mas'
+  | 'atras'
+  | 'chevron'
+  | 'quitar'
+  | 'linterna';
 
 export interface IconProps {
   name: IconName;
@@ -100,6 +105,26 @@ const SHAPES: Record<IconName, (fill: Paint, stroke: Paint) => ReactNode> = {
     <>
       <Circle cx="12" cy="12" r="9" {...fill} {...stroke} />
       <Path d="M12 7.5v5.5M12 16.5v.01" {...NONE} {...stroke} />
+    </>
+  ),
+  // «…»: three dots (the Fila de libro's and the Ficha's menu).
+  mas: (_fill, stroke) => <Path d="M5.5 12h.01M12 12h.01M18.5 12h.01" {...NONE} {...stroke} strokeWidth={3.4} />,
+  // Back: a chevron to the left (the Ficha's header).
+  atras: (_fill, stroke) => <Path d="M15 5.5L8.5 12l6.5 6.5" {...NONE} {...stroke} />,
+  // A chevron down: something opens (the Chip de Estado of the Ficha).
+  chevron: (_fill, stroke) => <Path d="M6 9.5l6 6 6-6" {...NONE} {...stroke} />,
+  // Flashlight: the Escáner's Linterna.
+  linterna: (fill, stroke) => (
+    <>
+      <Path d="M7 3.5h10v3l-2.5 4v9a1 1 0 0 1-1 1h-3a1 1 0 0 1-1-1v-9L7 6.5z" {...fill} {...stroke} />
+      <Path d="M7 6.5h10M12 13.5v2" {...NONE} {...stroke} />
+    </>
+  ),
+  // Trash can: «Quitar de mi Biblioteca».
+  quitar: (fill, stroke) => (
+    <>
+      <Path d="M6.5 7.5h11l-.9 11.6a1.5 1.5 0 0 1-1.5 1.4H8.9a1.5 1.5 0 0 1-1.5-1.4z" {...fill} {...stroke} />
+      <Path d="M4.5 7.5h15M9.5 7.5V5a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1v2.5M10.5 11.5v5M13.5 11.5v5" {...NONE} {...stroke} />
     </>
   ),
 };
