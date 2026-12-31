@@ -2,7 +2,7 @@
 title: 'Historia 2.11: Buscar Libros por título o autor'
 type: 'feature'
 created: '2026-12-31'
-status: 'in-progress'
+status: 'in-review'
 baseline_revision: 'a457abfa32e9b0aa8346023d594f55ecdfed0f3b'
 review_loop_iteration: 0
 followup_review_recommended: false
@@ -59,13 +59,13 @@ deferred: []
 ## Tasks & Acceptance
 
 **Execution:**
-- [ ] migración `<ts>_catalog_search.sql` + PGlite/pgTAP -- `catalog_search_books(p_user_id, p_query, p_limit)` (aprobados o propios Pendientes, no borrados, título o autor) -- Catálogo
-- [ ] `catalog-lookup` modo texto: `sources.ts` (`searchGoogle`, `searchOpenLibrary`), handler (validación, paralelo con límite, dedupe y mezcla), pruebas Deno -- función
-- [ ] `src/data/catalog/catalog.ts` `searchCatalog` + pruebas (mapeo, códigos, abort) -- datos
-- [ ] Buscador en Agregar: detección ISBN vs texto, espera 300 ms, descarte de respuestas viejas, lista de resultados con «ya en tu Biblioteca», elegir → detalle/guardar o Ficha, sin resultados → crear a mano con título prellenado (`?crear=1&titulo=`), anuncios accesibles -- UI
-- [ ] Escáner: «Buscar» (siempre visible y en permiso negado) -- acceso
-- [ ] `catalog_search_completed`; i18n; `docs/setup-google-supabase.md` (redespliegue de `catalog-lookup` y migración) -- analítica y docs
-- [ ] `tests/web/web-smoke.test.mjs` -- buscar texto con la función simulada (resultados, conteo anunciado, dedupe), elegir externo → guardar, ya en Biblioteca → Ficha, sin resultados → crear a mano con título, escritura rápida (una sola consulta, sin respuesta vieja) -- navegador
+- [x] migración `<ts>_catalog_search.sql` + PGlite/pgTAP -- `catalog_search_books(p_user_id, p_query, p_limit)` (aprobados o propios Pendientes, no borrados, título o autor) -- Catálogo
+- [x] `catalog-lookup` modo texto: `sources.ts` (`searchGoogle`, `searchOpenLibrary`), handler (validación, paralelo con límite, dedupe y mezcla), pruebas Deno -- función
+- [x] `src/data/catalog/catalog.ts` `searchCatalog` + pruebas (mapeo, códigos, abort) -- datos
+- [x] Buscador en Agregar: detección ISBN vs texto, espera 300 ms, descarte de respuestas viejas, lista de resultados con «ya en tu Biblioteca», elegir → detalle/guardar o Ficha, sin resultados → crear a mano con título prellenado (`?crear=1&titulo=`), anuncios accesibles -- UI
+- [x] Escáner: «Buscar» (siempre visible y en permiso negado) -- acceso
+- [x] `catalog_search_completed`; i18n; `docs/setup-google-supabase.md` (redespliegue de `catalog-lookup` y migración) -- analítica y docs
+- [x] `tests/web/web-smoke.test.mjs` -- buscar texto con la función simulada (resultados, conteo anunciado, dedupe), elegir externo → guardar, ya en Biblioteca → Ficha, sin resultados → crear a mano con título, escritura rápida (una sola consulta, sin respuesta vieja) -- navegador
 
 **Acceptance Criteria:**
 - Given `npm run lint`, `npm test`, `npm run typecheck`, `npm run test:functions`, `npm run test:web`, when se ejecutan, then pasan.

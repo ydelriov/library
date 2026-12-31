@@ -127,6 +127,7 @@ function fake(
       }
       return Promise.resolve(table);
     },
+    searchCatalog: () => Promise.resolve([]),
     fetch: fetchFake,
     sourceTimeoutMs: 50,
     corsHeaders: CORS,

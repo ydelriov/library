@@ -244,6 +244,42 @@ async function routeSupabase(page, auth) {
         body: request.postDataJSON(),
         authorization: request.headers().authorization,
       });
+      const searchBody = request.postDataJSON();
+      if (searchBody && typeof searchBody.query === 'string' && searchBody.isbn === undefined) {
+        // Historia 2.11, search by text: `auth.search` = `ok` (answers `auth.searchResults`, or the
+        // function of the query it is), `offline` or `error` (502); `auth.searchDelays[query]` in ms.
+        const delay = auth.searchDelays?.[searchBody.query] ?? 0;
+        if (delay) await new Promise((resolve) => setTimeout(resolve, delay));
+        if (auth.search === 'offline') {
+          await route.abort('internetdisconnected').catch(() => {});
+          return;
+        }
+        if (auth.search === 'error') {
+          await route
+            .fulfill({
+              status: 502,
+              headers: CORS,
+              contentType: 'application/json',
+              body: JSON.stringify({ error: 'sources_unavailable' }),
+            })
+            .catch(() => {});
+          return;
+        }
+        const results =
+          typeof auth.searchResults === 'function'
+            ? auth.searchResults(searchBody.query)
+            : (auth.searchResults ?? []);
+        // A cancelled request (a newer search replaced it) can no longer be answered.
+        await route
+          .fulfill({
+            status: 200,
+            headers: CORS,
+            contentType: 'application/json',
+            body: JSON.stringify({ results, sources: ['catalog', 'google', 'openlibrary'] }),
+          })
+          .catch(() => {});
+        return;
+      }
       if (auth.catalogDelayMs) await new Promise((resolve) => setTimeout(resolve, auth.catalogDelayMs));
       if (auth.catalog === 'offline') {
         await route.abort('internetdisconnected');
@@ -3195,8 +3231,8 @@ describe('Crear un Libro a mano (Historia 2.9, Supabase simulated)', () => {
   /** Agregar → an ISBN no source knows → «Créalo a mano». */
   async function createFromNotFound(page) {
     await openAgregar(page);
-    await field(page, 'ISBN').fill(ISBN);
-    await field(page, 'ISBN').press('Enter');
+    await field(page, 'Buscar por título, autor o ISBN').fill(ISBN);
+    await field(page, 'Buscar por título, autor o ISBN').press('Enter');
     await page.getByText('No encontramos este ISBN. ¿Lo creas tú? Ya llenamos el número.').waitFor();
     await page.getByRole('button', { name: 'Créalo a mano' }).click();
     await page.getByRole('heading', { name: 'Crear Libro', level: 2 }).waitFor();
@@ -3425,6 +3461,226 @@ describe('Crear un Libro a mano (Historia 2.9, Supabase simulated)', () => {
       assert.ok(await save.getAttribute('aria-describedby'));
       await context.setOffline(false);
       assert.deepEqual(errors, []);
+    } finally {
+      await context.close();
+    }
+  });
+});
+
+describe('Buscar Libros por título o autor (Historia 2.11, catalog-lookup simulated)', () => {
+  const SEARCH_LABEL = 'Buscar por título, autor o ISBN';
+  const EXTERNAL = { ...CATALOG_BOOK, source: 'google' };
+  delete EXTERNAL.id;
+  const FROM_CATALOG = {
+    isbn13: null,
+    title: 'Cartas de Piedad',
+    subtitle: null,
+    authors: ['Ana Pérez'],
+    publisher: null,
+    publishedYear: 2020,
+    pageCount: null,
+    coverUrl: null,
+    language: 'es',
+    source: 'catalog',
+    bookId: '0191f0a0-0000-7000-8000-000000000001',
+  };
+  const FROM_OPEN_LIBRARY = {
+    ...EXTERNAL,
+    isbn13: '9780306406157',
+    title: 'Otro libro de Piedad',
+    publisher: null,
+    publishedYear: null,
+    source: 'openlibrary',
+  };
+  const RESULTS = [FROM_CATALOG, EXTERNAL, FROM_OPEN_LIBRARY];
+
+  function searchField(page) {
+    return page.getByRole('textbox', { name: SEARCH_LABEL, exact: true });
+  }
+
+  function results(page) {
+    return page.getByRole('list', { name: 'Resultados' }).getByRole('listitem');
+  }
+
+  function searches(catalogRequests) {
+    return catalogRequests.filter((request) => request.body.query !== undefined).map((request) => request.body.query);
+  }
+
+  async function openAgregar(options = {}, url = baseUrl) {
+    const opened = await newPage(390, { searchResults: RESULTS, ...options });
+    await seedSession(opened.page);
+    await opened.page.goto(`${url}/agregar`);
+    await opened.page.getByRole('heading', { name: 'Agregar un libro', level: 1 }).waitFor();
+    return opened;
+  }
+
+  it('searches after a pause: one row per Libro, the count announced, «Borrar búsqueda»', async () => {
+    const { context, page, catalogRequests, errors } = await openAgregar();
+    try {
+      await searchField(page).fill('Piedad');
+      await results(page).first().waitFor();
+      assert.equal(await results(page).count(), 3);
+      assert.deepEqual(searches(catalogRequests), ['Piedad']);
+      assert.equal(catalogRequests.length, 1);
+      assert.equal(catalogRequests[0].authorization, 'Bearer smoke-access-token');
+      await page.getByRole('status').filter({ hasText: '3 resultados para "Piedad"' }).waitFor({ state: 'attached' });
+      // One row per Libro, in the function's order, each read as one element.
+      const labels = [
+        'Cartas de Piedad, de Ana Pérez',
+        'Lo que no tiene nombre, de Piedad Bonnett',
+        'Otro libro de Piedad, de Piedad Bonnett',
+      ];
+      for (const [index, label] of labels.entries()) {
+        await results(page).nth(index).getByRole('button', { name: label, exact: true }).waitFor();
+      }
+      await results(page).nth(1).getByText('Piedad Bonnett · 2013').waitFor();
+      // Nothing is in the Biblioteca: no Chip de Estado.
+      assert.equal(await results(page).getByText('Quiero', { exact: true }).count(), 0);
+
+      await page.getByRole('button', { name: 'Borrar búsqueda' }).click();
+      assert.equal(await searchField(page).inputValue(), '');
+      await results(page).first().waitFor({ state: 'detached' });
+      assert.equal(await searchField(page).evaluate((el) => el === document.activeElement), true);
+      assert.equal(await page.getByRole('button', { name: 'Borrar búsqueda' }).count(), 0);
+      assert.deepEqual(errors, []);
+    } finally {
+      await context.close();
+    }
+  });
+
+  it('an ISBN written goes to the ISBN lookup (Historia 2.2), not to the text search', async () => {
+    const { context, page, catalogRequests } = await openAgregar();
+    try {
+      await searchField(page).fill('958-42-7113-X');
+      await page.getByRole('heading', { name: 'Lo que no tiene nombre', level: 2 }).waitFor();
+      assert.deepEqual(
+        catalogRequests.map((request) => request.body),
+        [{ isbn: '9789584271136' }],
+      );
+    } finally {
+      await context.close();
+    }
+  });
+
+  it('an external result is looked up by ISBN and saved; then it shows its Chip and opens the Ficha', async () => {
+    const { context, page, catalogRequests, syncPushRequests, errors } = await newPage(390, { searchResults: RESULTS });
+    try {
+      await seedSession(page);
+      await page.goto(`${baseUrl}/biblioteca`);
+      await page.getByRole('heading', { name: 'Tu Biblioteca está vacía.' }).waitFor();
+      await page.getByRole('button', { name: 'Agregar', exact: true }).click();
+      await searchField(page).fill('Piedad');
+      await page.getByRole('button', { name: 'Lo que no tiene nombre, de Piedad Bonnett' }).click();
+      await page.getByRole('heading', { name: 'Lo que no tiene nombre', level: 2 }).waitFor();
+      // Chosen: looked up by its ISBN (which keeps it in the Catálogo).
+      assert.deepEqual(catalogRequests.at(-1).body, { isbn: '9789584271136' });
+      await page.getByRole('button', { name: 'Volver a los resultados' }).waitFor();
+      await page.getByRole('radiogroup', { name: 'Estado' }).locator('[aria-checked="true"]', { hasText: 'Quiero' }).waitFor();
+      await page.getByRole('button', { name: 'Guardar' }).click();
+      await waitForPath(page, '/biblioteca');
+      await page.getByRole('status').filter({ hasText: 'Guardado en Quiero.' }).waitFor();
+      await waitFor(() => syncPushRequests.length >= 1);
+      assert.equal(syncPushRequests[0].body.p_entries[0].columns.book_id, CATALOG_BOOK.id);
+
+      // Searched again: it is in the Biblioteca (Chip de Estado), and touching it opens its Ficha.
+      await page.getByRole('button', { name: 'Agregar', exact: true }).click();
+      await searchField(page).fill('Piedad');
+      const inLibrary = page.getByRole('button', {
+        name: 'Lo que no tiene nombre, de Piedad Bonnett. En tu Biblioteca: Quiero',
+      });
+      await inLibrary.waitFor();
+      await results(page).nth(1).getByText('Quiero', { exact: true }).waitFor();
+      const lookups = catalogRequests.length;
+      await inLibrary.click();
+      await waitForPath(page, `/libro/${CATALOG_BOOK.id}`);
+      await page.getByRole('heading', { name: 'Lo que no tiene nombre', level: 1 }).waitFor();
+      assert.equal(catalogRequests.length, lookups);
+      assert.deepEqual(errors, []);
+    } finally {
+      await context.close();
+    }
+  });
+
+  it('a result of the Catálogo uses its id (no ISBN lookup); «Volver a los resultados» goes back', async () => {
+    const { context, page, catalogRequests } = await openAgregar();
+    try {
+      await searchField(page).fill('Piedad');
+      await page.getByRole('button', { name: 'Cartas de Piedad, de Ana Pérez' }).click();
+      await page.getByRole('heading', { name: 'Cartas de Piedad', level: 2 }).waitFor();
+      await page.getByRole('button', { name: 'Guardar' }).waitFor();
+      assert.deepEqual(searches(catalogRequests), ['Piedad']);
+      assert.equal(catalogRequests.length, 1);
+      await page.getByRole('button', { name: 'Volver a los resultados' }).click();
+      await results(page).first().waitFor();
+      assert.equal(await results(page).count(), 3);
+      assert.equal(catalogRequests.length, 1);
+    } finally {
+      await context.close();
+    }
+  });
+
+  it('nothing found: says so and «Crearlo a mano» opens «Crear Libro» with the title filled', async () => {
+    const { context, page } = await openAgregar({ searchResults: [] });
+    try {
+      await searchField(page).fill('Zzyzx');
+      await page.getByText('No encontramos nada con "Zzyzx".').first().waitFor();
+      await page.getByRole('status').filter({ hasText: 'No encontramos nada con "Zzyzx".' }).waitFor({ state: 'attached' });
+      await page.getByRole('button', { name: 'Crearlo a mano' }).click();
+      await page.getByRole('heading', { name: 'Crear Libro', level: 2 }).waitFor();
+      assert.equal(await page.getByRole('textbox', { name: 'Título (obligatorio)', exact: true }).inputValue(), 'Zzyzx');
+      assert.equal(new URL(page.url()).searchParams.get('titulo'), 'Zzyzx');
+    } finally {
+      await context.close();
+    }
+  });
+
+  it('fast typing makes one search, and an older answer never replaces a newer one', async () => {
+    const { context, page, catalogRequests, auth } = await openAgregar({
+      searchResults: (query) => [{ ...EXTERNAL, title: `Resultado de ${query}` }],
+    });
+    try {
+      // Keys 60 ms apart: a single search, once the Reader stops.
+      await searchField(page).pressSequentially('Cien años', { delay: 60 });
+      await page.getByRole('button', { name: 'Resultado de Cien años, de Piedad Bonnett' }).waitFor();
+      await new Promise((resolve) => setTimeout(resolve, 600));
+      assert.deepEqual(searches(catalogRequests), ['Cien años']);
+
+      // «García» answers late; «García Márquez», written meanwhile, answers first and stays.
+      auth.searchDelays = { García: 1500 };
+      await searchField(page).fill('García');
+      await waitFor(() => searches(catalogRequests).includes('García'));
+      await searchField(page).fill('García Márquez');
+      await page.getByRole('button', { name: 'Resultado de García Márquez, de Piedad Bonnett' }).waitFor();
+      await new Promise((resolve) => setTimeout(resolve, 1800));
+      assert.equal(await page.getByRole('button', { name: 'Resultado de García, de Piedad Bonnett' }).count(), 0);
+      await page.getByRole('button', { name: 'Resultado de García Márquez, de Piedad Bonnett' }).waitFor();
+      assert.deepEqual(searches(catalogRequests), ['Cien años', 'García', 'García Márquez']);
+    } finally {
+      await context.close();
+    }
+  });
+
+  it('one letter does not search: it asks for 2', async () => {
+    const { context, page, catalogRequests } = await openAgregar();
+    try {
+      await searchField(page).fill('C');
+      await page.getByText('Escribe al menos 2 letras.').waitFor();
+      await new Promise((resolve) => setTimeout(resolve, 700));
+      assert.equal(catalogRequests.length, 0);
+    } finally {
+      await context.close();
+    }
+  });
+
+  it('online only without connection: a notice with Reintentar, which searches again', async () => {
+    const { context, page, catalogRequests, auth } = await openAgregar({ search: 'offline' }, plainUrl);
+    try {
+      await searchField(page).fill('Piedad');
+      await page.getByText(NETWORK_MESSAGE).waitFor();
+      auth.search = 'ok';
+      await page.getByRole('button', { name: 'Reintentar' }).click();
+      await results(page).first().waitFor();
+      assert.deepEqual(searches(catalogRequests), ['Piedad', 'Piedad']);
     } finally {
       await context.close();
     }

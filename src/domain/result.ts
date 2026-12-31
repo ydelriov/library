@@ -14,6 +14,8 @@ export const APP_ERROR_CODES = [
   'catalog_network',
   'catalog_session',
   'catalog_unknown',
+  'catalog_invalid_query',
+  'catalog_aborted',
   'consent_network',
   'consent_unknown',
   'db_unavailable',

@@ -71,3 +71,33 @@ export type CatalogSource = (typeof CATALOG_SOURCES)[number];
 export function isCatalogSource(value: unknown): value is CatalogSource {
   return (CATALOG_SOURCES as readonly unknown[]).includes(value);
 }
+
+/** Where a search result came from (Historia 2.11): the Catálogo itself or an external source. */
+export const SEARCH_SOURCES = ['catalog', 'google', 'openlibrary'] as const;
+
+export type SearchSource = (typeof SEARCH_SOURCES)[number];
+
+export function isSearchSource(value: unknown): value is SearchSource {
+  return (SEARCH_SOURCES as readonly unknown[]).includes(value);
+}
+
+/**
+ * A Libro proposed by a search by title or author (`catalog-lookup` with `{ query }`, Historia
+ * 2.11). Nothing is stored yet: an external one (`google`, `openlibrary`, always with an ISBN) is
+ * looked up by ISBN when the Reader chooses it; one of the Catálogo (`catalog`) has its `bookId`.
+ */
+export interface CatalogSearchResult {
+  /** Normalized ISBN-13; null only for a Libro of the Catálogo without ISBN. */
+  isbn13: string | null;
+  title: string;
+  subtitle: string | null;
+  authors: string[];
+  publisher: string | null;
+  publishedYear: number | null;
+  pageCount: number | null;
+  coverUrl: string | null;
+  language: string | null;
+  source: SearchSource;
+  /** The Libro's id in the Catálogo (`source: 'catalog'`), or null. */
+  bookId: string | null;
+}

@@ -1,5 +1,5 @@
 /**
- * Deno entry point of catalog-lookup. Wiring only; the behavior lives in handler.ts and the
+ * Deno entry point of catalog-lookup (by ISBN, Historia 2.2; by text, Historia 2.11). Wiring only; the behavior lives in handler.ts and the
  * external sources in sources.ts.
  *
  * Secrets: the Supabase secret key (SUPABASE_SECRET_KEYS, provided by Supabase, or SB_SECRET_KEY)
@@ -9,6 +9,12 @@
 import { createClient } from 'npm:@supabase/supabase-js@2.120.1';
 import { corsHeaders } from 'npm:@supabase/supabase-js@2.120.1/cors';
 
+import {
+  CATALOG_SEARCH_RPC,
+  catalogSearchArgs,
+  catalogSearchBook,
+  type CatalogSearchRow,
+} from '../_shared/catalog-search-rpc.ts';
 import { CATALOG_STORE_RPC, catalogStoreArgs } from '../_shared/catalog-store-rpc.ts';
 import { readSecretKey } from '../_shared/secret-key.ts';
 import { createHandler, type StoredBook } from './handler.ts';
@@ -56,11 +62,16 @@ const handler = createHandler({
     if (!stored) throw new Error(`${CATALOG_STORE_RPC} stored nothing`);
     return stored;
   },
+  async searchCatalog(userId, query) {
+    const { data, error } = await admin.rpc(CATALOG_SEARCH_RPC, catalogSearchArgs(userId, query));
+    if (error) throw new Error(`${CATALOG_SEARCH_RPC} failed: ${error.code ?? 'unknown'}`);
+    return ((data ?? []) as CatalogSearchRow[]).map(catalogSearchBook);
+  },
   fetch: (input, init) => fetch(input, init),
   googleApiKey: Deno.env.get('GOOGLE_BOOKS_API_KEY') || null,
   corsHeaders,
   log(event, detail) {
-    // Codes and durations only: no tokens, user ids, ISBNs or titles.
+    // Codes, counts and durations only: no tokens, user ids, ISBNs, titles or searched text.
     console.log(JSON.stringify({ fn: 'catalog-lookup', event, ...detail }));
   },
 });

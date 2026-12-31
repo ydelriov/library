@@ -39,8 +39,10 @@ export interface ScannerScreenProps {
   focused: boolean;
   /** «Cerrar» (and after saving): back to the tab Agregar came from. */
   onClose: () => void;
-  /** «Escribir ISBN»: the ISBN field of Agregar (Historia 2.2). */
+  /** «Escribir ISBN»: the Buscador of Agregar, to write the ISBN (Historia 2.2). */
   onTypeIsbn: () => void;
+  /** «Buscar»: the Buscador of Agregar, by title, author or ISBN (Historia 2.11). */
+  onSearch: () => void;
   /** «Crearlo a mano»: «Crear Libro» (Historia 2.9) with the ISBN read. */
   onCreate: (isbn13: string) => void;
   /** Opens the Ficha of a Libro already in the Biblioteca. */
@@ -83,14 +85,22 @@ async function safeLookup(isbn13: string): Promise<Result<CatalogLookup>> {
 
 /**
  * The Escáner (Historia 2.10, iPhone and Android only): the camera on the whole screen with a guide,
- * «Cerrar», «Linterna» and «Escribir ISBN» always there. Reading an ISBN pauses the camera, vibrates
+ * «Cerrar», «Linterna», «Escribir ISBN» and «Buscar» (Historia 2.11) always there. Reading an ISBN pauses the camera, vibrates
  * and looks it up in the Catálogo; the answer opens in a Hoja (the Libro with its Estado and
  * «Guardar»; not found or without connection, «Crearlo a mano» with the ISBN filled), and closing
  * it goes on scanning. A Libro already in the Biblioteca opens its Ficha with a Toast. A code that
  * is not an ISBN says so and the camera goes on. Without the camera permission: why, «Abrir
- * ajustes» (or, when the system may ask again, «Permitir cámara») and «Escribir ISBN». What is read and what is found is announced to screen readers.
+ * ajustes» (or, when the system may ask again, «Permitir cámara»), «Escribir ISBN» and «Buscar». What is read and what is found is announced to screen readers.
  */
-export function ScannerScreen({ focused, onClose, onTypeIsbn, onCreate, onOpenBook, renderBook }: ScannerScreenProps) {
+export function ScannerScreen({
+  focused,
+  onClose,
+  onTypeIsbn,
+  onSearch,
+  onCreate,
+  onOpenBook,
+  renderBook,
+}: ScannerScreenProps) {
   const { t } = useTranslation();
   const colors = useColors();
   const readUserBook = useReadUserBook();
@@ -368,13 +378,14 @@ export function ScannerScreen({ focused, onClose, onTypeIsbn, onCreate, onOpenBo
         </View>
 
         <View style={styles.bottom}>
-          {/* The way without the camera is always there. */}
+          {/* The ways without the camera are always there. */}
           <Button
             variant={denied ? 'secondary' : 'primary'}
             label={t('escaner.typeIsbn')}
             hint={t('escaner.typeIsbnHint')}
             onPress={onTypeIsbn}
           />
+          <Button variant="secondary" label={t('escaner.search')} hint={t('escaner.searchHint')} onPress={onSearch} />
         </View>
       </SafeAreaView>
 
@@ -437,6 +448,7 @@ const styles = StyleSheet.create({
     gap: spacing['3'],
   },
   bottom: {
+    gap: spacing['3'],
     paddingHorizontal: spacing['screen-margin'],
     paddingBottom: spacing['5'],
     width: '100%',

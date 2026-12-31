@@ -48,8 +48,9 @@ export interface BookRowProps {
   coverUrl: string | null;
   /** BCP 47 language of the title, or null. */
   language: string | null;
-  status: ReadingStatus;
-  statusLabel: string;
+  /** The Libro's Estado (Chip de Estado), or none (a search result not in the Biblioteca). */
+  status?: ReadingStatus | null;
+  statusLabel?: string;
   /** The whole row as one element for screen readers («Delirio, de Laura Restrepo, Estado: Tengo»). */
   accessibilityLabel?: string;
   /** «Cambiar Estado»: swipe on the phone, «…» on the web, an accessibility action for screen readers. */
@@ -111,7 +112,7 @@ export function BookRow({
             </Text>
           ) : null}
         </View>
-        <StatusChip status={status} label={statusLabel} />
+        {status && statusLabel ? <StatusChip status={status} label={statusLabel} /> : null}
       </View>
     </>
   );

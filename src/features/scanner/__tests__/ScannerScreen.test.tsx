@@ -70,6 +70,7 @@ const METRICS = {
 
 const onClose = jest.fn();
 const onTypeIsbn = jest.fn();
+const onSearch = jest.fn();
 const onCreate = jest.fn();
 const onOpenBook = jest.fn();
 let renderer: ReactTestRenderer | null = null;
@@ -81,6 +82,7 @@ function screen(focused = true) {
         focused={focused}
         onClose={onClose}
         onTypeIsbn={onTypeIsbn}
+        onSearch={onSearch}
         onCreate={onCreate}
         onOpenBook={onOpenBook}
         renderBook={(book, onSaved) => (
@@ -125,7 +127,7 @@ afterEach(async () => {
 });
 
 describe('ScannerScreen', () => {
-  it('always offers «Cerrar», «Linterna» and «Escribir ISBN»', async () => {
+  it('always offers «Cerrar», «Linterna», «Escribir ISBN» and «Buscar»', async () => {
     await render();
     expect(pressable('Cerrar')).toBeDefined();
     expect(pressable('Escribir ISBN')).toBeDefined();
@@ -134,6 +136,8 @@ describe('ScannerScreen', () => {
     expect(pressable('Linterna')!.props.accessibilityState).toMatchObject({ selected: true });
     await act(async () => pressable('Escribir ISBN')!.props.onPress());
     expect(onTypeIsbn).toHaveBeenCalledTimes(1);
+    await act(async () => pressable('Buscar')!.props.onPress());
+    expect(onSearch).toHaveBeenCalledTimes(1);
   });
 
   it('reads an ISBN: pauses the camera, looks it up, shows the Libro and goes on after closing', async () => {
@@ -323,7 +327,7 @@ describe('ScannerScreen', () => {
     expect(pressable('Escribir ISBN')).toBeDefined();
   });
 
-  it('without the camera permission: explains, «Abrir ajustes» and «Escribir ISBN»', async () => {
+  it('without the camera permission: explains, «Abrir ajustes», «Escribir ISBN» and «Buscar»', async () => {
     const openSettings = jest.spyOn(Linking, 'openSettings').mockResolvedValue(undefined);
     await render('blocked');
     expect(texts()).toContain('Readi no puede usar la cámara');
@@ -331,5 +335,7 @@ describe('ScannerScreen', () => {
     await act(async () => pressable('Abrir ajustes')!.props.onPress());
     expect(openSettings).toHaveBeenCalledTimes(1);
     expect(pressable('Escribir ISBN')).toBeDefined();
+    await act(async () => pressable('Buscar')!.props.onPress());
+    expect(onSearch).toHaveBeenCalledTimes(1);
   });
 });

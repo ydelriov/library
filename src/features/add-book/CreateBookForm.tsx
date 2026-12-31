@@ -31,6 +31,8 @@ import { spacing } from '@/ui/tokens';
 export interface CreateBookFormProps {
   /** What the Reader looked up (from «No encontramos este ISBN»): the ISBN field comes filled. */
   initialIsbn?: string | null;
+  /** What the Reader searched (from «No encontramos nada con "…"», Historia 2.11): the title comes filled. */
+  initialTitle?: string | null;
   /** Called once the Libro is created and saved (Agregar then closes to the tab it came from). */
   onSaved: () => void;
   /** «Volver a buscar»: back to the ISBN lookup. */
@@ -55,12 +57,16 @@ const ISBN_KEYBOARD =
  * database); online only and without connection, «Guardar» is disabled with its reason. A browser
  * with a local database takes no photo without connection (it says why).
  */
-export function CreateBookForm({ initialIsbn, onSaved, onBack }: CreateBookFormProps) {
+export function CreateBookForm({ initialIsbn, initialTitle, onSaved, onBack }: CreateBookFormProps) {
   const { t } = useTranslation();
   const database = useDatabaseState();
   const online = useOnline();
   const create = useCreateBook();
-  const [draft, setDraft] = useState<CommunityBookDraft>({ ...EMPTY_DRAFT, isbn: initialIsbn ?? '' });
+  const [draft, setDraft] = useState<CommunityBookDraft>({
+    ...EMPTY_DRAFT,
+    isbn: initialIsbn ?? '',
+    title: initialTitle ?? '',
+  });
   const [errors, setErrors] = useState<Partial<Record<DraftField, DraftError>>>({});
   const [status, setStatus] = useState<ReadingStatus>(DEFAULT_STATUS);
   const [cover, setCover] = useState<string | null>(null);

@@ -434,3 +434,44 @@ con `table` `books`, `user_books` o `covers`). Crearlo otra vez lo vuelve a envi
 4. En modo avión crea otro Libro sin ISBN: queda en la Biblioteca; al volver la red, sube solo.
 5. Opcional, en el Mac con Docker: `supabase test db` ejecuta también
    `supabase/tests/community_books.test.sql`.
+
+## 11. Buscar Libros por título o autor (Historia 2.11)
+
+`catalog-lookup` también busca por texto: con `{ query }` (2 a 200 caracteres) devuelve hasta 20
+candidatos sin ISBN repetidos, combinando los Libros del Catálogo que el Lector puede ver
+(aprobados, o sus propios Pendientes; nunca borrados), Google Books (`country=CO`,
+`maxResults=20`, con `GOOGLE_BOOKS_API_KEY` si existe) y Open Library (`search.json`). En modo texto
+**no guarda nada**: cuando el Lector elige un resultado externo, la app lo consulta por ISBN (sección
+8) y ahí entra al Catálogo. Responde 200 `{ results, sources }` (vacío si nadie encontró nada), 400
+`invalid_query`, 401 sin JWT válido y 502 `sources_unavailable` si todas las fuentes fallaron. Sus logs
+solo registran conteos y duraciones, nunca el texto buscado.
+
+La migración `20270102000000_catalog_search.sql` crea:
+
+- la extensión `unaccent` en el esquema `extensions` (si el proyecto la ofrece; Supabase sí): así
+  «garcia» encuentra «García». Sin ella la búsqueda solo ignora mayúsculas;
+- `catalog_search_fold(text)` y `catalog_search_books(p_user_id, p_query, p_limit)`: la búsqueda por
+  título o autor en el Catálogo, solo para `service_role`.
+
+### 11.1 Aplicar la migración y volver a desplegar `catalog-lookup`
+
+Requiere las migraciones de las secciones 8 a 10:
+
+```bash
+# unaccent, catalog_search_fold y catalog_search_books
+supabase db push
+
+# El mismo comando de la sección 8: el modo texto va en la misma función.
+supabase functions deploy catalog-lookup --no-verify-jwt
+```
+
+### 11.2 Verificar
+
+1. En Agregar (o con «Buscar» del Escáner) escribe «garcia marquez» y espera: aparece la lista de
+   resultados y el lector de pantalla dice «N resultados para "garcia marquez"».
+2. Toca uno externo: muestra el Libro con su Estado y «Guardar»; en **Table Editor**, `books` tiene
+   su fila solo después de elegirlo. Busca otra vez: la fila muestra su Chip de Estado y abre su Ficha.
+3. Busca algo que no exista («zzyzx»): «No encontramos nada con "zzyzx".» y «Crearlo a mano» abre
+   «Crear Libro» con ese texto en el título.
+4. Opcional, en el Mac con Docker: `supabase test db` ejecuta también
+   `supabase/tests/catalog_search.test.sql`.

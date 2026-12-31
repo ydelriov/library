@@ -10,8 +10,11 @@
 import type { CatalogSource } from '@/domain/catalog';
 import type { AppErrorCode } from '@/domain/result';
 
-/** What started a Catálogo lookup by ISBN: the Escáner (Historia 2.10) or the ISBN written (2.2). */
-export type LookupTrigger = 'scan' | 'typed';
+/**
+ * What started a Catálogo lookup by ISBN: the Escáner (Historia 2.10), the ISBN written (2.2) or a
+ * search result chosen (2.11).
+ */
+export type LookupTrigger = 'scan' | 'typed' | 'search';
 
 export interface AnalyticsEvents {
   /**
@@ -23,6 +26,17 @@ export interface AnalyticsEvents {
     duration_ms: number;
     error_code?: AppErrorCode;
     trigger: LookupTrigger;
+  };
+  /**
+   * A search by title or author finished (Historia 2.11): how many results, how long, and which
+   * sources answered (`catalog,google,openlibrary`, comma-separated; empty when it failed, then with
+   * `error_code`). Never the text searched nor what was found.
+   */
+  catalog_search_completed: {
+    result_count: number;
+    duration_ms: number;
+    sources: string;
+    error_code?: AppErrorCode;
   };
   /**
    * The Escáner read an ISBN that no source of the Catálogo knows (Historia 2.10): measures the
@@ -67,6 +81,7 @@ export type AnalyticsEventName = keyof AnalyticsEvents;
 /** Every declared event (tests check they are `snake_case`). */
 export const ANALYTICS_EVENT_NAMES = [
   'catalog_lookup_completed',
+  'catalog_search_completed',
   'scan_unresolved',
   'scan_completed',
   'sync_failed',

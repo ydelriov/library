@@ -8,7 +8,8 @@ import { ScannerScreen } from '@/features/scanner/ScannerScreen';
 /**
  * The Escáner (Historia 2.10): what the Botón Agregar opens on iPhone and Android, on the whole
  * screen without the bottom bar (app/_layout.tsx). It composes the Escáner with the Hoja de
- * Resultado of Agregar (the Libro, its Estado and «Guardar»). «Escribir ISBN», «Crearlo a mano» and
+ * Resultado of Agregar (the Libro, its Estado and «Guardar»). «Escribir ISBN», «Buscar» (the Buscador
+ * of Agregar, Historia 2.11), «Crearlo a mano» and
  * the Ficha of a Libro already in the Biblioteca take its place (closing them still returns to the
  * tab of origin). The web has no Escáner: app/escaner.web.tsx sends this address to Agregar.
  */
@@ -39,6 +40,7 @@ export default function EscanerScreen() {
       focused={focused}
       onClose={close}
       onTypeIsbn={() => leave(() => router.replace('/agregar'))}
+      onSearch={() => leave(() => router.replace('/agregar'))}
       onCreate={(isbn) => leave(() => router.replace({ pathname: '/agregar', params: { crear: '1', isbn } }))}
       // Pops the Escáner back to the tabs already underneath and opens the Ficha there (no second
       // tabs; without them, it replaces the Escáner with the Ficha).
