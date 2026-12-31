@@ -2,7 +2,8 @@
 title: 'Historia 2.9: Crear un Libro a mano'
 type: 'feature'
 created: '2026-12-31'
-status: 'draft'
+status: 'in-progress'
+baseline_revision: '9bd7655db56e979173311620314be07f1ffa8957'
 review_loop_iteration: 0
 followup_review_recommended: false
 context:
