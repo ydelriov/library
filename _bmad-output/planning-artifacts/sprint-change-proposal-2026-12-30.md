@@ -1,7 +1,7 @@
 ---
 title: 'Propuesta de cambio: Descubrir y decisiones de diseño en el PRD'
 date: 2026-12-30
-status: draft
+status: approved
 scope: moderate
 trigger: 'Diseño UX finalizado (ux-library-2026-12-29) con la sección Descubrir y decisiones que tocan producto'
 ---
