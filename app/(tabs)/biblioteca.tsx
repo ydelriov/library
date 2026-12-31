@@ -13,7 +13,8 @@ import { useDocumentTitle } from '@/ui/useDocumentTitle';
 /**
  * Biblioteca: the Reader's Libros (Historia 2.3), with filters and «Cambiar Estado» (2.7); a row
  * opens its Ficha del libro (2.8); empty, its action opens Agregar. Under Agregar (a modal flow)
- * it is inert on the web, so its notices and controls are not found twice.
+ * it is inert on the web, so its notices and controls are not found twice. The «Mis Listas» row
+ * opens Mis Listas (Historia 3.2).
  */
 export default function BibliotecaScreen() {
   const { t } = useTranslation();
@@ -31,6 +32,10 @@ export default function BibliotecaScreen() {
           onAdd={() => router.push(addFlowPath())}
           onOpen={(bookId) => router.push({ pathname: '/libro/[id]', params: { id: bookId } })}
           bookHref={(bookId) => webHref(`/libro/${bookId}`)}
+          // Historia 3.2: Mis Listas; without Listas, «Crear una Lista» opens it with the Hoja.
+          onOpenLists={() => router.push('/listas')}
+          onCreateList={() => router.push({ pathname: '/listas', params: { crear: String(Date.now()) } })}
+          listsHref={webHref('/listas')}
         />
       </View>
     </Screen>

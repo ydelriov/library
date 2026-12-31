@@ -9,6 +9,7 @@ import { migrate } from '../../db/migrate';
 import { enqueueWrite as nativeEnqueueWrite } from '../../db/write-queue';
 import { enqueueWrite as webEnqueueWrite } from '../../db/write-queue.web';
 import { createFakeRemote, type FakeRemote } from '../../repositories/__tests__/fake-remote';
+import { createLocalListRepository } from '../../repositories/list-repository';
 import { createLocalUserBookRepository } from '../../repositories/user-book-repository';
 import { createSyncEngine, type SyncEngineOptions } from '../engine';
 import { pullUserBooks } from '../pull';
@@ -126,6 +127,40 @@ describe.each(VARIANTS)('sync engine, %s', (_name, enqueueWrite) => {
     expect(remote.rows.size).toBe(5);
     expect([...remote.rows.values()].find((row) => row.book_id === book(1).id)?.status).toBe('read');
     expect(tracked).toEqual([]);
+  });
+
+  it('uploads the Listas (table lists) with the Libros; a name another phone took goes to outbox_dead', async () => {
+    await saveBooks(1);
+    const lists = createLocalListRepository(db, USER, enqueueWrite);
+    const kept = await lists.createList('Para regalar');
+    // Created on another phone meanwhile, with the same name.
+    remote.lists.set('01900000-0000-7000-8000-000000000009', {
+      id: '01900000-0000-7000-8000-000000000009',
+      user_id: USER,
+      name: 'Club de lectura',
+      field_clock: {},
+      server_seq: ++remote.seq,
+      deleted_at: null,
+    });
+    const clash = await lists.createList('club de lectura');
+    if (!kept.ok || !clash.ok) throw new Error('not created');
+    expect(await engine().flush()).toBe('done');
+    expect(remote.pushes.flat().map((entry) => entry.table)).toEqual(['user_books', 'lists', 'lists']);
+    expect(remote.lists.get(kept.value.id)).toMatchObject({ name: 'Para regalar' });
+    expect(await outboxSeqs(db)).toEqual([]);
+    expect(tracked).toEqual([['outbox_dead_added', { table: 'lists', error_code: 'duplicate_name' }]]);
+    // The Lista stays here, marked; renaming it sends it again and the server takes it.
+    expect(await lists.listLists()).toMatchObject({
+      ok: true,
+      value: [
+        { list: { name: 'club de lectura' }, nameConflict: true },
+        { list: { name: 'Para regalar' }, nameConflict: false },
+      ],
+    });
+    await lists.renameList(clash.value.id, 'Club de los martes');
+    expect(await engine().flush()).toBe('done');
+    expect(remote.lists.get(clash.value.id)).toMatchObject({ name: 'Club de los martes', deleted_at: null });
+    expect(await db.getAllAsync('SELECT seq FROM outbox_dead', [])).toEqual([]);
   });
 
   it('is idle with an empty outbox (no call to the server)', async () => {

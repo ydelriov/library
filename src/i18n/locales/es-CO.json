@@ -201,7 +201,10 @@
     "book_in_review": "Otro Lector ya creó este Libro y lo estamos revisando. Cuando lo aprobemos, se sincronizará.",
     "book_rate_limited": "Ya creaste muchos Libros hoy. Inténtalo de nuevo mañana.",
     "loan_invalid": "Revisa a quién se lo prestaste y desde cuándo.",
-    "loan_not_allowed": "Solo puedes marcar como Prestado un Libro en Tengo, Leyendo o Leído."
+    "loan_not_allowed": "Solo puedes marcar como Prestado un Libro en Tengo, Leyendo o Leído.",
+    "list_name_invalid": "Revisa el nombre de la Lista.",
+    "list_name_duplicate": "Ya tienes una Lista con ese nombre.",
+    "list_missing": "Esa Lista ya no está."
   },
   "tabLocked": {
     "title": "Readi ya está abierta en otra pestaña",
@@ -500,6 +503,49 @@
       "10": "octubre",
       "11": "noviembre",
       "12": "diciembre"
+    }
+  },
+  "lists": {
+    "title": "Mis Listas",
+    "row": "Mis Listas",
+    "rowDetailMore_one": "{{names}} y {{count}} más",
+    "rowDetailMore_other": "{{names}} y {{count}} más",
+    "rowLabel_one": "Mis Listas, {{count}} Lista: {{names}}",
+    "rowLabel_other": "Mis Listas, {{count}} Listas: {{names}}",
+    "rowHint": "Abre Mis Listas",
+    "create": "Crear una Lista",
+    "createHint": "Abre la hoja para nombrar una Lista nueva",
+    "emptyTitle": "Aún no tienes Listas.",
+    "emptyBody": "Agrupa tus Libros como quieras, por ejemplo «Para regalar» o «Club de lectura».",
+    "listLabel": "Tus Listas",
+    "moreOptions": "Más opciones de la Lista {{name}}",
+    "rename": "Renombrar",
+    "delete": "Borrar",
+    "createTitle": "Crear una Lista",
+    "renameTitle": "Renombrar Lista",
+    "name": "Nombre",
+    "save": "Guardar",
+    "saveHint": "Guarda el nombre de la Lista",
+    "saving": "Guardando…",
+    "close": "Cerrar",
+    "retryHint": "Vuelve a guardar la Lista",
+    "created": "Se creó la Lista {{name}}.",
+    "renamed": "Ahora la Lista se llama {{name}}.",
+    "deleted": "Se borró la Lista {{name}}.",
+    "deleteTitle": "¿Borrar la Lista?",
+    "deleteBody": "Se borrará la Lista \"{{name}}\". Tus Libros siguen en tu Biblioteca.",
+    "deleteConfirm": "Borrar Lista",
+    "deleteConfirmHint": "Borra la Lista; sus Libros siguen en tu Biblioteca",
+    "deleting": "Borrando…",
+    "cancel": "Cancelar",
+    "cancelHint": "Cierra sin borrar la Lista",
+    "deleteRetryHint": "Vuelve a borrar la Lista",
+    "nameConflict": "Ya tienes otra Lista con este nombre en otro dispositivo. Cámbiale el nombre para guardarla.",
+    "loading": "Cargando tus Listas…",
+    "problem": {
+      "name_required": "Escribe un nombre para la Lista.",
+      "name_too_long": "Escribe máximo {{max}} caracteres.",
+      "name_duplicate": "Ya tienes una Lista con ese nombre."
     }
   }
 }

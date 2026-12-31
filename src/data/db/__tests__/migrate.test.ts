@@ -140,6 +140,37 @@ describe('migrations', () => {
     await db.runAsync('UPDATE user_books SET loaned_to = NULL, loaned_since = NULL WHERE id = ?', ['r']);
   });
 
+  it('add lists (0006): a database of version 5 keeps its Biblioteca and gets the Listas table', async () => {
+    const db = openNodeDatabase();
+    await migrate(db, MIGRATIONS.slice(0, 5));
+    await db.runAsync(
+      `INSERT INTO user_books (id, user_id, book_id, status, created_at, client_updated_at)
+       VALUES ('r', 'u', 'b', 'read', 'x', 'y')`,
+      [],
+    );
+    expect(await migrate(db)).toEqual({ ok: true, value: { from: 5, to: LATEST_VERSION } });
+    expect(await columns(db, 'lists')).toEqual([
+      'id',
+      'user_id',
+      'name',
+      'created_at',
+      'client_updated_at',
+      'field_clock',
+      'server_seq',
+      'deleted_at',
+    ]);
+    expect(await db.getAllAsync('SELECT id, status FROM user_books', [])).toEqual([{ id: 'r', status: 'read' }]);
+    await db.runAsync(
+      "INSERT INTO lists (id, user_id, name, created_at, client_updated_at) VALUES ('l', 'u', 'Para regalar', 'x', 'y')",
+      [],
+    );
+    // The same rules as the server's check on name.
+    for (const name of ['', ' Para', 'Para  regalar', 'x'.repeat(61)]) {
+      await expect(db.runAsync("UPDATE lists SET name = ? WHERE id = 'l'", [name])).rejects.toThrow();
+    }
+    await db.runAsync("UPDATE lists SET name = ? WHERE id = 'l'", ['📚'.repeat(60)]);
+  });
+
   it('bring a database of version 1 to the latest, keeping its profile', async () => {
     const db = openNodeDatabase();
     await migrate(db, MIGRATIONS.slice(0, 1));

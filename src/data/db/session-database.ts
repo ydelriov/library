@@ -12,6 +12,8 @@ import {
   type UserBookRepository,
 } from '../repositories/user-book-repository';
 import { createOnlineUserBookRepository } from '../repositories/user-book-repository.online';
+import { createLocalListRepository, type ListRepository } from '../repositories/list-repository';
+import { createOnlineListRepository } from '../repositories/list-repository.online';
 import type { Database } from './database';
 import { migrate } from './migrate';
 import { countOutbox, type OutboxCounts } from './outbox';
@@ -44,6 +46,8 @@ let db: Database | null = null;
 let profiles: ProfileRepository = createOnlineProfileRepository();
 // The Biblioteca: local (SQLite) or online (Supabase + sync_push); none while closed or locked.
 let library: UserBookRepository | null = null;
+// The Listas (Historia 3.2): the same mode as the Biblioteca.
+let lists: ListRepository | null = null;
 const subscribers = new Set<() => void>();
 
 // Opening and closing run one after the other, so Reader A's file is always closed before Reader
@@ -80,6 +84,7 @@ async function closeCurrent(): Promise<void> {
   db = null;
   profiles = createOnlineProfileRepository();
   library = null;
+  lists = null;
   if (state.mode !== 'closed') publish(CLOSED);
   if (!current) return;
   // Writes already queued finish (or fail) before the file closes: none is cut in the middle.
@@ -112,12 +117,14 @@ async function openFor(userId: string, startedAt: number): Promise<DatabaseState
   } catch (cause) {
     logUnavailable('open', cause);
     library = createOnlineUserBookRepository(userId);
+    lists = createOnlineListRepository(userId);
     publish({ userId, mode: 'online', onlineReason: 'db_unavailable' });
     return state;
   }
 
   if (opened.kind === 'unsupported') {
     library = createOnlineUserBookRepository(userId);
+    lists = createOnlineListRepository(userId);
     publish({ userId, mode: 'online', onlineReason: 'unsupported_browser' });
     return state;
   }
@@ -141,6 +148,7 @@ async function openFor(userId: string, startedAt: number): Promise<DatabaseState
       // Nothing else to release.
     }
     library = createOnlineUserBookRepository(userId);
+    lists = createOnlineListRepository(userId);
     publish({ userId, mode: 'online', onlineReason: 'db_unavailable' });
     return state;
   }
@@ -152,6 +160,7 @@ async function openFor(userId: string, startedAt: number): Promise<DatabaseState
   db = opened.db;
   profiles = createLocalProfileRepository(opened.db);
   library = createLocalUserBookRepository(opened.db, userId);
+  lists = createLocalListRepository(opened.db, userId);
   publish({ userId, mode: 'local', onlineReason: null });
   return state;
 }
@@ -316,6 +325,18 @@ export async function getLibraryRepository(userId: string): Promise<UserBookRepo
   if (opened.mode === 'closed' || opened.mode === 'locked') return null;
   if (state.userId !== userId || currentUserId !== userId) return null;
   return library;
+}
+
+/**
+ * The Listas of the current Reader `userId` (Historia 3.2): over SQLite when their local database is
+ * open, over Supabase (`lists` with RLS, writes through `sync_push`) in online mode. Null in a
+ * locked tab, or when `userId` is no longer the signed-in Reader.
+ */
+export async function getListRepository(userId: string): Promise<ListRepository | null> {
+  const opened = await ensureOpen(userId);
+  if (opened.mode === 'closed' || opened.mode === 'locked') return null;
+  if (state.userId !== userId || currentUserId !== userId) return null;
+  return lists;
 }
 
 /**

@@ -2,7 +2,7 @@
 title: 'Historia 3.2: Crear, renombrar y borrar Listas'
 type: 'feature'
 created: '2026-12-31'
-status: 'in-progress'
+status: 'in-review'
 baseline_revision: 'f8388c6e647f337265ccfeb9df6feb52d05f0ef3'
 review_loop_iteration: 0
 followup_review_recommended: false
@@ -58,12 +58,12 @@ deferred: []
 ## Tasks & Acceptance
 
 **Execution:**
-- [ ] migración Postgres `lists` (+ RLS, trigger `server_seq`, índice único parcial de nombre plegado por usuario vivo), `sync_apply_list`, `sync_push`/`sync_entry_status` por tabla + PGlite/pgTAP (RLS ajena, duplicado, LWW, borrado) -- servidor
-- [ ] SQLite `0006-lists.ts`, cola y outbox con `lists` -- base local
-- [ ] repositorio + hooks (crear, renombrar, borrar, listar) local y online -- datos
-- [ ] bajada de `lists` con cursor y fusión -- sync
-- [ ] UI: fila «Mis Listas» en Biblioteca, pantalla Mis Listas con crear / renombrar / borrar -- UI
-- [ ] i18n; pruebas Jest; `tests/web/web-smoke.test.mjs` (OPFS y online): crear, duplicado rechazado, renombrar, borrar con confirmación, sin conexión, `sync_push` con `table: 'lists'` -- verificación
+- [x] migración Postgres `lists` (+ RLS, trigger `server_seq`, índice único parcial de nombre plegado por usuario vivo), `sync_apply_list`, `sync_push`/`sync_entry_status` por tabla + PGlite/pgTAP (RLS ajena, duplicado, LWW, borrado) -- servidor
+- [x] SQLite `0006-lists.ts`, cola y outbox con `lists` -- base local
+- [x] repositorio + hooks (crear, renombrar, borrar, listar) local y online -- datos
+- [x] bajada de `lists` con cursor y fusión -- sync
+- [x] UI: fila «Mis Listas» en Biblioteca, pantalla Mis Listas con crear / renombrar / borrar -- UI
+- [x] i18n; pruebas Jest; `tests/web/web-smoke.test.mjs` (OPFS y online): crear, duplicado rechazado, renombrar, borrar con confirmación, sin conexión, `sync_push` con `table: 'lists'` -- verificación
 
 **Acceptance Criteria:**
 - Given `npm run lint`, `npm test`, `npm run typecheck`, `npm run test:functions`, `npm run test:web`, when se ejecutan, then pasan.

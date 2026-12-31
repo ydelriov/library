@@ -1,8 +1,11 @@
-// Test helper: a tiny stand-in for the Supabase client as the online Biblioteca uses it
-// (`from('user_books')…` reads and `rpc('sync_push')`), with a server that keeps `user_books` and
-// applies entries with LWW per column like the real `sync_push`. Not a test file itself.
+// Test helper: a tiny stand-in for the Supabase client as the online Biblioteca and Listas use it
+// (`from('user_books')…`, `from('lists')…` reads and `rpc('sync_push')`), with a server that keeps
+// `user_books` and `lists` and applies entries with LWW per column like the real `sync_push`. Not
+// a test file itself.
+import { foldListName } from '@/domain/list';
+
 import type { PushEntry } from '../../sync/entry';
-import type { PullSource } from '../../sync/pull';
+import type { ListPullSource, PullSource } from '../../sync/pull';
 import { parsePushResponse, type PushBatch } from '../../sync/push';
 import { SYNC_SCHEMA_VERSION } from '../../sync/schema-version';
 
@@ -25,6 +28,8 @@ type Row = Record<string, unknown> & { id: string; field_clock: Record<string, s
 
 export interface FakeRemote {
   rows: Map<string, Row>;
+  /** The Reader's Listas (Historia 3.2), with the server's checks (`duplicate_name`). */
+  lists: Map<string, Row>;
   books: Map<string, RemoteBook>;
   /** No network: every call fails as supabase-js reports it (status 0). */
   offline: boolean;
@@ -45,6 +50,8 @@ export interface FakeRemote {
   push: PushBatch;
   /** The download's reads (Historia 2.5) over this server: by `server_seq`, as PostgREST with RLS. */
   source: PullSource;
+  /** The download of `lists` over this server. */
+  listSource: ListPullSource;
   /** The last `server_seq` given (global, as the `assign_server_seq` trigger). */
   seq: number;
   /** Every `fetchUserBooks` call: `[after, limit]`. */
@@ -96,8 +103,20 @@ export function createFakeRemote(userId: string): FakeRemote {
       return { ok: true, value: rows };
     },
   };
+  const listSource: ListPullSource = {
+    async fetchLists(user, after, limit) {
+      if (remote.offline) return offlineError;
+      const rows = [...remote.lists.values()]
+        .filter((row) => row.user_id === user && Number(row.server_seq) > after)
+        .sort((a, b) => Number(a.server_seq) - Number(b.server_seq))
+        .slice(0, limit)
+        .map((row) => ({ ...row, field_clock: { ...row.field_clock } }));
+      return { ok: true, value: rows };
+    },
+  };
   const remote: FakeRemote = {
     rows: new Map(),
+    lists: new Map(),
     books: new Map(),
     offline: false,
     code: null,
@@ -110,6 +129,7 @@ export function createFakeRemote(userId: string): FakeRemote {
       throw new Error('not ready');
     },
     source,
+    listSource,
     seq: 0,
     userBookReads: [],
     bookReads: [],
@@ -172,9 +192,56 @@ export function createFakeRemote(userId: string): FakeRemote {
     return builder;
   }
 
+  /** `sync_apply_list`: LWW on name and deleted_at, one live name per Reader. */
+  function applyList(entry: PushEntry): { seq: number; status: string; code?: string } {
+    const existing = remote.lists.get(entry.row_id);
+    const name = entry.columns.name;
+    const clash = (id: string, value: unknown) =>
+      typeof value === 'string' &&
+      [...remote.lists.values()].some(
+        (row) =>
+          row.id !== id && row.user_id === userId && row.deleted_at === null && foldListName(String(row.name)) === foldListName(value),
+      );
+    if (!existing) {
+      if (entry.op === 'delete') return { seq: entry.seq, status: 'applied' };
+      if (typeof name !== 'string') return { seq: entry.seq, status: 'rejected', code: 'row_not_found' };
+      if (clash(entry.row_id, name)) return { seq: entry.seq, status: 'rejected', code: 'duplicate_name' };
+      remote.lists.set(entry.row_id, {
+        id: entry.row_id,
+        user_id: userId,
+        name,
+        created_at: entry.columns.created_at ?? entry.field_clock.name,
+        client_updated_at: entry.field_clock.name,
+        field_clock: { ...entry.field_clock },
+        server_seq: ++remote.seq,
+        deleted_at: null,
+      });
+      return { seq: entry.seq, status: 'applied' };
+    }
+    const next = { ...existing };
+    let applied = false;
+    for (const column of ['name', 'deleted_at']) {
+      if (!(column in entry.columns)) continue;
+      const stored = existing.field_clock[column];
+      if (!stored || entry.field_clock[column] > stored) {
+        next[column] = entry.columns[column];
+        next.field_clock = { ...next.field_clock, [column]: entry.field_clock[column] };
+        applied = true;
+      }
+    }
+    if (!applied) return { seq: entry.seq, status: 'stale' };
+    if (next.deleted_at === null && clash(entry.row_id, next.name)) {
+      return { seq: entry.seq, status: 'rejected', code: 'duplicate_name' };
+    }
+    next.server_seq = ++remote.seq;
+    remote.lists.set(entry.row_id, next);
+    return { seq: entry.seq, status: 'applied' };
+  }
+
   function apply(entry: PushEntry): { seq: number; status: string; code?: string } {
     if (remote.reject) return { seq: entry.seq, status: 'rejected', code: remote.reject };
     if (remote.rejectSeq === entry.seq) return { seq: entry.seq, status: 'rejected', code: 'book_not_found' };
+    if (entry.table === 'lists') return applyList(entry);
     const table = entry.table === 'user_books' ? remote.rows : remote.children.get(entry.table);
     if (!table) return { seq: entry.seq, status: 'rejected', code: 'unknown_table' };
     const existing = table.get(entry.row_id);
@@ -248,6 +315,7 @@ export function createFakeRemote(userId: string): FakeRemote {
   remote.client = {
     from: (table: string) => {
       if (table === 'books') return { select: () => bookQuery() };
+      if (table === 'lists') return { select: (columns: string) => query(columns, remote.lists) };
       const children = remote.children.get(table);
       if (children) return { select: (columns: string) => query(columns, children) };
       if (table !== 'user_books') throw new Error(`unexpected table ${table}`);

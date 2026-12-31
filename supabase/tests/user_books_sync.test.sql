@@ -364,7 +364,7 @@ select is(
   'schema_version menor que min_supported_version: app_outdated'
 );
 select is(
-  public.sync_push(3, '[]'::jsonb),
+  public.sync_push(4, '[]'::jsonb),
   '{"code":"schema_unsupported"}'::jsonb,
   'schema_version más nueva que el servidor: schema_unsupported'
 );

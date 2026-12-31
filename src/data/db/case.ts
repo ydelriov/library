@@ -1,4 +1,5 @@
 import { isCountryCode } from '@/domain/countries';
+import type { ReadingList } from '@/domain/list';
 import { loanFromColumns } from '@/domain/loan';
 import type { Profile } from '@/domain/profile';
 import { isReadingStatus } from '@/domain/reading-status';
@@ -120,5 +121,39 @@ export function userBookFromRow(row: Record<string, unknown> | null | undefined)
     serverSeq,
     deletedAt: (value.deletedAt as string | null | undefined) ?? null,
     loan: loanFromColumns(value.loanedTo, value.loanedSince),
+  };
+}
+
+/**
+ * A Lista from a `snake_case` `lists` row (SQLite, or Supabase with `field_clock` as an object).
+ * Null when the row is not valid.
+ */
+export function listFromRow(row: Record<string, unknown> | null | undefined): ReadingList | null {
+  if (!row) return null;
+  const value = keysToCamel(row);
+  const fieldClock = parseFieldClock(value.fieldClock ?? '{}');
+  const serverSeq = Number(value.serverSeq ?? 0);
+  if (
+    typeof value.id !== 'string' ||
+    typeof value.userId !== 'string' ||
+    typeof value.name !== 'string' ||
+    value.name.trim() === '' ||
+    typeof value.createdAt !== 'string' ||
+    typeof value.clientUpdatedAt !== 'string' ||
+    fieldClock === null ||
+    !Number.isSafeInteger(serverSeq) ||
+    (value.deletedAt !== null && value.deletedAt !== undefined && typeof value.deletedAt !== 'string')
+  ) {
+    return null;
+  }
+  return {
+    id: value.id,
+    userId: value.userId,
+    name: value.name,
+    createdAt: value.createdAt,
+    clientUpdatedAt: value.clientUpdatedAt,
+    fieldClock,
+    serverSeq,
+    deletedAt: (value.deletedAt as string | null | undefined) ?? null,
   };
 }

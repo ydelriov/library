@@ -79,6 +79,9 @@ describe('twins in src/domain and supabase/functions/_shared', () => {
     // A Libro without ISBN: the phone's UUID v7 is one the function accepts, and the other way round.
     expect(fnIds.isUuidV7(appIds.newBookId())).toBe(true);
     expect(appIds.isUuidV7(fnIds.newBookId())).toBe(true);
+    // A Lista (Historia 3.2): a UUID v7 too.
+    expect(fnIds.isUuidV7(appIds.newListId())).toBe(true);
+    expect(appIds.isUuidV7(fnIds.newListId())).toBe(true);
   });
 
   it('pin the same uuid version in the function as in package.json', () => {

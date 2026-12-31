@@ -52,7 +52,12 @@ jest.mock('../push', () => ({
   },
 }));
 
-const mockPull: { cursor: number | null; fails: boolean; calls: number } = { cursor: null, fails: false, calls: 0 };
+const mockPull: { cursor: number | null; fails: boolean; calls: number; listCalls: number } = {
+  cursor: null,
+  fails: false,
+  calls: 0,
+  listCalls: 0,
+};
 
 jest.mock('../pull', () => ({
   pullUserBooks: async (options: { onCursorRead?: (cursor: number | null) => void }) => {
@@ -61,6 +66,11 @@ jest.mock('../pull', () => ({
     return mockPull.fails
       ? { ok: false, error: { code: 'sync_network' } }
       : { ok: true, value: { pulled: 0, skipped: 0 } };
+  },
+  // Historia 3.2: the Listas come down after the Biblioteca.
+  pullLists: async () => {
+    mockPull.listCalls += 1;
+    return { ok: true, value: { pulled: 0, skipped: 0 } };
   },
 }));
 
@@ -115,7 +125,7 @@ beforeEach(() => {
   mockDb.deleteFails = false;
   mockPush.offline = false;
   mockPush.batches = [];
-  Object.assign(mockPull, { cursor: null, fails: false, calls: 0 });
+  Object.assign(mockPull, { cursor: null, fails: false, calls: 0, listCalls: 0 });
   resetSyncFlags();
   appStateListener = null;
   jest.spyOn(AppState, 'addEventListener').mockImplementation(((_event: string, listener: (state: string) => void) => {
@@ -223,6 +233,8 @@ describe('startSync', () => {
         openDatabase(await migratedDatabase());
         await settle(600);
         expect(getSyncFlags().initialPull[USER]).toEqual({ status: 'done' });
+        // The Listas came down too (Historia 3.2).
+        expect(mockPull.listCalls).toBeGreaterThan(0);
       } finally {
         stop();
       }

@@ -2,7 +2,9 @@ import { isModerationStatus, type CatalogBook } from '@/domain/catalog';
 import { appError, err, ok, type Result } from '@/domain/result';
 import type { UserBook } from '@/domain/user-book';
 
-import { userBookFromRow } from '../db/case';
+import { cleanListName, LIST_NAME_MAX, type ReadingList } from '@/domain/list';
+
+import { listFromRow, userBookFromRow } from '../db/case';
 import type { Database, SqlValue } from '../db/database';
 import { pendingColumns } from '../db/outbox';
 import type { createWriteQueue, WriteTransaction } from '../db/write-queue-core';
@@ -400,6 +402,178 @@ export async function pullUserBooks(options: PullOptions): Promise<Result<PullOu
       });
       if (!copied.ok) return localError(copied.error.cause);
     }
+  }
+  return ok({ pulled, skipped });
+}
+
+/** The download's name for `lists` in `sync_cursors` (Historia 3.2). */
+export const LISTS_CURSOR = 'lists';
+
+/** Columns of `lists` the download asks for. */
+export const PULL_LIST_COLUMNS = 'id, user_id, name, created_at, client_updated_at, field_clock, server_seq, deleted_at';
+
+/** Where the download of `lists` reads from: the server (RLS) or, in tests, a fake. */
+export interface ListPullSource {
+  /** The Reader's `lists` with `server_seq` > `after`, in `server_seq` order, at most `limit`. */
+  fetchLists(userId: string, after: number, limit: number): Promise<Result<unknown[]>>;
+}
+
+/** The download of `lists` over Supabase (PostgREST with RLS: only the Reader's Listas). */
+export const supabaseListPullSource: ListPullSource = {
+  fetchLists(userId, after, limit) {
+    const supabase = getSupabase();
+    if (!supabase) return Promise.resolve(err(appError('sync_unknown', new Error('Supabase is not configured'))));
+    return remoteRows((signal) =>
+      supabase
+        .from('lists')
+        .select(PULL_LIST_COLUMNS)
+        .eq('user_id', userId)
+        .gt('server_seq', after)
+        .order('server_seq', { ascending: true })
+        .limit(limit)
+        .abortSignal(signal),
+    );
+  },
+};
+
+/** A server row of `lists`, checked and with its times in the phone's format. Null if invalid. */
+function serverList(row: unknown): ReadingList | null {
+  if (!isObject(row)) return null;
+  const list = listFromRow(row);
+  // A name the local checks would refuse (never expected: the server has the same rules).
+  if (!list || cleanListName(list.name) !== list.name || [...list.name].length > LIST_NAME_MAX) return null;
+  return {
+    ...list,
+    id: normalizeId(list.id),
+    userId: normalizeId(list.userId),
+    createdAt: isoTime(list.createdAt),
+    clientUpdatedAt: isoTime(list.clientUpdatedAt),
+    deletedAt: list.deletedAt === null ? null : isoTime(list.deletedAt),
+  };
+}
+
+/** Columns of `lists` the download writes (the server's value unless pending here). */
+const MERGED_LIST_COLUMNS = ['name', 'deleted_at', 'created_at'] as const;
+
+function listColumnValue(row: ReadingList, name: (typeof MERGED_LIST_COLUMNS)[number]): SqlValue {
+  switch (name) {
+    case 'name':
+      return row.name;
+    case 'deleted_at':
+      return row.deletedAt;
+    case 'created_at':
+      return row.createdAt;
+  }
+}
+
+/**
+ * Merges one server row of `lists` into the local database, like mergeUserBook: a new row takes
+ * everything from the server; an existing one takes each column (`name`, `deleted_at`,
+ * `created_at`) and its clock unless the outbox still holds a change of it here (the upload settles
+ * it by LWW). `server_seq` is always the server's. Never writes the outbox. A Lista of another
+ * Reader with the same id (never expected: ids are UUID v7) is not touched (false).
+ */
+async function mergeList(tx: WriteTransaction, row: ReadingList): Promise<boolean> {
+  const existing = await tx.db.getFirstAsync<{ field_clock: string; user_id: string }>(
+    'SELECT field_clock, user_id FROM lists WHERE id = ?',
+    [row.id],
+  );
+  if (!existing) {
+    await tx.db.runAsync(
+      `INSERT INTO lists (id, user_id, name, created_at, client_updated_at, field_clock, server_seq, deleted_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        row.id,
+        row.userId,
+        row.name,
+        row.createdAt,
+        row.clientUpdatedAt,
+        JSON.stringify(row.fieldClock),
+        row.serverSeq,
+        row.deletedAt,
+      ],
+    );
+    return true;
+  }
+  if (existing.user_id !== row.userId) return false;
+  const pending = await pendingColumns(tx.db, 'lists', row.id);
+  const applied = MERGED_LIST_COLUMNS.filter((name) => !pending.has(name));
+  const clock = parseClock(existing.field_clock);
+  for (const name of applied) {
+    const serverClock = row.fieldClock[name];
+    if (serverClock) clock[name] = serverClock;
+  }
+  const sets = applied.map((name) => `${name} = ?`);
+  const values = applied.map((name) => listColumnValue(row, name));
+  if (pending.size === 0) {
+    sets.push('client_updated_at = ?');
+    values.push(row.clientUpdatedAt);
+  }
+  await tx.db.runAsync(
+    `UPDATE lists SET ${[...sets, 'field_clock = ?', 'server_seq = ?'].join(', ')} WHERE id = ?`,
+    [...values, JSON.stringify(clock), row.serverSeq, row.id],
+  );
+  return true;
+}
+
+export interface PullListsOptions {
+  db: Database;
+  userId: string;
+  enqueueWrite: EnqueueWrite;
+  source?: ListPullSource;
+  pageSize?: number;
+}
+
+/**
+ * The download of `lists` (Historia 3.2), like pullUserBooks: the Reader's rows with a
+ * `server_seq` greater than this device's `lists` cursor, a page at a time, each page merged (see
+ * mergeList) in one transaction of the write queue that also moves the cursor. The `lists`
+ * listeners hear about every change. Never throws; errors as pullUserBooks.
+ */
+export async function pullLists(options: PullListsOptions): Promise<Result<PullOutcome>> {
+  const { db, enqueueWrite, source = supabaseListPullSource, pageSize = PULL_PAGE_SIZE } = options;
+  const userId = normalizeId(options.userId);
+
+  let stored: number | null;
+  try {
+    stored = await readCursor(db, LISTS_CURSOR);
+  } catch (cause) {
+    return localError(cause);
+  }
+  let cursor = stored ?? 0;
+  let pulled = 0;
+  let skipped = 0;
+  let marked = false;
+
+  for (;;) {
+    const page = await source.fetchLists(userId, cursor, pageSize);
+    if (!page.ok) return page;
+    const rows = page.value;
+    if (rows.length === 0) break;
+    const valid = rows.map(serverList).filter((row): row is ReadingList => row !== null && row.userId === userId);
+    const highest = rows.reduce<number>((max, row) => {
+      const seq = isObject(row) ? Number(row.server_seq) : NaN;
+      return Number.isSafeInteger(seq) && seq > max ? seq : max;
+    }, cursor);
+    if (highest <= cursor) return err(appError('sync_unknown', new Error('The download did not move forward')));
+
+    const written = await enqueueWrite(db, async (tx) => {
+      let merged = 0;
+      for (const row of valid) if (await mergeList(tx, row)) merged += 1;
+      await writeCursor(tx.db, LISTS_CURSOR, highest);
+      if (merged > 0) tx.touch('lists');
+      return merged;
+    });
+    if (!written.ok) return localError(written.error.cause);
+    pulled += written.value;
+    skipped += rows.length - written.value;
+    cursor = highest;
+    marked = true;
+  }
+
+  if (!marked && stored === null) {
+    const mark = await enqueueWrite(db, (tx) => writeCursor(tx.db, LISTS_CURSOR, cursor));
+    if (!mark.ok) return localError(mark.error.cause);
   }
   return ok({ pulled, skipped });
 }

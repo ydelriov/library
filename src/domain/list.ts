@@ -67,3 +67,13 @@ export function sortLists<T extends { name: string; id: string }>(lists: readonl
     (a, b) => a.name.localeCompare(b.name, 'es', { sensitivity: 'base' }) || a.id.localeCompare(b.id),
   );
 }
+
+/**
+ * A Lista as Mis Listas shows it. `nameConflict`: another phone of the Reader created a Lista with
+ * the same name before this one reached the server, which refused it (`duplicate_name`); renaming
+ * it sends it again.
+ */
+export interface ListItem {
+  list: ReadingList;
+  nameConflict: boolean;
+}

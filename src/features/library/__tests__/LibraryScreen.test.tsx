@@ -25,12 +25,14 @@ const mockState: {
   sync: { pending: number; dead: number; appOutdated: boolean; sessionExpired: boolean };
   database: { userId: string | null; mode: 'local' | 'online' };
   online: boolean;
+  lists: { status: 'ready'; value: { list: { id: string; name: string }; nameConflict: boolean }[] } | { status: 'loading' };
 } = {
   library: { status: 'ready', value: [] },
   pull: { state: 'pending' },
   sync: { pending: 0, dead: 0, appOutdated: false, sessionExpired: false },
   database: { userId: 'u', mode: 'local' },
   online: true,
+  lists: { status: 'ready', value: [] },
 };
 
 jest.mock('@/data/hooks/use-user-book', () => ({
@@ -39,6 +41,10 @@ jest.mock('@/data/hooks/use-user-book', () => ({
 }));
 jest.mock('@/data/hooks/use-database-mode', () => ({ useDatabaseState: () => mockState.database }));
 jest.mock('@/data/hooks/use-connectivity', () => ({ useOnline: () => mockState.online }));
+
+jest.mock('@/data/hooks/use-lists', () => ({
+  useLists: () => ({ ...mockState.lists, reload: () => {} }),
+}));
 
 jest.mock('@/data/hooks/use-library', () => ({
   useLibrary: () => ({ ...mockState.library, reload: () => {} }),
@@ -117,6 +123,7 @@ beforeEach(() => {
   mockState.sync = { pending: 0, dead: 0, appOutdated: false, sessionExpired: false };
   mockState.database = { userId: 'u', mode: 'local' };
   mockState.online = true;
+  mockState.lists = { status: 'ready', value: [] };
   mockRetry.mockClear();
   mockOpenBook.mockClear();
   mockSetStatus.mockReset();
@@ -547,5 +554,85 @@ describe('LibraryScreen: opening the Ficha (Historia 2.8)', () => {
     // «Cambiar Estado» does not open it.
     await openSheet('Delirio');
     expect(mockOpenBook).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('LibraryScreen: the «Mis Listas» row (Historia 3.2)', () => {
+  const mockOpenLists = jest.fn();
+  const mockCreateList = jest.fn();
+  const lists = (...names: string[]) => ({
+    status: 'ready' as const,
+    value: names.map((name, index) => ({ list: { id: `l-${index}`, name }, nameConflict: false })),
+  });
+
+  async function renderWithLists() {
+    await act(async () => {
+      renderer = create(
+        <SafeAreaProvider initialMetrics={METRICS}>
+          <LibraryScreen
+            onAdd={() => {}}
+            onOpen={mockOpenBook}
+            onOpenLists={mockOpenLists}
+            onCreateList={mockCreateList}
+            listsHref="/listas"
+          />
+        </SafeAreaProvider>,
+      );
+    });
+  }
+
+  const listsRow = () =>
+    renderer!.root.findAll(
+      (node) => node.props.testID === 'lists-row' && node.props.onPress && node.props.accessibilityRole,
+    )[0];
+
+  beforeEach(() => {
+    mockState.pull = { state: 'done' };
+    mockState.library = { status: 'ready', value: [entry('1', 'Delirio', 'want')] };
+    mockOpenLists.mockClear();
+    mockCreateList.mockClear();
+  });
+
+  it('writes the names of the Listas and opens Mis Listas', async () => {
+    mockState.lists = lists('Club de lectura', 'Para regalar');
+    await renderWithLists();
+    expect(has('Mis Listas')).toBe(true);
+    expect(has('Club de lectura, Para regalar')).toBe(true);
+    expect(listsRow().props.accessibilityLabel).toBe('Mis Listas, 2 Listas: Club de lectura, Para regalar');
+    expect(listsRow().props.accessibilityRole).toBe('link');
+    expect(listsRow().props.href).toBe('/listas');
+    await act(async () => listsRow().props.onPress({}));
+    expect(mockOpenLists).toHaveBeenCalledTimes(1);
+  });
+
+  it('counts the Listas past the third', async () => {
+    mockState.lists = lists('A', 'B', 'C', 'D', 'E');
+    await renderWithLists();
+    expect(has('A, B, C y 2 más')).toBe(true);
+  });
+
+  it('without Listas says «Crear una Lista», which opens Mis Listas with the Hoja', async () => {
+    await renderWithLists();
+    expect(listsRow().props.accessibilityLabel).toBe('Crear una Lista');
+    await act(async () => listsRow().props.onPress({}));
+    expect(mockCreateList).toHaveBeenCalledTimes(1);
+    expect(mockOpenLists).not.toHaveBeenCalled();
+  });
+
+  it('is not shown while the Listas load, nor in an empty Biblioteca without Listas', async () => {
+    mockState.lists = { status: 'loading' };
+    await renderWithLists();
+    expect(listsRow()).toBeUndefined();
+    mockState.lists = { status: 'ready', value: [] };
+    mockState.library = { status: 'ready', value: [] };
+    await act(async () => renderer!.unmount());
+    await renderWithLists();
+    expect(listsRow()).toBeUndefined();
+    expect(has('Tu Biblioteca está vacía.')).toBe(true);
+    // With Listas, an empty Biblioteca still opens them.
+    mockState.lists = lists('Para regalar');
+    await act(async () => renderer!.unmount());
+    await renderWithLists();
+    expect(listsRow()).toBeDefined();
   });
 });

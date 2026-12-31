@@ -93,8 +93,10 @@ function fakeSession(userId = 'smoke-user') {
  * deleted too; `auth.pull` = `offline` fails it), and `GET /rest/v1/books` answers the Catálogo
  * (`auth.catalogBook` plus `auth.serverBooks`). `auth.serverSeq` is the server's last
  * `server_seq`. `auth.minVersion`: `app_config.min_supported_version` (default 1). `auth.logout` =
- * `offline` fails the sign-out request (`/auth/v1/logout`). All of them
- * can change mid-test.
+ * `offline` fails the sign-out request (`/auth/v1/logout`). `auth.serverLists` (Historia 3.2) are
+ * the server's `lists`: `sync_push` entries with `table: 'lists'` go there (LWW by column; a name
+ * another live Lista has, folded, is `duplicate_name`), and `GET /rest/v1/lists` reads them (the
+ * download with `server_seq=gt.N`, or the online reads). All of them can change mid-test.
  */
 async function newPage(width = 1440, options = {}, contextOptions = {}) {
   const auth = {
@@ -108,6 +110,7 @@ async function newPage(width = 1440, options = {}, contextOptions = {}) {
     syncPush: 'ok',
     bookSubmit: 'ok',
     serverRows: new Map(),
+    serverLists: new Map(),
     serverSeq: 0,
     pull: 'ok',
     minVersion: 1,
@@ -117,6 +120,54 @@ async function newPage(width = 1440, options = {}, contextOptions = {}) {
   const page = await context.newPage();
   await routeSupabase(page, auth);
   return { context, page, auth, ...page.requests };
+}
+
+/** A Lista name as the server compares it (list_name_fold): without accents, in lowercase. */
+function foldListName(name) {
+  return String(name).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+}
+
+/** `sync_apply_list` of the simulated server (Historia 3.2): LWW by column, one live name per Reader. */
+function applyList(auth, entry) {
+  const existing = auth.serverLists.get(entry.row_id);
+  if (!existing && entry.op === 'delete') return { status: 'applied' };
+  if (!existing && typeof entry.columns.name !== 'string') return { status: 'rejected', code: 'row_not_found' };
+  const row = existing
+    ? { ...existing }
+    : {
+        id: entry.row_id,
+        user_id: auth.userId,
+        name: entry.columns.name,
+        created_at: entry.columns.created_at ?? entry.field_clock.name,
+        field_clock: {},
+        server_seq: 0,
+        deleted_at: null,
+      };
+  let changed = !existing;
+  for (const name of ['name', 'deleted_at']) {
+    if (!(name in entry.columns)) continue;
+    const stored = row.field_clock[name];
+    if (!stored || entry.field_clock[name] > stored) {
+      row[name] = entry.columns[name];
+      row.field_clock = { ...row.field_clock, [name]: entry.field_clock[name] };
+      changed = true;
+    }
+  }
+  if (!existing) row.field_clock = { ...entry.field_clock };
+  if (!changed) return { status: 'stale' };
+  const clash = [...auth.serverLists.values()].some(
+    (other) =>
+      other.id !== row.id &&
+      other.user_id === auth.userId &&
+      other.deleted_at === null &&
+      foldListName(other.name) === foldListName(row.name),
+  );
+  if (row.deleted_at === null && clash) return { status: 'rejected', code: 'duplicate_name' };
+  row.client_updated_at = Object.values(row.field_clock).sort().at(-1);
+  auth.serverSeq += 1;
+  row.server_seq = auth.serverSeq;
+  auth.serverLists.set(row.id, row);
+  return { status: 'applied' };
 }
 
 /** Simulates Supabase for one page (see newPage); a second tab of the same context calls it too. */
@@ -130,6 +181,7 @@ async function routeSupabase(page, auth) {
   const syncPushRequests = [];
   const userBooksRequests = [];
   const pullRequests = [];
+  const listsRequests = [];
   const booksRequests = [];
   const bookSubmitRequests = [];
   const coverUploads = [];
@@ -140,6 +192,7 @@ async function routeSupabase(page, auth) {
     coverUploads,
     writeLog,
     pullRequests,
+    listsRequests,
     booksRequests,
     errors,
     authorizeRequests,
@@ -395,7 +448,13 @@ async function routeSupabase(page, auth) {
           results: entries.map((entry) => ({ seq: entry.seq, status: 'rejected', code: 'book_not_found' })),
         };
       } else {
+        const results = [];
         for (const entry of entries) {
+          if (entry.table === 'lists') {
+            results.push({ seq: entry.seq, ...applyList(auth, entry) });
+            continue;
+          }
+          results.push({ seq: entry.seq, status: 'applied' });
           const row = auth.serverRows.get(entry.row_id) ?? {
             id: entry.row_id,
             user_id: auth.userId,
@@ -415,7 +474,7 @@ async function routeSupabase(page, auth) {
           row.server_seq = auth.serverSeq;
           auth.serverRows.set(entry.row_id, row);
         }
-        body = { results: entries.map((entry) => ({ seq: entry.seq, status: 'applied' })) };
+        body = { results };
       }
       await route.fulfill({
         status: 200,
@@ -439,6 +498,31 @@ async function routeSupabase(page, auth) {
         .filter((row) => row.server_seq > after && (!userId || row.user_id === userId))
         .sort((a, b) => a.server_seq - b.server_seq)
         .slice(0, limit);
+      await route.fulfill({
+        status: 200,
+        headers: CORS,
+        contentType: 'application/json',
+        body: JSON.stringify(rows),
+      });
+      return;
+    }
+    if (url.pathname === '/rest/v1/lists' && request.method() === 'GET') {
+      // Historia 3.2: the download (server_seq=gt.N, deleted ones too) or the online reads
+      // (deleted_at=is.null), only the Reader's.
+      listsRequests.push(url);
+      if (auth.pull === 'offline' && url.searchParams.has('server_seq')) {
+        await route.abort('internetdisconnected');
+        return;
+      }
+      const after = url.searchParams.has('server_seq')
+        ? Number((url.searchParams.get('server_seq') ?? '').replace(/^gt\./, ''))
+        : -1;
+      const userId = url.searchParams.get('user_id')?.replace(/^eq\./, '');
+      const rows = [...auth.serverLists.values()]
+        .filter((row) => row.server_seq > after && (!userId || row.user_id === userId))
+        .filter((row) => url.searchParams.get('deleted_at') !== 'is.null' || row.deleted_at === null)
+        .sort((a, b) => a.server_seq - b.server_seq)
+        .slice(0, Number(url.searchParams.get('limit') ?? '1000'));
       await route.fulfill({
         status: 200,
         headers: CORS,
@@ -2160,8 +2244,8 @@ describe('Guardar un Libro en mi Biblioteca (Historia 2.3, catalog-lookup simula
       await waitFor(() => syncPushRequests.length >= 1);
       const [first] = syncPushRequests;
       assert.equal(first.authorization, 'Bearer smoke-access-token');
-      // Historia 3.1 raised the protocol to 2 (Prestado).
-      assert.equal(first.body.p_schema_version, 2);
+      // Historia 3.1 raised the protocol to 2 (Prestado), Historia 3.2 to 3 (Listas).
+      assert.equal(first.body.p_schema_version, 3);
       assert.equal(first.body.p_entries.length, 1);
       const created = first.body.p_entries[0];
       assert.equal(created.seq, 1);
@@ -2328,8 +2412,8 @@ describe('Subir mis cambios al servidor (Historia 2.4, Supabase simulated)', () 
   });
 
   it('shows the mandatory update screen when app_config asks for a newer version (online only)', async () => {
-    // Newer than this app's protocol (2 since Historia 3.1).
-    const { context, page } = await newPage(390, { minVersion: 3 });
+    // Newer than this app's protocol (3 since Historia 3.2).
+    const { context, page } = await newPage(390, { minVersion: 4 });
     try {
       await seedSession(page);
       await page.goto(`${plainUrl}/biblioteca`);
@@ -4027,6 +4111,258 @@ describe('Marcar un Libro como Prestado (Historia 3.1, Supabase simulated)', () 
       assert.equal(await page.locator(`[id="${describedBy}"]`).textContent(), reason);
       await disabled.click({ force: true });
       assert.equal(await loanSheet(page).count(), 0);
+      await context.setOffline(false);
+      assert.equal(syncPushRequests.length, pushes);
+      assert.deepEqual(errors, []);
+    } finally {
+      await context.close();
+    }
+  });
+});
+
+describe('Crear, renombrar y borrar Listas (Historia 3.2, Supabase simulated)', () => {
+  function userBookId(userId, bookId) {
+    return uuidv5(`${userId}:${bookId}`, '5951e64e-367e-40eb-ac52-dedc480f62be');
+  }
+
+  function serverRow(auth, book, status, clock) {
+    auth.serverSeq += 1;
+    const id = userBookId(auth.userId, book.id);
+    auth.serverRows.set(id, {
+      id,
+      user_id: auth.userId,
+      book_id: book.id,
+      status,
+      created_at: clock.replace('Z', '+00:00'),
+      client_updated_at: clock.replace('Z', '+00:00'),
+      field_clock: { book_id: clock, created_at: clock, status: clock },
+      server_seq: auth.serverSeq,
+      deleted_at: null,
+      loaned_to: null,
+      loaned_since: null,
+    });
+    return id;
+  }
+
+  /** A Lista created on another phone (a UUID v7 written by hand). */
+  function serverList(auth, name, n) {
+    const clock = new Date(Date.now() - 60_000).toISOString();
+    auth.serverSeq += 1;
+    const id = `01900000-0000-7000-8000-${String(n).padStart(12, '0')}`;
+    auth.serverLists.set(id, {
+      id,
+      user_id: auth.userId,
+      name,
+      created_at: clock,
+      client_updated_at: clock,
+      field_clock: { created_at: clock, name: clock },
+      server_seq: auth.serverSeq,
+      deleted_at: null,
+    });
+    return id;
+  }
+
+  async function waitForAsync(condition, timeout = 10_000) {
+    const start = Date.now();
+    while (!(await condition())) {
+      if (Date.now() - start > timeout) throw new Error('waitFor timed out');
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+  }
+
+  const liveList = (auth, name) =>
+    [...auth.serverLists.values()].find((row) => row.name === name && row.deleted_at === null);
+
+  function listEntries(syncPushRequests) {
+    return syncPushRequests.flatMap((request) => request.body.p_entries).filter((entry) => entry.table === 'lists');
+  }
+
+  function myLists(page) {
+    return page.getByRole('list', { name: 'Tus Listas' }).getByRole('listitem');
+  }
+
+  function nameSheet(page, title) {
+    return page.getByRole('dialog', { name: title, exact: true });
+  }
+
+  /** «Renombrar» or «Borrar» from a Lista's Menú «…» (a Hoja below 1024 px, anchored from 1024). */
+  async function menuOption(page, list, option, wide) {
+    await page.getByRole('button', { name: `Más opciones de la Lista ${list}`, exact: true }).first().click();
+    if (wide) await page.getByRole('menuitem', { name: option, exact: true }).click();
+    else await page.getByRole('dialog', { name: list, exact: true }).getByRole('button', { name: option, exact: true }).click();
+  }
+
+  it('creates, refuses empty and repeated names, renames, deletes with confirmation, offline too (OPFS)', async () => {
+    const { context, page, auth, errors, syncPushRequests } = await newPage(390);
+    serverRow(auth, CATALOG_BOOK, 'read', '2026-12-30T10:00:00.000Z');
+    try {
+      await seedSession(page);
+      await page.goto(`${baseUrl}/biblioteca`);
+      await page.getByRole('heading', { name: 'Biblioteca', level: 1 }).waitFor();
+      assert.equal(await page.evaluate(() => globalThis.crossOriginIsolated), true);
+
+      // Without Listas, the Biblioteca's row says «Crear una Lista» and opens Mis Listas with the Hoja.
+      await page.getByTestId('lists-row').filter({ hasText: 'Crear una Lista' }).click();
+      await waitForPath(page, '/listas');
+      await page.getByRole('heading', { name: 'Mis Listas', level: 1 }).waitFor();
+      // Pushed inside the Biblioteca: the bar is still there, with Biblioteca marked.
+      assert.equal(await mainNavigation(page).getByRole('link', { name: 'Biblioteca' }).getAttribute('aria-current'), 'page');
+      const create = nameSheet(page, 'Crear una Lista');
+      await create.waitFor();
+
+      // Empty: said under the field; nothing is written.
+      await create.getByRole('button', { name: 'Guardar' }).click();
+      await create.getByText('Escribe un nombre para la Lista.').waitFor();
+      assert.equal(await create.getByRole('textbox', { name: 'Nombre' }).getAttribute('aria-invalid'), 'true');
+      assert.equal(listEntries(syncPushRequests).length, 0);
+
+      await create.getByRole('textbox', { name: 'Nombre' }).fill('Para  regalar ');
+      await create.getByRole('button', { name: 'Guardar' }).click();
+      await create.waitFor({ state: 'detached' });
+      await page.getByRole('status').filter({ hasText: 'Se creó la Lista Para regalar.' }).waitFor();
+      await myLists(page).filter({ hasText: 'Para regalar' }).waitFor();
+      await waitFor(() => liveList(auth, 'Para regalar'));
+      const created = listEntries(syncPushRequests)[0];
+      assert.equal(created.op, 'upsert');
+      assert.deepEqual(Object.keys(created.columns).sort(), ['created_at', 'name', 'user_id']);
+      assert.match(created.row_id, /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+
+      // Repeated, without regard to case or accents: refused under the field.
+      await page.getByRole('button', { name: 'Crear una Lista', exact: true }).click();
+      await nameSheet(page, 'Crear una Lista').getByRole('textbox', { name: 'Nombre' }).fill('para regalár');
+      await nameSheet(page, 'Crear una Lista').getByRole('button', { name: 'Guardar' }).click();
+      await nameSheet(page, 'Crear una Lista').getByText('Ya tienes una Lista con ese nombre.').waitFor();
+      await nameSheet(page, 'Crear una Lista').getByRole('button', { name: 'Cerrar' }).click();
+      assert.equal(listEntries(syncPushRequests).length, 1);
+
+      // Renombrar: the Hoja comes filled.
+      await menuOption(page, 'Para regalar', 'Renombrar', false);
+      const rename = nameSheet(page, 'Renombrar Lista');
+      assert.equal(await rename.getByRole('textbox', { name: 'Nombre' }).inputValue(), 'Para regalar');
+      await rename.getByRole('textbox', { name: 'Nombre' }).fill('Regalos');
+      await rename.getByRole('textbox', { name: 'Nombre' }).press('Enter');
+      await page.getByRole('status').filter({ hasText: 'Ahora la Lista se llama Regalos.' }).waitFor();
+      await waitFor(() => liveList(auth, 'Regalos'));
+      assert.deepEqual(listEntries(syncPushRequests).at(-1).columns, { name: 'Regalos' });
+
+      // The Biblioteca's row writes the names; it is a link to Mis Listas.
+      await page.getByRole('button', { name: 'Volver', exact: true }).click();
+      await waitForPath(page, '/biblioteca');
+      const row = page.getByRole('link', { name: 'Mis Listas, 1 Lista: Regalos' });
+      await row.waitFor();
+      assert.equal(await row.getAttribute('href'), '/listas');
+
+      // Without connection it works the same (SQLite + outbox) and goes up later.
+      await context.setOffline(true);
+      await row.click();
+      await waitForPath(page, '/listas');
+      await page.getByRole('button', { name: 'Crear una Lista', exact: true }).click();
+      await nameSheet(page, 'Crear una Lista').getByRole('textbox', { name: 'Nombre' }).fill('Club de lectura');
+      await nameSheet(page, 'Crear una Lista').getByRole('button', { name: 'Guardar' }).click();
+      await myLists(page).filter({ hasText: 'Club de lectura' }).waitFor();
+      assert.equal(liveList(auth, 'Club de lectura'), undefined);
+      await context.setOffline(false);
+      await waitFor(() => liveList(auth, 'Club de lectura'));
+
+      // Borrar asks first, saying the Libros stay; «Cancelar» changes nothing.
+      await menuOption(page, 'Regalos', 'Borrar', false);
+      const confirm = page.getByRole('dialog', { name: '¿Borrar la Lista?' });
+      await confirm.getByText('Se borrará la Lista "Regalos". Tus Libros siguen en tu Biblioteca.').waitFor();
+      await confirm.getByRole('button', { name: 'Cancelar' }).click();
+      await confirm.waitFor({ state: 'detached' });
+      assert.ok(liveList(auth, 'Regalos'));
+      await menuOption(page, 'Regalos', 'Borrar', false);
+      await page.getByRole('dialog', { name: '¿Borrar la Lista?' }).getByRole('button', { name: 'Borrar Lista' }).click();
+      await page.getByRole('status').filter({ hasText: 'Se borró la Lista Regalos.' }).waitFor();
+      await waitForAsync(async () => (await myLists(page).filter({ hasText: 'Regalos' }).count()) === 0);
+      await waitFor(() => !liveList(auth, 'Regalos'));
+      const deleted = listEntries(syncPushRequests).at(-1);
+      assert.equal(deleted.op, 'delete');
+      assert.deepEqual(Object.keys(deleted.columns), ['deleted_at']);
+
+      // Another phone creates one: this one gets it with the download.
+      serverList(auth, 'Club de los martes', 1);
+      await page.reload();
+      await myLists(page).filter({ hasText: 'Club de los martes' }).waitFor();
+
+      // Two phones without network create the same name: the server refuses the second; it says
+      // so here, and renaming it sends it again.
+      await context.setOffline(true);
+      await page.getByRole('button', { name: 'Crear una Lista', exact: true }).click();
+      await nameSheet(page, 'Crear una Lista').getByRole('textbox', { name: 'Nombre' }).fill('Favoritos');
+      await nameSheet(page, 'Crear una Lista').getByRole('button', { name: 'Guardar' }).click();
+      await myLists(page).filter({ hasText: 'Favoritos' }).waitFor();
+      serverList(auth, 'Favoritos', 2);
+      await context.setOffline(false);
+      const conflicted = myLists(page).filter({ hasText: 'Ya tienes otra Lista con este nombre en otro dispositivo.' });
+      await conflicted.waitFor();
+      await waitForAsync(async () => (await myLists(page).filter({ hasText: 'Favoritos' }).count()) === 2);
+      await conflicted.getByRole('button', { name: 'Más opciones de la Lista Favoritos' }).click();
+      await page.getByRole('dialog', { name: 'Favoritos', exact: true }).getByRole('button', { name: 'Renombrar' }).click();
+      await nameSheet(page, 'Renombrar Lista').getByRole('textbox', { name: 'Nombre' }).fill('Favoritos de Ana');
+      await nameSheet(page, 'Renombrar Lista').getByRole('button', { name: 'Guardar' }).click();
+      await waitFor(() => liveList(auth, 'Favoritos de Ana'));
+      await waitForAsync(async () => (await conflicted.count()) === 0);
+
+      // The Libros stay in the Biblioteca with their Estado.
+      await page.getByRole('button', { name: 'Volver', exact: true }).click();
+      await page.getByRole('link', { name: /^Lo que no tiene nombre, de Piedad Bonnett, Estado: Leído/ }).waitFor();
+      assert.equal(auth.serverRows.get(userBookId(auth.userId, CATALOG_BOOK.id)).status, 'read');
+      assert.deepEqual(errors, []);
+    } finally {
+      await context.close();
+    }
+  });
+
+  it('online only at 1280 px: writes through sync_push with table lists; offline the actions are disabled', async () => {
+    const { context, page, auth, errors, syncPushRequests } = await newPage(1280);
+    serverList(auth, 'Para Regalar', 1);
+    try {
+      await seedSession(page);
+      await page.goto(`${plainUrl}/biblioteca`);
+      await page.getByRole('heading', { name: 'Biblioteca', level: 1 }).waitFor();
+      assert.equal(await page.evaluate(() => globalThis.crossOriginIsolated), false);
+      // An empty Biblioteca with Listas still opens them.
+      await page.getByRole('link', { name: 'Mis Listas, 1 Lista: Para Regalar' }).click();
+      await waitForPath(page, '/listas');
+      await myLists(page).filter({ hasText: 'Para Regalar' }).waitFor();
+
+      // Repeated (folded): refused before asking the server.
+      await page.getByRole('button', { name: 'Crear una Lista', exact: true }).click();
+      await nameSheet(page, 'Crear una Lista').getByRole('textbox', { name: 'Nombre' }).fill('PARA regalar');
+      await nameSheet(page, 'Crear una Lista').getByRole('button', { name: 'Guardar' }).click();
+      await nameSheet(page, 'Crear una Lista').getByText('Ya tienes una Lista con ese nombre.').waitFor();
+      assert.equal(listEntries(syncPushRequests).length, 0);
+      await nameSheet(page, 'Crear una Lista').getByRole('textbox', { name: 'Nombre' }).fill('Club');
+      await nameSheet(page, 'Crear una Lista').getByRole('button', { name: 'Guardar' }).click();
+      await myLists(page).filter({ hasText: 'Club' }).waitFor();
+      assert.ok(liveList(auth, 'Club'));
+      assert.deepEqual(syncPushRequests.at(-1).body.p_entries.map((entry) => [entry.table, entry.op]), [['lists', 'upsert']]);
+      assert.deepEqual(await opfsEntries(page), []);
+
+      // Renombrar and Borrar from the anchored menu.
+      await menuOption(page, 'Club', 'Renombrar', true);
+      await nameSheet(page, 'Renombrar Lista').getByRole('textbox', { name: 'Nombre' }).fill('Club de lectura');
+      await nameSheet(page, 'Renombrar Lista').getByRole('button', { name: 'Guardar' }).click();
+      await myLists(page).filter({ hasText: 'Club de lectura' }).waitFor();
+      assert.ok(liveList(auth, 'Club de lectura'));
+      await menuOption(page, 'Club de lectura', 'Borrar', true);
+      await page.getByRole('dialog', { name: '¿Borrar la Lista?' }).getByRole('button', { name: 'Borrar Lista' }).click();
+      await waitForAsync(async () => (await myLists(page).filter({ hasText: 'Club de lectura' }).count()) === 0);
+      assert.equal(liveList(auth, 'Club de lectura'), undefined);
+      assert.equal(syncPushRequests.at(-1).body.p_entries[0].op, 'delete');
+
+      // Without connection nothing can be saved: disabled, pointing at the reason.
+      const pushes = syncPushRequests.length;
+      await context.setOffline(true);
+      const reason = 'Sin conexión: no puedes guardar cambios ahora.';
+      await page.getByText(reason).filter({ visible: true }).first().waitFor();
+      const createButton = page.getByRole('button', { name: 'Crear una Lista', exact: true });
+      assert.equal(await createButton.getAttribute('aria-disabled'), 'true');
+      const describedBy = await createButton.getAttribute('aria-describedby');
+      assert.equal(await page.locator(`[id="${describedBy}"]`).textContent(), reason);
+      await createButton.click({ force: true });
+      assert.equal(await nameSheet(page, 'Crear una Lista').count(), 0);
       await context.setOffline(false);
       assert.equal(syncPushRequests.length, pushes);
       assert.deepEqual(errors, []);

@@ -3,10 +3,10 @@ import { appError, err, ok, type Result } from '@/domain/result';
 import { emitTableChange, type LocalTable } from './change-bus';
 import type { Database, SqlValue } from './database';
 
-/** Tables whose rows go up to the server through the outbox (Historia 2.4). */
-export type SyncedTable = 'user_books';
+/** Tables whose rows go up to the server through the outbox (Historia 2.4; Listas, Historia 3.2). */
+export type SyncedTable = 'user_books' | 'lists';
 
-const SYNCED_TABLES: readonly SyncedTable[] = ['user_books'];
+const SYNCED_TABLES: readonly SyncedTable[] = ['user_books', 'lists'];
 
 /** What an outbox entry of a synced row asks the server to do with it (AD-2). */
 export type RowOp = 'upsert' | 'delete' | 'restore';
@@ -78,12 +78,13 @@ function parseClock(value: unknown): Record<string, string> {
 }
 
 /**
- * The columns a write may set, per synced table (the same list as `writable` in the server's
- * `sync_apply_user_book`): any other is refused before it reaches the outbox. Prestado (Historia
- * 3.1) is `loaned_to` and `loaned_since`, always written together.
+ * The columns a write may set, per synced table (the same lists as `writable` in the server's
+ * `sync_apply_user_book` and `sync_apply_list`): any other is refused before it reaches the outbox.
+ * Prestado (Historia 3.1) is `loaned_to` and `loaned_since`, always written together.
  */
 export const WRITABLE_COLUMNS: Partial<Record<string, readonly string[]>> = {
   user_books: ['user_id', 'book_id', 'status', 'created_at', 'deleted_at', 'loaned_to', 'loaned_since'],
+  lists: ['user_id', 'name', 'created_at', 'deleted_at'],
 };
 
 /** Columns written only together (one entry, one clock), so the server never keeps one without the other. */

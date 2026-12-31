@@ -87,6 +87,8 @@ beforeAll(async () => {
   await db.exec(migration('_user_books_sync.sql'));
   // Historia 3.1: Prestado columns and the functions that take them (sync_push version 2).
   await db.exec(migration('_loans.sql'));
+  // Historia 3.2: Listas, and sync_push dispatching by table (version 3).
+  await db.exec(migration('_lists.sql'));
 });
 
 afterAll(async () => {
@@ -306,7 +308,7 @@ describe('sync_push', () => {
       created(1, T1, { status: 'lost' }),
       created(2, T1, { book_id: '99999999-9999-4999-8999-999999999999' }, userBookId(READER, '99999999-9999-4999-8999-999999999999')),
       created(3, T1, { book_id: PENDING_OTHER }, userBookId(READER, PENDING_OTHER)),
-      { ...created(4), table: 'lists' } as unknown as PushEntry,
+      { ...created(4), table: 'notes' } as unknown as PushEntry,
       pushEntry({ seq: 5, table: 'user_books', rowId: ROW, op: 'upsert', columns: { pages: 3 }, createdAt: T1 }),
       pushEntry({ seq: 6, table: 'user_books', rowId: userBookId(READER, BOOK_2), op: 'upsert', columns: { status: 'own' }, createdAt: T1 }),
       { ...created(7), field_clock: {} },

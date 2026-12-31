@@ -4,6 +4,7 @@ import { ActivityIndicator, StyleSheet, View } from 'react-native';
 
 import { useDatabaseState } from '@/data/hooks/use-database-mode';
 import { useLibrary } from '@/data/hooks/use-library';
+import { useLists, type ListsState } from '@/data/hooks/use-lists';
 import { useInitialPull, useSignInAgain, useSyncStatus } from '@/data/hooks/use-sync-status';
 import type { LibraryEntry } from '@/domain/user-book';
 import { BookRow, BookRowList } from '@/ui/BookRow';
@@ -11,6 +12,7 @@ import { Button } from '@/ui/Button';
 import { EmptyState } from '@/ui/EmptyState';
 import { FilterChips, type FilterChipOption } from '@/ui/FilterChips';
 import { loanRowText, useToday } from '@/ui/loan-text';
+import { NavRow } from '@/ui/NavRow';
 import { NoticeBanner } from '@/ui/NoticeBanner';
 import { StatusSheet } from '@/ui/StatusSheet';
 import { Text } from '@/ui/Text';
@@ -35,6 +37,61 @@ export interface LibraryScreenProps {
   onOpen?: (bookId: string) => void;
   /** Web address of a Libro's Ficha, so each row is a real link. */
   bookHref?: (bookId: string) => string;
+  /** Opens Mis Listas (Historia 3.2): the «Mis Listas» row. Without it, the row is not shown. */
+  onOpenLists?: () => void;
+  /** Opens Mis Listas with «Crear una Lista» (the row when there are no Listas). */
+  onCreateList?: () => void;
+  /** Web address of Mis Listas. */
+  listsHref?: string;
+}
+
+/** Names of Listas the «Mis Listas» row writes out; the rest are counted. */
+const ROW_NAMES = 3;
+
+/**
+ * The «Mis Listas» row (Historia 3.2, EXPERIENCE.md § Mis Listas): the names of the Reader's Listas
+ * in text, opening Mis Listas; without Listas, «Crear una Lista». Nothing while they load or
+ * cannot be read (the Biblioteca is not held back by them).
+ */
+function ListsRow({
+  lists,
+  onOpen,
+  onCreate,
+  href,
+}: {
+  lists: ListsState;
+  onOpen: () => void;
+  onCreate?: () => void;
+  href?: string;
+}) {
+  const { t } = useTranslation();
+  if (lists.status !== 'ready') return null;
+  const names = lists.value.map((item) => item.list.name);
+  if (names.length === 0) {
+    return (
+      <NavRow
+        testID="lists-row"
+        title={t('lists.create')}
+        hint={t('lists.createHint')}
+        role="button"
+        onPress={onCreate ?? onOpen}
+      />
+    );
+  }
+  const shown = names.slice(0, ROW_NAMES).join(', ');
+  const rest = names.length - ROW_NAMES;
+  const detail = rest > 0 ? t('lists.rowDetailMore', { names: shown, count: rest }) : shown;
+  return (
+    <NavRow
+      testID="lists-row"
+      title={t('lists.row')}
+      detail={detail}
+      accessibilityLabel={t('lists.rowLabel', { count: names.length, names: names.join(', ') })}
+      hint={t('lists.rowHint')}
+      href={href}
+      onPress={onOpen}
+    />
+  );
 }
 
 function metaLine(entry: LibraryEntry): string | null {
@@ -76,14 +133,18 @@ const TOAST_SCOPE = 'biblioteca';
  *
  * Historia 2.8: touching a row (not its «…») opens its Ficha del libro.
  *
+ * Historia 3.2: above the chips, the «Mis Listas» row (the names of the Reader's Listas) opens
+ * Mis Listas; without Listas it says «Crear una Lista».
+ *
  * Historia 3.1: a «Prestados» chip after the Estados (a single choice like them, remembered the same
  * way) lists the Libros Prestados in Tengo, Leyendo or Leído; each of its rows also says who has it
  * and since when («Prestado a Ana desde el 3 de enero»).
  */
-export function LibraryScreen({ onAdd, onOpen, bookHref }: LibraryScreenProps) {
+export function LibraryScreen({ onAdd, onOpen, bookHref, onOpenLists, onCreateList, listsHref }: LibraryScreenProps) {
   const { t } = useTranslation();
   const colors = useColors();
   const library = useLibrary();
+  const lists = useLists();
   const initialPull = useInitialPull();
   const { dead, sessionExpired } = useSyncStatus();
   const signInAgain = useSignInAgain();
@@ -225,13 +286,20 @@ export function LibraryScreen({ onAdd, onOpen, bookHref }: LibraryScreenProps) {
     />
   ) : null;
 
+  const listsRow = onOpenLists ? (
+    <ListsRow lists={lists} onOpen={onOpenLists} onCreate={onCreateList} href={listsHref} />
+  ) : null;
+
   if (library.value.length === 0) {
+    const hasLists = lists.status === 'ready' && lists.value.length > 0;
     return (
       <>
         {deadNotice}
         {pullNotice}
         {offlineNotice}
         {failureNotice}
+        {/* Listas without Libros still open from here; with neither, the empty state alone. */}
+        {hasLists ? listsRow : null}
         {/* Never a false «vacía» while the Biblioteca is on its way; after a failure, still «Agregar». */}
         {initialPull.state === 'pending' ? null : empty}
       </>
@@ -257,6 +325,7 @@ export function LibraryScreen({ onAdd, onOpen, bookHref }: LibraryScreenProps) {
       {pullNotice}
       {offlineNotice}
       {failureNotice}
+      {listsRow}
       <FilterChips
         label={t('biblioteca.filterLabel')}
         options={options}

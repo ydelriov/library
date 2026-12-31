@@ -66,6 +66,8 @@ function Navigation({ state, emitter, navigateToTab, insets }: BottomTabBarProps
 const PUSHED_IN: Record<string, string> = {
   // Historia 2.8: the Ficha del libro, /libro/<book_id>, with the bar or the rail still visible.
   'libro/[id]': 'biblioteca',
+  // Historia 3.2: Mis Listas, /listas, inside the Biblioteca too.
+  'listas/index': 'biblioteca',
 };
 
 export default function TabsLayout() {
@@ -80,6 +82,7 @@ export default function TabsLayout() {
       ))}
       {/* Not a destination: no item of its own (the custom bar draws only DESTINATIONS). */}
       <Tabs.Screen name="libro/[id]" options={{ href: null }} />
+      <Tabs.Screen name="listas/index" options={{ href: null }} />
     </Tabs>
   );
 }
