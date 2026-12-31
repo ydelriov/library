@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Platform, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
+import { useOnline } from '@/data/hooks/use-connectivity';
+import { useDatabaseState } from '@/data/hooks/use-database-mode';
 import { useSaveBook, useUserBook } from '@/data/hooks/use-user-book';
 import type { CatalogBook } from '@/domain/catalog';
 import { READING_STATUSES, type ReadingStatus } from '@/domain/reading-status';
@@ -24,14 +26,19 @@ const DEFAULT_STATUS: ReadingStatus = 'want';
 
 /**
  * Under the Libro of the Hoja de Resultado: the Selector de Estado and «Guardar» (Historia 2.3).
- * A Libro already in the Biblioteca shows its Estado; saving then changes only the Estado. Works
- * without connection (SQLite). «Guardar» waits until the saved Estado is known (never overwrites it
- * blindly). Without a local database (web online only) «Guardar» is disabled with its reason, until
- * Historia 2.4.
+ * A Libro already in the Biblioteca shows its Estado; saving then changes only the Estado. With a
+ * local database it works without connection (SQLite + outbox); in browsers that work online only
+ * it saves straight to the server (Historia 2.4), and without connection «Guardar» is disabled with
+ * its reason («Sin conexión…»). «Guardar» waits until the saved Estado is known (never overwrites
+ * it blindly).
  */
 export function SaveToLibrary({ book, onSaved }: SaveToLibraryProps) {
   const { t } = useTranslation();
   const userBook = useUserBook(book.id);
+  const database = useDatabaseState();
+  const online = useOnline();
+  // Online only and without connection: nothing can be saved (nothing is kept on this device).
+  const offline = database.mode === 'online' && !online;
   const save = useSaveBook();
   const [chosen, setChosen] = useState<ReadingStatus | null>(null);
   const [saving, setSaving] = useState(false);
@@ -55,6 +62,7 @@ export function SaveToLibrary({ book, onSaved }: SaveToLibraryProps) {
   const ready = userBook.status === 'ready';
   const current = ready ? (userBook.value?.status ?? null) : null;
   const unavailable = userBook.status === 'unavailable';
+  const blocked = offline || unavailable;
   // Nothing is chosen until the saved Estado is known.
   const status = ready ? (chosen ?? current ?? DEFAULT_STATUS) : null;
 
@@ -64,7 +72,7 @@ export function SaveToLibrary({ book, onSaved }: SaveToLibraryProps) {
   }, []);
 
   const submit = useCallback(async () => {
-    if (inFlight.current || !ready || status === null) return;
+    if (inFlight.current || !ready || blocked || status === null) return;
     inFlight.current = true;
     setSaving(true);
     setError(null);
@@ -83,7 +91,7 @@ export function SaveToLibrary({ book, onSaved }: SaveToLibraryProps) {
         : t('agregar.savedIn', { status: label });
     showToast(message, label);
     onSaved();
-  }, [book, labels, onSaved, ready, save, status, t]);
+  }, [blocked, book, labels, onSaved, ready, save, status, t]);
 
   return (
     <View style={styles.container}>
@@ -93,7 +101,9 @@ export function SaveToLibrary({ book, onSaved }: SaveToLibraryProps) {
           {t('agregar.inLibrary', { status: labels[current] })}
         </Text>
       ) : null}
-      {userBook.status === 'error' ? (
+      {offline ? <NoticeBanner icon text={t('agregar.offlineSave')} textId={reasonId} /> : null}
+      {unavailable ? <NoticeBanner icon text={t('errors.db_unavailable')} textId={reasonId} /> : null}
+      {userBook.status === 'error' && !offline ? (
         <NoticeBanner
           icon
           tone="error"
@@ -106,16 +116,11 @@ export function SaveToLibrary({ book, onSaved }: SaveToLibraryProps) {
         hint={t('agregar.saveHint')}
         loading={saving}
         loadingLabel={t('agregar.saving')}
-        disabled={!ready}
-        describedBy={unavailable ? reasonId : undefined}
+        disabled={!ready || blocked}
+        describedBy={blocked ? reasonId : undefined}
         onPress={() => void submit()}
       />
-      {unavailable ? (
-        <Text variant="meta" color="inkSecondary" nativeID={reasonId} {...(Platform.OS === 'web' ? { id: reasonId } : {})}>
-          {t('biblioteca.onlineSoon')}
-        </Text>
-      ) : null}
-      {error ? (
+      {error && !offline ? (
         <NoticeBanner
           icon
           tone="error"

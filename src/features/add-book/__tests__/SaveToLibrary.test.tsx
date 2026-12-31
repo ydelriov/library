@@ -24,6 +24,14 @@ jest.mock('@/data/hooks/use-user-book', () => ({
 
 jest.mock('@/ui/Toast', () => ({ showToast: (...args: unknown[]) => mockShowToast(...args) }));
 
+const mockNetwork = { mode: 'local' as 'local' | 'online', online: true };
+
+jest.mock('@/data/hooks/use-database-mode', () => ({
+  useDatabaseState: () => ({ userId: 'u', mode: mockNetwork.mode, onlineReason: null }),
+}));
+
+jest.mock('@/data/hooks/use-connectivity', () => ({ useOnline: () => mockNetwork.online }));
+
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const BOOK: CatalogBook = {
@@ -76,6 +84,8 @@ function checked(): string[] {
 
 beforeEach(() => {
   mockUserBook.state = { status: 'ready', value: null };
+  mockNetwork.mode = 'local';
+  mockNetwork.online = true;
   mockSave.mockReset();
   mockReload.mockReset();
   mockShowToast.mockReset();
@@ -138,6 +148,29 @@ describe('SaveToLibrary', () => {
     expect(mockSave).not.toHaveBeenCalled();
     await act(async () => pressable('Reintentar').props.onPress());
     expect(mockReload).toHaveBeenCalled();
+  });
+
+  it('online only and without connection: «Guardar» is disabled with «Sin conexión…» as its reason', async () => {
+    mockNetwork.mode = 'online';
+    mockNetwork.online = false;
+    mockUserBook.state = { status: 'error', code: 'sync_network' };
+    await render();
+    const reason = 'Sin conexión: no puedes guardar cambios ahora.';
+    expect(texts()).toContain(reason);
+    // The read error is not shown twice: the offline notice says it all.
+    expect(texts()).not.toContain('No hay conexión. Revisa tu internet e inténtalo de nuevo.');
+    expect(pressable('Guardar').props.accessibilityState).toMatchObject({ disabled: true });
+    await act(async () => pressable('Guardar').props.onPress());
+    expect(mockSave).not.toHaveBeenCalled();
+  });
+
+  it('online only with connection: saves through the server like on the phone', async () => {
+    mockNetwork.mode = 'online';
+    mockSave.mockResolvedValue(ok({ userBookId: 'x', change: 'created' }));
+    await render();
+    await act(async () => pressable('Guardar').props.onPress());
+    expect(mockSave).toHaveBeenCalledWith(BOOK, 'want');
+    expect(onSaved).toHaveBeenCalled();
   });
 
   it('changes nothing after unmount when a save answers late', async () => {

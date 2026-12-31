@@ -2,6 +2,7 @@ import { useTranslation } from 'react-i18next';
 import { StyleSheet, View } from 'react-native';
 
 import { useLibrary } from '@/data/hooks/use-library';
+import { useSyncStatus } from '@/data/hooks/use-sync-status';
 import type { LibraryEntry } from '@/domain/user-book';
 import { BookRow } from '@/ui/BookRow';
 import { EmptyState } from '@/ui/EmptyState';
@@ -20,13 +21,16 @@ function metaLine(entry: LibraryEntry): string | null {
 
 /**
  * The Biblioteca's content (Historia 2.3): the Reader's Libros as Filas de libro, most recently
- * added first, read from SQLite and refreshed by themselves when a Libro is saved. Local data: no
- * loading indicator. Empty → the empty state; web online only → the empty state with the notice
- * that saving comes soon (Historia 2.4).
+ * added first, refreshed by themselves when a Libro is saved. Read from SQLite (no loading
+ * indicator) or, in browsers that work online only, from the server (Historia 2.4; a failed read
+ * shows the notice with «Reintentar»). Empty → the empty state. When the server refused some
+ * changes for good, a notice says so first.
  */
 export function LibraryScreen({ onAdd }: LibraryScreenProps) {
   const { t } = useTranslation();
   const library = useLibrary();
+  const { dead } = useSyncStatus();
+  const deadNotice = dead > 0 ? <NoticeBanner icon tone="warning" text={t('sync.deadNotice')} /> : null;
 
   const empty = (
     <EmptyState
@@ -36,41 +40,54 @@ export function LibraryScreen({ onAdd }: LibraryScreenProps) {
     />
   );
 
-  if (library.status === 'loading') return null;
+  if (library.status === 'loading') return deadNotice;
   if (library.status === 'unavailable') {
     return (
       <>
-        <NoticeBanner icon text={t('biblioteca.onlineSoon')} />
+        <NoticeBanner icon text={t('errors.db_unavailable')} />
         {empty}
       </>
     );
   }
   if (library.status === 'error') {
     return (
-      <NoticeBanner
-        icon
-        tone="error"
-        text={t(`errors.${library.code}`)}
-        action={{ label: t('biblioteca.retry'), hint: t('biblioteca.retryHint'), onPress: library.reload }}
-      />
+      <>
+        {deadNotice}
+        <NoticeBanner
+          icon
+          tone="error"
+          text={t(`errors.${library.code}`)}
+          action={{ label: t('biblioteca.retry'), hint: t('biblioteca.retryHint'), onPress: library.reload }}
+        />
+      </>
     );
   }
-  if (library.value.length === 0) return empty;
+  if (library.value.length === 0) {
+    return (
+      <>
+        {deadNotice}
+        {empty}
+      </>
+    );
+  }
   return (
-    <View role="list" aria-label={t('biblioteca.listLabel')} style={styles.list}>
-      {library.value.map((entry) => (
-        <BookRow
-          key={entry.userBook.id}
-          title={entry.title}
-          meta={metaLine(entry)}
-          author={entry.authors[0] ?? null}
-          coverUrl={entry.coverUrl}
-          language={entry.language}
-          status={entry.userBook.status}
-          statusLabel={t(`status.${entry.userBook.status}`)}
-        />
-      ))}
-    </View>
+    <>
+      {deadNotice}
+      <View role="list" aria-label={t('biblioteca.listLabel')} style={styles.list}>
+        {library.value.map((entry) => (
+          <BookRow
+            key={entry.userBook.id}
+            title={entry.title}
+            meta={metaLine(entry)}
+            author={entry.authors[0] ?? null}
+            coverUrl={entry.coverUrl}
+            language={entry.language}
+            status={entry.userBook.status}
+            statusLabel={t(`status.${entry.userBook.status}`)}
+          />
+        ))}
+      </View>
+    </>
   );
 }
 

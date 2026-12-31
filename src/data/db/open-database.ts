@@ -1,4 +1,4 @@
-import { openDatabaseAsync } from 'expo-sqlite';
+import { deleteDatabaseAsync, openDatabaseAsync } from 'expo-sqlite';
 
 import { databaseFileName, type OpenedDatabase } from './database';
 
@@ -14,3 +14,8 @@ export async function openReaderDatabase(userId: string): Promise<OpenedDatabase
 
 /** Web only (open-database.web.ts): frees the tab lock. Nothing to release on the phone. */
 export function releaseTabLock(): void {}
+
+/** Deletes the Reader's database file (account deleted). Call with the database closed. */
+export async function deleteReaderDatabase(userId: string): Promise<void> {
+  await deleteDatabaseAsync(databaseFileName(userId));
+}

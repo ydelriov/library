@@ -1,0 +1,101 @@
+import { AppState } from 'react-native';
+
+import { signOut } from '../auth/google';
+import { onTableChange } from '../db/change-bus';
+import { deleteSessionDatabase, getDatabaseState, getSyncTarget, subscribeDatabaseState } from '../db/session-database';
+import { enqueueWrite } from '../db/write-queue';
+import { isAppOutdated } from './app-config';
+import { onConnectivityChange } from './connectivity';
+import { createSyncEngine, type SyncEngine } from './engine';
+import { pushBatch } from './push';
+import { markAppOutdated, onAccountDeleted, reportAccountDeleted } from './status';
+
+let engine: SyncEngine | null = null;
+let starts = 0;
+let teardown: (() => void) | null = null;
+
+/** Deletes the Reader's local data and signs out (the root layout then shows the entry). */
+async function forgetAccount(userId: string): Promise<void> {
+  await deleteSessionDatabase(userId);
+  await signOut();
+}
+
+function wire(): () => void {
+  const current = createSyncEngine({
+    getTarget: getSyncTarget,
+    enqueueWrite,
+    push: pushBatch,
+    onAppOutdated: markAppOutdated,
+    onAccountDeleted: async (userId) => reportAccountDeleted(userId),
+  });
+  engine = current;
+
+  let forgetting: string | null = null;
+  const offAccount = onAccountDeleted((userId) => {
+    if (forgetting === userId) return;
+    forgetting = userId;
+    void forgetAccount(userId).finally(() => {
+      forgetting = null;
+    });
+  });
+
+  // Once per Reader and launch: is this app still supported? (sync_push says so too.)
+  let checkedFor: string | null = null;
+  const onDatabase = () => {
+    const { userId, mode } = getDatabaseState();
+    if (userId && (mode === 'local' || mode === 'online') && checkedFor !== userId) {
+      checkedFor = userId;
+      void isAppOutdated().then((outdated) => {
+        if (outdated) markAppOutdated();
+      });
+    }
+    // A Reader's database just opened: upload what was left pending.
+    if (getSyncTarget()) current.request({ reset: true });
+  };
+  const offDatabase = subscribeDatabaseState(onDatabase);
+  // Every local write adds an outbox entry.
+  const offOutbox = onTableChange('outbox', () => current.request());
+  const appState = AppState.addEventListener('change', (next) => {
+    if (next === 'active') current.request({ reset: true });
+  });
+  const offConnectivity = onConnectivityChange((online) => {
+    if (online) current.request({ reset: true });
+  });
+  onDatabase();
+
+  return () => {
+    current.stop();
+    offAccount();
+    offDatabase();
+    offOutbox();
+    appState.remove();
+    offConnectivity();
+    if (engine === current) engine = null;
+  };
+}
+
+/**
+ * Starts the upload engine for the whole app (the root layout calls it once): it uploads the
+ * signed-in Reader's outbox when they write, when their database opens, when the app comes back to
+ * the foreground and when the browser is back online; and handles `account_deleted` by deleting
+ * the local database and signing out. Returns the function that stops it.
+ */
+export function startSync(): () => void {
+  starts += 1;
+  if (!teardown) teardown = wire();
+  let stopped = false;
+  return () => {
+    if (stopped) return;
+    stopped = true;
+    starts -= 1;
+    if (starts === 0 && teardown) {
+      teardown();
+      teardown = null;
+    }
+  };
+}
+
+/** Uploads now what is pending, if a Reader's database is open (e.g. before signing out, 2.6). */
+export function flushSync(): Promise<void> {
+  return engine ? engine.flush().then(() => undefined) : Promise.resolve();
+}

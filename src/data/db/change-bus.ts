@@ -1,8 +1,9 @@
 /**
- * Local tables whose changes the read hooks listen to: the profile, the Reader's Libros and the
- * local copy of the Catálogo (`books` also covers `authors` and `book_authors`).
+ * Local tables whose changes the read hooks listen to: the profile, the Reader's Libros, the local
+ * copy of the Catálogo (`books` also covers `authors` and `book_authors`) and the pending changes
+ * (`outbox` also covers `outbox_dead`; the sync engine listens to it too).
  */
-export type LocalTable = 'profiles' | 'user_books' | 'books';
+export type LocalTable = 'profiles' | 'user_books' | 'books' | 'outbox';
 
 type Listener = () => void;
 

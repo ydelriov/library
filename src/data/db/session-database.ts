@@ -1,5 +1,5 @@
 import type { Profile } from '@/domain/profile';
-import { ok, type AppErrorCode, type Result } from '@/domain/result';
+import { appError, err, ok, type AppErrorCode, type Result } from '@/domain/result';
 
 import {
   createLocalProfileRepository,
@@ -11,9 +11,11 @@ import {
   createLocalUserBookRepository,
   type UserBookRepository,
 } from '../repositories/user-book-repository';
+import { createOnlineUserBookRepository } from '../repositories/user-book-repository.online';
 import type { Database } from './database';
 import { migrate } from './migrate';
-import { openReaderDatabase, releaseTabLock } from './open-database';
+import { countOutbox, type OutboxCounts } from './outbox';
+import { deleteReaderDatabase, openReaderDatabase, releaseTabLock } from './open-database';
 import { drainWrites } from './write-queue';
 
 /**
@@ -40,7 +42,7 @@ const CLOSED: DatabaseState = { userId: null, mode: 'closed', onlineReason: null
 let state: DatabaseState = CLOSED;
 let db: Database | null = null;
 let profiles: ProfileRepository = createOnlineProfileRepository();
-// The Biblioteca exists only with a local database (online mode saves from Historia 2.4).
+// The Biblioteca: local (SQLite) or online (Supabase + sync_push); none while closed or locked.
 let library: UserBookRepository | null = null;
 const subscribers = new Set<() => void>();
 
@@ -109,11 +111,13 @@ async function openFor(userId: string, startedAt: number): Promise<DatabaseState
     opened = await openReaderDatabase(userId);
   } catch (cause) {
     logUnavailable('open', cause);
+    library = createOnlineUserBookRepository(userId);
     publish({ userId, mode: 'online', onlineReason: 'db_unavailable' });
     return state;
   }
 
   if (opened.kind === 'unsupported') {
+    library = createOnlineUserBookRepository(userId);
     publish({ userId, mode: 'online', onlineReason: 'unsupported_browser' });
     return state;
   }
@@ -136,6 +140,7 @@ async function openFor(userId: string, startedAt: number): Promise<DatabaseState
     } catch {
       // Nothing else to release.
     }
+    library = createOnlineUserBookRepository(userId);
     publish({ userId, mode: 'online', onlineReason: 'db_unavailable' });
     return state;
   }
@@ -186,7 +191,7 @@ export function openSessionDatabase(userId: string): Promise<DatabaseState> {
 
 /**
  * Closes the open database (sign-out, or no Reader) and frees the web tab lock. The file stays on
- * the device: deleting it on sign-out is Historia 2.5. Work still running for that Reader can no
+ * the device: deleting it on sign-out is Historia 2.6. Work still running for that Reader can no
  * longer reopen it.
  */
 export function closeSessionDatabase(): Promise<void> {
@@ -197,6 +202,35 @@ export function closeSessionDatabase(): Promise<void> {
     await closeCurrent();
     releaseTabLock();
   });
+}
+
+/**
+ * The Reader's account no longer exists (`sync_push` answered `account_deleted`): closes their
+ * database and deletes its file from the device, with everything pending in it. The app then signs
+ * out (src/data/sync/runtime.ts). Never fails: a file that cannot be deleted is left as it is.
+ */
+export function deleteSessionDatabase(userId: string): Promise<void> {
+  if (currentUserId === userId) currentUserId = null;
+  generation += 1;
+  opening = null;
+  return enqueue(async () => {
+    await closeCurrent();
+    releaseTabLock();
+    try {
+      await deleteReaderDatabase(userId);
+    } catch {
+      // Nothing more to do: the next sign-in of that account starts from the server anyway.
+    }
+  });
+}
+
+/**
+ * The open local database of the signed-in Reader, for the upload engine (src/data/sync). Null
+ * when there is none (signed out, online mode, locked tab).
+ */
+export function getSyncTarget(): { db: Database; userId: string } | null {
+  if (state.mode !== 'local' || !db || !state.userId || currentUserId !== state.userId) return null;
+  return { db, userId: state.userId };
 }
 
 /** Current state, for the hooks in src/data/hooks. */
@@ -261,12 +295,30 @@ export async function loadProfile(userId: string): Promise<Result<Profile | null
 }
 
 /**
- * The Biblioteca of the current Reader `userId` when their local database is open. Null in online
- * mode (no SQLite: saving needs `sync_push`, Historia 2.4), in a locked tab, or when `userId` is no
- * longer the signed-in Reader.
+ * The Biblioteca of the current Reader `userId`: over SQLite when their local database is open,
+ * over Supabase (`user_books` with RLS, writes through `sync_push`) in online mode. Null in a
+ * locked tab, or when `userId` is no longer the signed-in Reader.
  */
 export async function getLibraryRepository(userId: string): Promise<UserBookRepository | null> {
   const opened = await ensureOpen(userId);
-  if (opened.mode !== 'local' || state.userId !== userId || currentUserId !== userId) return null;
+  if (opened.mode === 'closed' || opened.mode === 'locked') return null;
+  if (state.userId !== userId || currentUserId !== userId) return null;
   return library;
+}
+
+/**
+ * How many of the Reader's changes wait to go up and how many the server refused, from their local
+ * database. Zero and zero in online mode (each change goes up at once). Null in a locked tab or
+ * when `userId` is no longer the signed-in Reader.
+ */
+export async function readOutboxCounts(userId: string): Promise<Result<OutboxCounts> | null> {
+  const opened = await ensureOpen(userId);
+  if (opened.mode === 'closed' || opened.mode === 'locked') return null;
+  if (state.userId !== userId || currentUserId !== userId) return null;
+  if (opened.mode === 'online' || !db) return ok({ pending: 0, dead: 0 });
+  try {
+    return ok(await countOutbox(db));
+  } catch (cause) {
+    return err(appError('db_unavailable', cause));
+  }
 }

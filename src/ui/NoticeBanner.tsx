@@ -1,4 +1,4 @@
-import { StyleSheet, View } from 'react-native';
+import { Platform, StyleSheet, View } from 'react-native';
 
 import { Icon } from './icons/Icon';
 import { Text } from './Text';
@@ -15,13 +15,15 @@ export interface NoticeBannerProps {
   icon?: boolean;
   /** Its action, as an Enlace («Reintentar»). */
   action?: { label: string; hint?: string; onPress: () => void };
+  /** Id of the text, so a disabled button can point to it as its reason (`aria-describedby`). */
+  textId?: string;
 }
 
 /**
  * Aviso en línea (DESIGN.md / EXPERIENCE.md): `surface-raised` block with 24 corners, optional icon
  * and action, announced politely where it appears.
  */
-export function NoticeBanner({ text, tone = 'ink', icon = false, action }: NoticeBannerProps) {
+export function NoticeBanner({ text, tone = 'ink', icon = false, action, textId }: NoticeBannerProps) {
   const colors = useColors();
   return (
     <View style={[styles.banner, { backgroundColor: colors.surfaceRaised }]}>
@@ -38,6 +40,7 @@ export function NoticeBanner({ text, tone = 'ink', icon = false, action }: Notic
           aria-live="polite"
           accessibilityLiveRegion="polite"
           style={styles.text}
+          {...(textId ? { nativeID: textId, ...(Platform.OS === 'web' ? { id: textId } : {}) } : {})}
         >
           {text}
         </Text>

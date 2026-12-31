@@ -1,0 +1,222 @@
+import type { AppErrorCode } from '@/domain/result';
+
+import { track as defaultTrack } from '../analytics/events';
+import type { Database } from '../db/database';
+import { readOutboxBatch, settleOutbox, type OutboxSettlement } from '../db/outbox';
+import type { createWriteQueue } from '../db/write-queue-core';
+import { retryDelay } from './backoff';
+import { pushEntry } from './entry';
+import type { PushBatch } from './push';
+
+/** The Reader whose outbox goes up, and their open local database. */
+export interface SyncTarget {
+  db: Database;
+  userId: string;
+}
+
+type EnqueueWrite = ReturnType<typeof createWriteQueue>['enqueueWrite'];
+type Timer = ReturnType<typeof setTimeout>;
+
+export interface SyncEngineOptions {
+  /** The signed-in Reader with a local database, or null (signed out, online mode, locked tab). */
+  getTarget: () => SyncTarget | null;
+  /** The write queue: the outbox is read and settled inside it, never in the middle of a write. */
+  enqueueWrite: EnqueueWrite;
+  push: PushBatch;
+  /** The server said `app_outdated`: the engine stops for good (until the app restarts). */
+  onAppOutdated: () => void;
+  /** The server said `account_deleted`: delete the Reader's local data and sign out. */
+  onAccountDeleted: (userId: string) => Promise<void>;
+  track?: typeof defaultTrack;
+  /** Entries per `sync_push` call. */
+  batchSize?: number;
+  /** Writes close together go up in one run. */
+  debounceMs?: number;
+  random?: () => number;
+  setTimer?: (task: () => void, ms: number) => Timer;
+  clearTimer?: (timer: Timer) => void;
+}
+
+/**
+ * How a run ended: `idle` (nothing to upload or no Reader), `done` (everything pending went up),
+ * `failed` (a transient failure; a retry is scheduled), `app_outdated`, `account_deleted`.
+ */
+export type SyncRunOutcome = 'idle' | 'done' | 'failed' | 'app_outdated' | 'account_deleted';
+
+export interface SyncEngine {
+  /**
+   * Asks for an upload soon (debounced). A write does not cut short the wait after a failure;
+   * `reset` (the app comes back to the foreground, the network is back) does, and starts the
+   * waits from the shortest again.
+   */
+  request(options?: { reset?: boolean }): void;
+  /** Uploads now and resolves when this run (or the one already running, and then this) ends. */
+  flush(): Promise<SyncRunOutcome>;
+  /** Stops: no more runs or retries. */
+  stop(): void;
+  /** Failures in a row since the last successful upload (for tests and diagnostics). */
+  failures(): number;
+}
+
+export const SYNC_BATCH_SIZE = 50;
+export const SYNC_DEBOUNCE_MS = 400;
+
+/**
+ * The upload engine (AD-2): the only code that sends the outbox to the server. One run at a time:
+ * it reads the oldest pending writes in `seq` order (at most `batchSize`), sends them to
+ * `sync_push`, and in one transaction of the write queue removes the ones the server has
+ * (`applied`, `stale`) and moves the refused ones to `outbox_dead` (`outbox_dead_added`), then goes
+ * on with the next batch. A transient failure (no network, 5xx) leaves the outbox as it is, records
+ * `sync_failed` and retries after a growing wait (with a ceiling and jitter).
+ */
+export function createSyncEngine(options: SyncEngineOptions): SyncEngine {
+  const {
+    getTarget,
+    enqueueWrite,
+    push,
+    onAppOutdated,
+    onAccountDeleted,
+    track = defaultTrack,
+    batchSize = SYNC_BATCH_SIZE,
+    debounceMs = SYNC_DEBOUNCE_MS,
+    random = Math.random,
+    setTimer = (task, ms) => setTimeout(task, ms),
+    clearTimer = (timer) => clearTimeout(timer),
+  } = options;
+
+  let stopped = false;
+  let outdated = false;
+  let failures = 0;
+  let running: Promise<SyncRunOutcome> | null = null;
+  // A request arrived while running: run again right after.
+  let again = false;
+  let debounceTimer: Timer | null = null;
+  let retryTimer: Timer | null = null;
+
+  const fail = (code: AppErrorCode | string): SyncRunOutcome => {
+    failures += 1;
+    track('sync_failed', { error_code: code });
+    if (!stopped) {
+      retryTimer = setTimer(() => {
+        retryTimer = null;
+        void run();
+      }, retryDelay(failures, random));
+    }
+    return 'failed';
+  };
+
+  async function upload(): Promise<SyncRunOutcome> {
+    let uploaded = false;
+    for (;;) {
+      if (stopped || outdated) return 'idle';
+      const target = getTarget();
+      if (!target) return 'idle';
+      const read = await enqueueWrite(target.db, (tx) => readOutboxBatch(tx.db, batchSize));
+      // The database closed meanwhile (sign-out): nothing to do; the next Reader starts afresh.
+      if (!read.ok) return 'idle';
+      const batch = read.value;
+      if (batch.length === 0) {
+        failures = 0;
+        return uploaded ? 'done' : 'idle';
+      }
+
+      const response = await push(batch.map(pushEntry));
+      if (stopped) return 'idle';
+      if (!response.ok) return fail(response.error.code);
+      if (response.value.kind === 'app_outdated') {
+        outdated = true;
+        onAppOutdated();
+        return 'app_outdated';
+      }
+      if (response.value.kind === 'account_deleted') {
+        await onAccountDeleted(target.userId);
+        return 'account_deleted';
+      }
+
+      const results = new Map(response.value.results.map((result) => [result.seq, result]));
+      const settlements: OutboxSettlement[] = batch.flatMap((entry) => {
+        const result = results.get(entry.seq);
+        return result ? [result] : [];
+      });
+      // Still the same Reader and database (no sign-out while uploading)?
+      const current = getTarget();
+      if (!current || current.db !== target.db) return 'idle';
+      const settled = await enqueueWrite(target.db, (tx) => settleOutbox(tx, settlements));
+      if (!settled.ok) return 'idle';
+      for (const dead of settled.value) {
+        track('outbox_dead_added', { table: dead.table, error_code: dead.code });
+      }
+      uploaded = true;
+      // An answer without a result for some entry: they stay in the outbox; try again later.
+      if (settlements.length < batch.length) return fail('sync_unknown');
+      failures = 0;
+    }
+  }
+
+  function run(): Promise<SyncRunOutcome> {
+    if (running) {
+      again = true;
+      return running;
+    }
+    const current = upload()
+      .catch((): SyncRunOutcome => 'idle')
+      .finally(() => {
+        running = null;
+        if (again && !stopped) {
+          again = false;
+          schedule();
+        }
+      });
+    running = current;
+    return current;
+  }
+
+  function schedule(): void {
+    if (stopped || outdated) return;
+    if (debounceTimer) clearTimer(debounceTimer);
+    debounceTimer = setTimer(() => {
+      debounceTimer = null;
+      void run();
+    }, debounceMs);
+  }
+
+  return {
+    request(requestOptions) {
+      if (stopped || outdated) return;
+      if (retryTimer) {
+        // Waiting after a failure: only a reset (foreground, network back) tries before the wait.
+        if (!requestOptions?.reset) return;
+        clearTimer(retryTimer);
+        retryTimer = null;
+      }
+      if (requestOptions?.reset) failures = 0;
+      schedule();
+    },
+    async flush() {
+      if (stopped || outdated) return 'idle';
+      if (debounceTimer) {
+        clearTimer(debounceTimer);
+        debounceTimer = null;
+      }
+      if (retryTimer) {
+        clearTimer(retryTimer);
+        retryTimer = null;
+      }
+      if (running) {
+        await running;
+        for (const timer of [retryTimer, debounceTimer]) if (timer) clearTimer(timer);
+        retryTimer = null;
+        debounceTimer = null;
+      }
+      return run();
+    },
+    stop() {
+      stopped = true;
+      if (debounceTimer) clearTimer(debounceTimer);
+      if (retryTimer) clearTimer(retryTimer);
+      debounceTimer = null;
+      retryTimer = null;
+    },
+    failures: () => failures,
+  };
+}

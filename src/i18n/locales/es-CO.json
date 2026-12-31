@@ -157,13 +157,28 @@
     "db_unavailable": "No pudimos abrir los datos guardados en este dispositivo. La app seguirá funcionando con conexión a internet.",
     "db_write_failed": "No pudimos guardar el cambio en este dispositivo. Inténtalo de nuevo.",
     "profile_network": "No hay conexión para cargar tu perfil. Revisa tu internet e inténtalo de nuevo.",
-    "profile_unknown": "No pudimos cargar tu perfil. Inténtalo de nuevo."
+    "profile_unknown": "No pudimos cargar tu perfil. Inténtalo de nuevo.",
+    "sync_network": "No hay conexión. Revisa tu internet e inténtalo de nuevo.",
+    "sync_unknown": "No pudimos guardar el cambio en tu cuenta. Inténtalo de nuevo.",
+    "sync_rejected": "No pudimos guardar este cambio en tu cuenta.",
+    "app_outdated": "Necesitas una versión más nueva de Readi para seguir guardando cambios.",
+    "account_deleted": "Tu cuenta ya no existe. Cerramos la sesión en este dispositivo."
   },
   "tabLocked": {
     "title": "Readi ya está abierta en otra pestaña",
     "body": "Para cuidar tus datos, Readi solo puede usarse en una pestaña a la vez. Cierra la otra pestaña y toca Recargar.",
     "reload": "Recargar",
     "reloadHint": "Vuelve a cargar esta pestaña"
+  },
+  "updateRequired": {
+    "title": "Actualiza Readi",
+    "body": "Esta versión ya no puede guardar tus cambios. Actualiza Readi desde la tienda de apps para seguir: lo que guardaste en este teléfono te espera.",
+    "bodyWeb": "Esta versión ya no puede guardar tus cambios. Recarga la página para usar la versión más nueva.",
+    "reload": "Recargar",
+    "reloadHint": "Carga la versión más nueva de Readi"
+  },
+  "sync": {
+    "deadNotice": "Algunos cambios no se pudieron guardar en tu cuenta y quedaron solo en este dispositivo."
   },
   "leyendo": {
     "title": "Leyendo",
@@ -179,7 +194,6 @@
     "add": "Agregar un libro",
     "addHint": "Abre Agregar",
     "listLabel": "Tus libros",
-    "onlineSoon": "Pronto podrás guardar libros en este navegador.",
     "retry": "Reintentar",
     "retryHint": "Vuelve a cargar tu Biblioteca"
   },
@@ -218,7 +232,8 @@
     "retryHint": "Vuelve a buscar este ISBN",
     "signIn": "Volver a entrar",
     "signInHint": "Cierra la sesión vencida y te lleva a la entrada",
-    "signingIn": "Saliendo…"
+    "signingIn": "Saliendo…",
+    "offlineSave": "Sin conexión: no puedes guardar cambios ahora."
   },
   "status": {
     "want": "Quiero",

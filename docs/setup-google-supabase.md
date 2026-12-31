@@ -1,4 +1,4 @@
-# Conectar Google, Apple y Supabase (Historias 1.2, 1.3, 1.5, 1.6 y 2.2)
+# Conectar Google, Apple y Supabase (Historias 1.2, 1.3, 1.5, 1.6, 2.2 y 2.4)
 
 La app ya trae el código de "Continuar con Google". Para que funcione de verdad hay que crear el
 proyecto Supabase `dev` y los IDs de cliente OAuth de Google, y poner los valores en `.env.local`.
@@ -304,3 +304,63 @@ se conecta cuando exista la clave.
    (deshabilitado hasta la Historia 2.9). En modo avión, el aviso de sin conexión con «Reintentar».
 5. Opcional, en el Mac con Docker: `supabase test db` ejecuta también
    `supabase/tests/catalog.test.sql`.
+
+## 9. Subir mis cambios al servidor (Historia 2.4)
+
+Lo que el Lector guarda en el teléfono (outbox de la Historia 2.3) sube solo a Postgres por la
+función `sync_push`. Esta migración crea:
+
+- `user_books`: la Biblioteca de cada Lector (RLS: cada uno lee solo las suyas; nadie escribe directo,
+  solo por `sync_push`). Borrar el usuario borra sus filas.
+- `app_config`: una fila con `min_supported_version` (solo lectura para clientes).
+- `sync_push(p_schema_version, p_entries)`: aplica cada entrada con LWW por columna (`field_clock`),
+  fija `user_id = auth.uid()`, es idempotente y responde por entrada `applied` / `stale` o
+  `rejected` con un código estable (`invalid_value`, `book_not_found`, `row_not_found`,
+  `unknown_column`, `invalid_entry`, `unknown_table`, `forbidden`); para todo el lote,
+  `app_outdated` o `account_deleted`.
+- Una política más en `books`: el Lector lee también los Libros referenciados por sus `user_books`.
+
+### 9.1 Aplicar la migración
+
+Requiere las migraciones de las secciones 7 y 8 (usa `server_seq`, su trigger y `books`):
+
+```bash
+# user_books, app_config, sync_push y la política de books
+supabase db push
+```
+
+No hay Edge Function nueva: la app llama la RPC con la sesión del Lector.
+
+### 9.2 Fijar `min_supported_version`
+
+`min_supported_version` es la versión del protocolo de subida (`SYNC_SCHEMA_VERSION` en
+`src/data/sync/schema-version.ts`, hoy `1`), no la versión de la app en la tienda. La migración deja
+`1`. Cuando una versión nueva de la app cambie ese protocolo y ya esté publicada, sube el mínimo en
+**SQL Editor**:
+
+```sql
+update public.app_config set min_supported_version = 2, updated_at = now() where id = 1;
+```
+
+Las apps con una versión menor muestran la pantalla «Actualiza Readi» (la consultan al abrir y
+`sync_push` responde `app_outdated`) y no suben nada hasta actualizarse; sus cambios siguen en el
+teléfono. Para deshacerlo, vuelve a poner el valor anterior.
+
+### 9.3 Analítica
+
+`sync_failed` (`error_code`) cuando una subida falla por red o servidor (se reintenta con espera
+creciente, máximo un minuto) y `outbox_dead_added` (`table`, `error_code`) cuando el servidor rechaza
+un cambio para siempre: pasa a `outbox_dead` y Perfil y Biblioteca muestran un aviso. Sin ids ni
+datos del Lector.
+
+### 9.4 Verificar
+
+1. En el teléfono (o en la web con aislamiento), guarda un Libro: en **Table Editor**, `user_books`
+   tiene la fila con tu `user_id` y su `status`, `field_clock` con el reloj de cada columna y
+   `server_seq` > 0.
+2. En modo avión cambia su Estado; al recuperar la conexión o volver a la app, la fila cambia sola.
+3. En Safari o en GitHub Pages (solo con conexión), guarda un Libro: aparece en Biblioteca, leído del
+   servidor. Sin conexión, «Guardar» se deshabilita con «Sin conexión: no puedes guardar cambios
+   ahora.».
+4. Opcional, en el Mac con Docker: `supabase test db` ejecuta también
+   `supabase/tests/user_books_sync.test.sql`.

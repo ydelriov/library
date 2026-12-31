@@ -20,6 +20,11 @@ export const APP_ERROR_CODES = [
   'db_write_failed',
   'profile_network',
   'profile_unknown',
+  'sync_network',
+  'sync_unknown',
+  'sync_rejected',
+  'app_outdated',
+  'account_deleted',
 ] as const;
 
 export type AppErrorCode = (typeof APP_ERROR_CODES)[number];

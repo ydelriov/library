@@ -21,6 +21,15 @@ jest.mock('../open-database', () => ({
   releaseTabLock: () => {
     mockOpen.released += 1;
   },
+  deleteReaderDatabase: async (userId: string) => {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports -- inside a jest.mock factory
+    const { databaseFileName } = require('../database') as typeof import('../database');
+    // eslint-disable-next-line @typescript-eslint/no-require-imports -- inside a jest.mock factory
+    const nodePath = require('node:path') as typeof import('node:path');
+    // eslint-disable-next-line @typescript-eslint/no-require-imports -- inside a jest.mock factory
+    const nodeFs = require('node:fs') as typeof import('node:fs');
+    nodeFs.rmSync(nodePath.join(mockOpen.dir, databaseFileName(userId)), { force: true });
+  },
   openReaderDatabase: async (userId: string) => {
     if (mockOpen.behavior === 'throws') throw new Error('disk I/O error');
     if (mockOpen.behavior !== 'local') return { kind: mockOpen.behavior };
@@ -284,6 +293,41 @@ describe('session database', () => {
     mockRemote.rows.set(A, remoteRow(profile(A, 'MX')));
     expect(await sessionDatabase.loadProfile(A)).toEqual({ ok: true, value: profile(A, 'MX') });
     expect(sessionDatabase.getDatabaseState()).toMatchObject({ userId: A, mode: 'local' });
+  });
+
+  it('gives the upload engine the open database of the signed-in Reader, and counts the outbox', async () => {
+    expect(sessionDatabase.getSyncTarget()).toBeNull();
+    await sessionDatabase.openSessionDatabase(A);
+    const target = sessionDatabase.getSyncTarget();
+    expect(target).toMatchObject({ userId: A });
+    expect(target?.db).toBe(mockOpen.opened[0].db);
+    expect(await sessionDatabase.readOutboxCounts(A)).toEqual({ ok: true, value: { pending: 0, dead: 0 } });
+    const library = await sessionDatabase.getLibraryRepository(A);
+    await library!.setStatus('41149475-6937-55d4-8678-44aaea2d66b2', 'own');
+    expect(await sessionDatabase.readOutboxCounts(A)).toEqual({ ok: true, value: { pending: 1, dead: 0 } });
+    expect(await sessionDatabase.readOutboxCounts(B)).toBeNull();
+    await sessionDatabase.closeSessionDatabase();
+    expect(sessionDatabase.getSyncTarget()).toBeNull();
+  });
+
+  it('deletes the Reader’s database file when their account was deleted', async () => {
+    await sessionDatabase.openSessionDatabase(A);
+    const file = path.join(mockOpen.dir, `library-${A}.db`);
+    expect(fs.existsSync(file)).toBe(true);
+    await sessionDatabase.deleteSessionDatabase(A);
+    expect(fs.existsSync(file)).toBe(false);
+    expect(mockOpen.opened[0].db.closed).toBe(true);
+    expect(sessionDatabase.getDatabaseState().mode).toBe('closed');
+    expect(sessionDatabase.getSyncTarget()).toBeNull();
+    expect(mockOpen.released).toBeGreaterThan(0);
+  });
+
+  it('gives an online Biblioteca in a browser without isolation, with no outbox to count', async () => {
+    mockOpen.behavior = 'unsupported';
+    await sessionDatabase.openSessionDatabase(A);
+    expect(await sessionDatabase.getLibraryRepository(A)).not.toBeNull();
+    expect(sessionDatabase.getSyncTarget()).toBeNull();
+    expect(await sessionDatabase.readOutboxCounts(A)).toEqual({ ok: true, value: { pending: 0, dead: 0 } });
   });
 
   it('keeps a browser without isolation online without asking again', async () => {

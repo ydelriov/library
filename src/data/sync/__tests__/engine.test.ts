@@ -1,0 +1,316 @@
+// The upload engine over a real SQLite database (node:sqlite adapter), with both variants of the
+// write queue (phone: exclusive transaction; web: in-memory queue). The server is a fake
+// (repositories/__tests__/fake-remote.ts) that applies entries with LWW per column.
+import type { Result } from '@/domain/result';
+
+import { onTableChange } from '../../db/change-bus';
+import { openNodeDatabase, type NodeTestDatabase } from '../../db/__tests__/node-database';
+import { migrate } from '../../db/migrate';
+import { enqueueWrite as nativeEnqueueWrite } from '../../db/write-queue';
+import { enqueueWrite as webEnqueueWrite } from '../../db/write-queue.web';
+import { createFakeRemote, type FakeRemote } from '../../repositories/__tests__/fake-remote';
+import { createLocalUserBookRepository } from '../../repositories/user-book-repository';
+import { createSyncEngine, type SyncEngineOptions } from '../engine';
+import type { PushEntry } from '../entry';
+import type { PushResponse } from '../push';
+
+jest.mock('../../supabase/client', () => ({ getSupabase: () => null }));
+
+const USER = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
+
+const VARIANTS = [
+  ['native (withExclusiveTransactionAsync)', nativeEnqueueWrite],
+  ['web (in-memory queue + withTransactionAsync)', webEnqueueWrite],
+] as const;
+
+function book(n: number) {
+  const id = `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+  return {
+    id,
+    isbn13: null,
+    title: `Libro ${n}`,
+    subtitle: null,
+    authors: ['Autora'],
+    publisher: null,
+    publishedYear: null,
+    pageCount: null,
+    coverUrl: null,
+    language: 'es',
+  };
+}
+
+async function database(): Promise<NodeTestDatabase> {
+  const db = openNodeDatabase();
+  await migrate(db);
+  return db;
+}
+
+async function outboxSeqs(db: NodeTestDatabase): Promise<number[]> {
+  const rows = await db.getAllAsync<{ seq: number }>('SELECT seq FROM outbox ORDER BY seq', []);
+  return rows.map((row) => row.seq);
+}
+
+/** A scheduler the test drives: timers run only when the test says so. */
+function manualTimers() {
+  const pending = new Map<number, { task: () => void; ms: number }>();
+  let next = 1;
+  return {
+    pending,
+    setTimer: ((task: () => void, ms: number) => {
+      const id = next++;
+      pending.set(id, { task, ms });
+      return id as unknown as ReturnType<typeof setTimeout>;
+    }) as NonNullable<SyncEngineOptions['setTimer']>,
+    clearTimer: ((timer: ReturnType<typeof setTimeout>) => {
+      pending.delete(timer as unknown as number);
+    }) as NonNullable<SyncEngineOptions['clearTimer']>,
+    delays: () => [...pending.values()].map((timer) => timer.ms),
+    /** Runs every pending timer once. */
+    runAll() {
+      const tasks = [...pending.values()];
+      pending.clear();
+      for (const timer of tasks) timer.task();
+    },
+  };
+}
+
+describe.each(VARIANTS)('sync engine, %s', (_name, enqueueWrite) => {
+  let db: NodeTestDatabase;
+  let remote: FakeRemote;
+  let tracked: [string, Record<string, unknown>][];
+  let timers: ReturnType<typeof manualTimers>;
+
+  beforeEach(async () => {
+    db = await database();
+    remote = createFakeRemote(USER);
+    tracked = [];
+    timers = manualTimers();
+  });
+
+  function engine(options: Partial<SyncEngineOptions> = {}) {
+    return createSyncEngine({
+      getTarget: () => ({ db, userId: USER }),
+      enqueueWrite,
+      push: remote.push,
+      onAppOutdated: () => {},
+      onAccountDeleted: async () => {},
+      track: ((event: string, properties: Record<string, unknown>) => tracked.push([event, properties])) as never,
+      setTimer: timers.setTimer,
+      clearTimer: timers.clearTimer,
+      random: () => 1,
+      ...options,
+    });
+  }
+
+  async function saveBooks(count: number) {
+    const repo = createLocalUserBookRepository(db, USER, enqueueWrite);
+    for (let n = 1; n <= count; n += 1) await repo.saveBook(book(n), 'want');
+  }
+
+  it('uploads the outbox in seq order, in batches, and empties it', async () => {
+    await saveBooks(5);
+    const repo = createLocalUserBookRepository(db, USER, enqueueWrite);
+    await repo.setStatus(book(1).id, 'read');
+    expect(await outboxSeqs(db)).toEqual([1, 2, 3, 4, 5, 6]);
+
+    expect(await engine({ batchSize: 2 }).flush()).toBe('done');
+    expect(remote.pushes.map((batch) => batch.map((entry) => entry.seq))).toEqual([[1, 2], [3, 4], [5, 6]]);
+    expect(remote.pushes[0][0]).toMatchObject({
+      table: 'user_books',
+      op: 'upsert',
+      columns: { user_id: USER, book_id: book(1).id, status: 'want' },
+    });
+    expect(Object.keys(remote.pushes[0][0].field_clock).sort()).toEqual(['book_id', 'created_at', 'status', 'user_id']);
+    expect(await outboxSeqs(db)).toEqual([]);
+    expect(remote.rows.size).toBe(5);
+    expect([...remote.rows.values()].find((row) => row.book_id === book(1).id)?.status).toBe('read');
+    expect(tracked).toEqual([]);
+  });
+
+  it('is idle with an empty outbox (no call to the server)', async () => {
+    expect(await engine().flush()).toBe('idle');
+    expect(remote.pushes).toEqual([]);
+  });
+
+  it('moves a refused entry to outbox_dead with its code, records outbox_dead_added, and goes on', async () => {
+    await saveBooks(3);
+    const push = remote.push;
+    const refuseSecond = async (entries: PushEntry[]): Promise<Result<PushResponse>> => {
+      const answer = await push(entries);
+      if (!answer.ok || answer.value.kind !== 'results') return answer;
+      return {
+        ok: true,
+        value: {
+          kind: 'results',
+          results: answer.value.results.map((result) =>
+            result.seq === 2 ? { seq: 2, status: 'rejected' as const, code: 'book_not_found' } : result,
+          ),
+        },
+      };
+    };
+    const heard: string[] = [];
+    const off = onTableChange('outbox', () => heard.push('outbox'));
+    try {
+      expect(await engine({ push: refuseSecond }).flush()).toBe('done');
+    } finally {
+      off();
+    }
+    expect(await outboxSeqs(db)).toEqual([]);
+    const dead = await db.getAllAsync<Record<string, unknown>>('SELECT seq, "table", op, error_code FROM outbox_dead', []);
+    expect(dead).toEqual([{ seq: 2, table: 'user_books', op: 'upsert', error_code: 'book_not_found' }]);
+    expect(tracked).toEqual([['outbox_dead_added', { table: 'user_books', error_code: 'book_not_found' }]]);
+    expect(heard.length).toBeGreaterThan(0);
+  });
+
+  it('keeps the outbox on a transient failure, records sync_failed and retries with growing waits', async () => {
+    await saveBooks(2);
+    remote.offline = true;
+    const sync = engine();
+    expect(await sync.flush()).toBe('failed');
+    expect(await outboxSeqs(db)).toEqual([1, 2]);
+    expect(tracked).toEqual([['sync_failed', { error_code: 'sync_network' }]]);
+    expect(timers.delays()).toEqual([2000]);
+
+    // The retry fires and fails again: the next wait is longer.
+    timers.runAll();
+    await sync.flush();
+    expect(sync.failures()).toBe(3);
+    expect(timers.delays()[0]).toBeGreaterThan(2000);
+
+    // A new write does not cut the wait short…
+    sync.request();
+    expect(timers.delays()).toHaveLength(1);
+    // …the network coming back does, and the outbox goes up.
+    remote.offline = false;
+    sync.request({ reset: true });
+    expect(timers.delays()).toEqual([400]);
+    timers.runAll();
+    await sync.flush();
+    expect(await outboxSeqs(db)).toEqual([]);
+    expect(sync.failures()).toBe(0);
+  });
+
+  it('caps the wait between retries', async () => {
+    await saveBooks(1);
+    remote.offline = true;
+    const sync = engine();
+    for (let i = 0; i < 12; i += 1) await sync.flush();
+    expect(timers.delays()).toEqual([60_000]);
+  });
+
+  it('runs one upload at a time, even when asked several times at once', async () => {
+    await saveBooks(3);
+    let inFlight = 0;
+    let maxInFlight = 0;
+    const slowPush = async (entries: PushEntry[]) => {
+      inFlight += 1;
+      maxInFlight = Math.max(maxInFlight, inFlight);
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      const answer = await remote.push(entries);
+      inFlight -= 1;
+      return answer;
+    };
+    const sync = engine({ push: slowPush, batchSize: 1 });
+    await Promise.all([sync.flush(), sync.flush(), sync.flush()]);
+    expect(maxInFlight).toBe(1);
+    expect(remote.pushes.flat().map((entry) => entry.seq)).toEqual([1, 2, 3]);
+    expect(await outboxSeqs(db)).toEqual([]);
+  });
+
+  it('debounces requests into one run', async () => {
+    await saveBooks(2);
+    const sync = engine();
+    sync.request();
+    sync.request();
+    sync.request();
+    expect(timers.delays()).toEqual([400]);
+    timers.runAll();
+    await sync.flush();
+    expect(remote.pushes).toHaveLength(1);
+  });
+
+  it('stops for good on app_outdated, keeping the outbox', async () => {
+    await saveBooks(1);
+    remote.code = 'app_outdated';
+    const onAppOutdated = jest.fn();
+    const sync = engine({ onAppOutdated });
+    expect(await sync.flush()).toBe('app_outdated');
+    expect(onAppOutdated).toHaveBeenCalledTimes(1);
+    expect(await outboxSeqs(db)).toEqual([1]);
+    sync.request({ reset: true });
+    expect(timers.delays()).toEqual([]);
+    expect(await sync.flush()).toBe('idle');
+    expect(remote.pushes).toHaveLength(1);
+  });
+
+  it('hands account_deleted over with the Reader’s id', async () => {
+    await saveBooks(1);
+    remote.code = 'account_deleted';
+    const onAccountDeleted = jest.fn(async () => {});
+    expect(await engine({ onAccountDeleted }).flush()).toBe('account_deleted');
+    expect(onAccountDeleted).toHaveBeenCalledWith(USER);
+  });
+
+  it('does nothing without a Reader, and drops an answer that arrives after sign-out', async () => {
+    await saveBooks(1);
+    expect(await engine({ getTarget: () => null }).flush()).toBe('idle');
+    expect(remote.pushes).toEqual([]);
+
+    let target: { db: NodeTestDatabase; userId: string } | null = { db, userId: USER };
+    const signOutDuringPush = async (entries: PushEntry[]) => {
+      const answer = await remote.push(entries);
+      target = null;
+      return answer;
+    };
+    expect(await engine({ getTarget: () => target, push: signOutDuringPush }).flush()).toBe('idle');
+    expect(await outboxSeqs(db)).toEqual([1]);
+  });
+
+  it('merges different columns changed on two phones of the same Reader (LWW per column)', async () => {
+    const phoneA = db;
+    const phoneB = await database();
+    // Both phones have the Libro (phone B as the download of 2.5 will leave it: same row, no outbox).
+    await createLocalUserBookRepository(phoneA, USER, enqueueWrite).saveBook(book(1), 'want');
+    const a = createSyncEngine({
+      getTarget: () => ({ db: phoneA, userId: USER }),
+      enqueueWrite,
+      push: remote.push,
+      onAppOutdated: () => {},
+      onAccountDeleted: async () => {},
+      setTimer: timers.setTimer,
+      clearTimer: timers.clearTimer,
+    });
+    await a.flush();
+    const [rowId] = [...remote.rows.keys()];
+    const row = await phoneA.getFirstAsync<Record<string, unknown>>('SELECT * FROM user_books', []);
+    await phoneB.runAsync(
+      `INSERT INTO user_books (id, user_id, book_id, status, created_at, client_updated_at, field_clock)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      [rowId, USER, book(1).id, 'want', row!.created_at as string, row!.client_updated_at as string, row!.field_clock as string],
+    );
+
+    // Phone A changes the Estado; phone B, offline, removes the Libro (another column).
+    await createLocalUserBookRepository(phoneA, USER, enqueueWrite).setStatus(book(1).id, 'read');
+    await enqueueWrite(phoneB, (tx) =>
+      tx.writeRow({ table: 'user_books', id: rowId, op: 'delete', changes: { deleted_at: tx.now } }),
+    );
+    const b = createSyncEngine({
+      getTarget: () => ({ db: phoneB, userId: USER }),
+      enqueueWrite,
+      push: remote.push,
+      onAppOutdated: () => {},
+      onAccountDeleted: async () => {},
+      setTimer: timers.setTimer,
+      clearTimer: timers.clearTimer,
+    });
+    // B uploads first, then A: each column keeps its own newest value.
+    await b.flush();
+    await a.flush();
+    const merged = remote.rows.get(rowId)!;
+    expect(merged.status).toBe('read');
+    expect(typeof merged.deleted_at).toBe('string');
+    expect(Object.keys(merged.field_clock)).toEqual(expect.arrayContaining(['status', 'deleted_at']));
+    expect(await outboxSeqs(phoneA)).toEqual([]);
+    expect(await outboxSeqs(phoneB)).toEqual([]);
+  });
+});

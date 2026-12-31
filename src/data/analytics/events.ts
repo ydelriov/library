@@ -20,12 +20,31 @@ export interface AnalyticsEvents {
     duration_ms: number;
     error_code?: AppErrorCode;
   };
+  /**
+   * An upload of pending changes failed for a transient reason (no network, server error); the
+   * changes stay on the phone and are retried. Only the code.
+   */
+  sync_failed: {
+    error_code: string;
+  };
+  /**
+   * The server refused a pending change for good; it moved to `outbox_dead` and the Reader is told.
+   * Only the table and the server's code (never the row or its values).
+   */
+  outbox_dead_added: {
+    table: string;
+    error_code: string;
+  };
 }
 
 export type AnalyticsEventName = keyof AnalyticsEvents;
 
 /** Every declared event (tests check they are `snake_case`). */
-export const ANALYTICS_EVENT_NAMES = ['catalog_lookup_completed'] as const satisfies readonly AnalyticsEventName[];
+export const ANALYTICS_EVENT_NAMES = [
+  'catalog_lookup_completed',
+  'sync_failed',
+  'outbox_dead_added',
+] as const satisfies readonly AnalyticsEventName[];
 
 export type AnalyticsProperties = Record<string, string | number | boolean>;
 

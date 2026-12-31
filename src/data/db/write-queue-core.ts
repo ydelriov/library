@@ -154,6 +154,7 @@ export function createWriteQueue(runTransaction: RunTransaction): WriteQueue {
             writeRow: async (write) => {
               await writeRow(txn, write, now);
               touched.add(write.table);
+              touched.add('outbox');
             },
             touch: (table) => {
               touched.add(table);

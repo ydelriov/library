@@ -5,6 +5,7 @@ import { Linking, StyleSheet, View } from 'react-native';
 import { getPrivacyContactEmail, privacyContactMailto } from '@/data/config/privacy-contact';
 import { useDatabaseState } from '@/data/hooks/use-database-mode';
 import { useProfile } from '@/data/hooks/use-profile';
+import { useSyncStatus } from '@/data/hooks/use-sync-status';
 import { headingProps } from '@/ui/accessibility';
 import { NoticeBanner } from '@/ui/NoticeBanner';
 import { Screen } from '@/ui/Screen';
@@ -22,13 +23,15 @@ export interface ProfileScreenProps {
 /**
  * Perfil (a tab of the main navigation): the Reader's country (read from the local database, or
  * from Supabase in browsers without offline mode; changing it is Épica 4), privacy policy, contact
- * for questions and claims (Ley 1581) and "Cerrar sesión".
+ * for questions and claims (Ley 1581) and "Cerrar sesión". A notice says when the server refused
+ * some of the Reader's changes for good (`outbox_dead`).
  */
 export function ProfileScreen({ onOpenPolicy, signOut, visit = 0 }: ProfileScreenProps) {
   const { t } = useTranslation();
   const email = getPrivacyContactEmail();
   const profile = useProfile();
   const database = useDatabaseState();
+  const { dead } = useSyncStatus();
   const { reload } = profile;
   useEffect(() => {
     if (visit > 0) reload();
@@ -55,6 +58,7 @@ export function ProfileScreen({ onOpenPolicy, signOut, visit = 0 }: ProfileScree
         {t('profile.title')}
       </Text>
       {notice ? <NoticeBanner text={notice} /> : null}
+      {dead > 0 ? <NoticeBanner icon tone="warning" text={t('sync.deadNotice')} /> : null}
 
       <View style={styles.section}>
         <Text variant="title" {...headingProps(2)}>

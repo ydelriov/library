@@ -192,6 +192,7 @@ describe.each(VARIANTS)('enqueueWrite, %s', (_name, enqueueWrite, transactionMet
     const heard: string[] = [];
     const offUserBooks = onTableChange('user_books', () => heard.push('user_books'));
     const offBooks = onTableChange('books', () => heard.push('books'));
+    const offOutbox = onTableChange('outbox', () => heard.push('outbox'));
     try {
       await enqueueWrite(db, async (tx) => {
         tx.touch('books');
@@ -204,7 +205,7 @@ describe.each(VARIANTS)('enqueueWrite, %s', (_name, enqueueWrite, transactionMet
         });
         expect(heard).toEqual([]);
       });
-      expect(heard.sort()).toEqual(['books', 'user_books']);
+      expect(heard.sort()).toEqual(['books', 'outbox', 'user_books']);
       heard.length = 0;
       await enqueueWrite(db, async (tx) => {
         tx.touch('books');
@@ -213,6 +214,7 @@ describe.each(VARIANTS)('enqueueWrite, %s', (_name, enqueueWrite, transactionMet
       expect(heard).toEqual([]);
     } finally {
       offUserBooks();
+      offOutbox();
       offBooks();
     }
   });

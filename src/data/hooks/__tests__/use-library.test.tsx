@@ -1,5 +1,5 @@
 // useLibrary, useUserBook and useSaveBook rendered with react-test-renderer over a real SQLite
-// database (node:sqlite adapter), and in online mode (no local database).
+// database (node:sqlite adapter), and in online mode (no local database: a fake Supabase server).
 import { act, useEffect } from 'react';
 import { Text } from 'react-native';
 import { create, type ReactTestRenderer } from 'react-test-renderer';
@@ -7,6 +7,7 @@ import { create, type ReactTestRenderer } from 'react-test-renderer';
 import type { CatalogBook } from '@/domain/catalog';
 
 import * as sessionDatabase from '../../db/session-database';
+import { createFakeRemote, type FakeRemote } from '../../repositories/__tests__/fake-remote';
 import { useLibrary } from '../use-library';
 import { useSaveBook, useUserBook } from '../use-user-book';
 
@@ -24,7 +25,9 @@ jest.mock('../../db/open-database', () => ({
   },
 }));
 
-jest.mock('../../supabase/client', () => ({ getSupabase: () => null }));
+const mockSupabase: { remote: FakeRemote | null } = { remote: null };
+
+jest.mock('../../supabase/client', () => ({ getSupabase: () => mockSupabase.remote?.client ?? null }));
 
 const BOOK: CatalogBook = {
   id: '41149475-6937-55d4-8678-44aaea2d66b2',
@@ -117,16 +120,38 @@ describe('useLibrary and useUserBook', () => {
     await waitForText('Lo que no tiene nombre:read|read');
   });
 
-  it('are unavailable in online mode, where saving is refused', async () => {
+  it('read from the server in online mode, and refresh by themselves after saving through sync_push', async () => {
     mockOpen.kind = 'unsupported';
-    await sessionDatabase.openSessionDatabase(USER);
-    await render();
-    await waitForText('unavailable|unavailable');
-    let result: Awaited<ReturnType<ReturnType<typeof useSaveBook>>> | undefined;
-    await act(async () => {
-      result = await save.current!(BOOK, 'own');
+    const remote = createFakeRemote(USER);
+    remote.books.set(BOOK.id, {
+      id: BOOK.id,
+      title: BOOK.title,
+      published_year: 2013,
+      cover_url: null,
+      language: 'es',
+      authors: ['Piedad Bonnett'],
     });
-    expect(result).toMatchObject({ ok: false, error: { code: 'db_unavailable' } });
+    mockSupabase.remote = remote;
+    try {
+      await sessionDatabase.openSessionDatabase(USER);
+      await render();
+      await waitForText('empty|none');
+      let result: Awaited<ReturnType<ReturnType<typeof useSaveBook>>> | undefined;
+      await act(async () => {
+        result = await save.current!(BOOK, 'own');
+      });
+      expect(result).toMatchObject({ ok: true, value: { change: 'created' } });
+      expect(remote.pushes).toHaveLength(1);
+      await waitForText('Lo que no tiene nombre:own|own');
+      // Without connection the reads fail (the screens offer «Reintentar»).
+      remote.offline = true;
+      await act(async () => {
+        result = await save.current!(BOOK, 'read');
+      });
+      expect(result).toMatchObject({ ok: false, error: { code: 'sync_network' } });
+    } finally {
+      mockSupabase.remote = null;
+    }
   });
 
   it('never show the Biblioteca of a Reader who signed out', async () => {

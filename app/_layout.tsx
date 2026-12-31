@@ -7,6 +7,8 @@ import { useEffect } from 'react';
 import { useDatabaseState } from '@/data/hooks/use-database-mode';
 import { useOnboarding } from '@/data/hooks/use-onboarding';
 import { useSession } from '@/data/hooks/use-session';
+import { useSyncEngine } from '@/data/hooks/use-sync-engine';
+import { useAppOutdated } from '@/data/hooks/use-sync-status';
 import { TabLockedScreen } from '@/features/session/TabLockedScreen';
 import { useReducedMotion } from '@/ui/accessibility';
 import { useAppFonts } from '@/ui/fonts';
@@ -27,7 +29,13 @@ export default function RootLayout() {
     fonts === 'loading' ||
     session.status === 'loading' ||
     (signedIn && onboarding.status === 'loading');
-  const onboarded = signedIn && onboarding.status === 'done';
+  // The signed-in Reader's changes go up by themselves (Historia 2.4).
+  useSyncEngine();
+  // The server needs a newer app: only the mandatory update screen is reachable.
+  const outdated = useAppOutdated();
+  const onboarded = signedIn && onboarding.status === 'done' && !outdated;
+  // Any screen the Reader is on gives way to the update screen in the same render.
+  const updateRedirect = signedIn && outdated ? 'update-required' : undefined;
   const database = useDatabaseState();
   // Web: another tab owns this Reader's local database; this one shows a notice and opens nothing.
   const tabLocked =
@@ -68,7 +76,7 @@ export default function RootLayout() {
           <TabLockedScreen onReload={() => globalThis.location?.reload()} />
         ) : (
           <Stack screenOptions={{ headerShown: false }}>
-            <Stack.Protected guard={onboarded}>
+            <Stack.Protected guard={onboarded} redirectTo={updateRedirect}>
               {/* Leyendo · Biblioteca · Descubrir · Perfil, with the bottom bar or the side rail. */}
               <Stack.Screen name="(tabs)" />
               {/* Agregar is a modal flow over the tabs; closing it returns to the tab it came from. */}
@@ -81,8 +89,15 @@ export default function RootLayout() {
               <Stack.Screen name="profile" />
             </Stack.Protected>
             {/* Historia 1.6: signed in without a registered consent, nothing else is reachable. */}
-            <Stack.Protected guard={signedIn && !onboarded}>
+            <Stack.Protected
+              guard={signedIn && !outdated && onboarding.status !== 'done'}
+              redirectTo={updateRedirect}
+            >
               <Stack.Screen name="onboarding" />
+            </Stack.Protected>
+            {/* Historia 2.4: the server answered app_outdated; nothing else until the update. */}
+            <Stack.Protected guard={signedIn && outdated}>
+              <Stack.Screen name="update-required" />
             </Stack.Protected>
             <Stack.Protected guard={!signedIn}>
               <Stack.Screen name="sign-in" />

@@ -97,3 +97,13 @@ export async function openReaderDatabase(userId: string): Promise<OpenedDatabase
   const db = await openDatabaseAsync(databaseFileName(userId));
   return { kind: 'local', db };
 }
+
+/**
+ * Deletes the Reader's database from OPFS (account deleted). Call with the database closed. Nothing
+ * to delete in a browser that never kept one.
+ */
+export async function deleteReaderDatabase(userId: string): Promise<void> {
+  if (!supportsLocalDatabase()) return;
+  const { deleteDatabaseAsync } = await import('expo-sqlite');
+  await deleteDatabaseAsync(databaseFileName(userId));
+}

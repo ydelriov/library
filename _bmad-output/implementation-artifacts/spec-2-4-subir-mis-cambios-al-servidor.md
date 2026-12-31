@@ -2,7 +2,7 @@
 title: 'Historia 2.4: Subir mis cambios al servidor'
 type: 'feature'
 created: '2026-12-31'
-status: 'in-progress'
+status: 'in-review'
 baseline_revision: 'cd20d29c269fbb900148a1f3e947f405c61a67a4'
 review_loop_iteration: 0
 followup_review_recommended: false
@@ -64,17 +64,17 @@ deferred: []
 ## Tasks & Acceptance
 
 **Execution:**
-- [ ] `supabase/migrations/<ts>_user_books_sync.sql` -- `user_books` (columnas comunes + `book_id` FK a `books`, `status` con check, único `(user_id, book_id)`), RLS de lectura propia sin escritura directa; `app_config` (una fila, `min_supported_version`), lectura para `authenticated`; `sync_push(p_schema_version int, p_entries jsonb)` con LWW por columna, idempotencia, `deleted_at` pegajoso, resultados por entrada y códigos `app_outdated` / `account_deleted`; política de `books` ampliada a los referenciados por sus `user_books` -- servidor
-- [ ] `tests/sql/user-books-sync.test.ts` (PGlite) + `supabase/tests/user_books_sync.test.sql` (pgTAP) -- LWW, idempotencia (mismo lote dos veces), `user_id` forzado, RLS, borrado pegajoso, versión vieja, errores permanentes -- AC SQL
-- [ ] `src/data/sync/{engine,push,backoff,schema-version}.ts` + pruebas -- motor: lee outbox en orden, lotes (p. ej. 50), llama a la RPC, borra aplicadas/stale, mueve permanentes a `outbox_dead` (en la cola de escritura), reintento exponencial con tope y jitter, un solo motor, disparadores (escritura, foco de la app, red recuperada), `sync_failed`/`outbox_dead_added` -- motor
-- [ ] `src/data/hooks/use-sync-status.ts` -- pendientes, muertas, `app_outdated`; aviso en Perfil y Biblioteca cuando hay `outbox_dead` -- avisos
-- [ ] `app/update-required.tsx` + guard en `app/_layout.tsx` -- pantalla de actualización obligatoria -- `app_outdated`
-- [ ] `account_deleted` -- borrar la base local del Lector (`session-database`) y cerrar sesión -- cuenta borrada
-- [ ] `src/data/repositories/user-book-repository.online.ts` (o variante en el mismo módulo) + `session-database.ts` -- modo online: `saveBook`/`setStatus` arman la misma entrada y llaman a `sync_push`; `listLibrary`/`getByBookId` leen `user_books` con `books` y autores por RLS; hooks sin cambios para las features -- iPad
-- [ ] `src/features/add-book/SaveToLibrary.tsx`, `src/features/library/LibraryScreen.tsx` -- quitar el bloqueo online; sin red, motivo «Sin conexión…» -- UI
-- [ ] `src/i18n/locales/es-CO.json`, `src/domain/result.ts` -- códigos (`sync_*`, `app_outdated`, `account_deleted`) y textos -- i18n
-- [ ] `tests/web/web-smoke.test.mjs` -- online (sin headers): guardar llama a `sync_push` simulado y el Libro aparece en Biblioteca leída del servidor simulado; con OPFS: tras guardar, el outbox se sube a `sync_push` simulado; `app_outdated` muestra la pantalla de actualización -- navegador
-- [ ] `docs/setup-google-supabase.md` -- aplicar la migración y fijar `min_supported_version` -- configuración
+- [x] `supabase/migrations/<ts>_user_books_sync.sql` -- `user_books` (columnas comunes + `book_id` FK a `books`, `status` con check, único `(user_id, book_id)`), RLS de lectura propia sin escritura directa; `app_config` (una fila, `min_supported_version`), lectura para `authenticated`; `sync_push(p_schema_version int, p_entries jsonb)` con LWW por columna, idempotencia, `deleted_at` pegajoso, resultados por entrada y códigos `app_outdated` / `account_deleted`; política de `books` ampliada a los referenciados por sus `user_books` -- servidor
+- [x] `tests/sql/user-books-sync.test.ts` (PGlite) + `supabase/tests/user_books_sync.test.sql` (pgTAP) -- LWW, idempotencia (mismo lote dos veces), `user_id` forzado, RLS, borrado pegajoso, versión vieja, errores permanentes -- AC SQL
+- [x] `src/data/sync/{engine,push,backoff,schema-version}.ts` + pruebas -- motor: lee outbox en orden, lotes (p. ej. 50), llama a la RPC, borra aplicadas/stale, mueve permanentes a `outbox_dead` (en la cola de escritura), reintento exponencial con tope y jitter, un solo motor, disparadores (escritura, foco de la app, red recuperada), `sync_failed`/`outbox_dead_added` -- motor
+- [x] `src/data/hooks/use-sync-status.ts` -- pendientes, muertas, `app_outdated`; aviso en Perfil y Biblioteca cuando hay `outbox_dead` -- avisos
+- [x] `app/update-required.tsx` + guard en `app/_layout.tsx` -- pantalla de actualización obligatoria -- `app_outdated`
+- [x] `account_deleted` -- borrar la base local del Lector (`session-database`) y cerrar sesión -- cuenta borrada
+- [x] `src/data/repositories/user-book-repository.online.ts` (o variante en el mismo módulo) + `session-database.ts` -- modo online: `saveBook`/`setStatus` arman la misma entrada y llaman a `sync_push`; `listLibrary`/`getByBookId` leen `user_books` con `books` y autores por RLS; hooks sin cambios para las features -- iPad
+- [x] `src/features/add-book/SaveToLibrary.tsx`, `src/features/library/LibraryScreen.tsx` -- quitar el bloqueo online; sin red, motivo «Sin conexión…» -- UI
+- [x] `src/i18n/locales/es-CO.json`, `src/domain/result.ts` -- códigos (`sync_*`, `app_outdated`, `account_deleted`) y textos -- i18n
+- [x] `tests/web/web-smoke.test.mjs` -- online (sin headers): guardar llama a `sync_push` simulado y el Libro aparece en Biblioteca leída del servidor simulado; con OPFS: tras guardar, el outbox se sube a `sync_push` simulado; `app_outdated` muestra la pantalla de actualización -- navegador
+- [x] `docs/setup-google-supabase.md` -- aplicar la migración y fijar `min_supported_version` -- configuración
 
 **Acceptance Criteria:**
 - Given `npm run lint`, `npm test`, `npm run typecheck`, `npm run test:functions`, `npm run test:web`, when se ejecutan, then pasan.

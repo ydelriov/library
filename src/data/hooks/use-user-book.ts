@@ -17,7 +17,8 @@ const TABLES = ['user_books'] as const;
 
 /**
  * The Reader's row for one Libro (`ready` with null when it is not in the Biblioteca), read again
- * whenever `user_books` changes. `unavailable` without a local database.
+ * whenever `user_books` changes. From SQLite, or from Supabase in online mode. `unavailable` in a
+ * locked tab.
  */
 export function useUserBook(bookId: string): UserBookState & { reload: () => void } {
   return useLocalQuery(TABLES, bookId, async (userId) => {
@@ -28,14 +29,16 @@ export function useUserBook(bookId: string): UserBookState & { reload: () => voi
 
 /**
  * Saves a Libro of the Catálogo in the signed-in Reader's Biblioteca with an Estado (new, another
- * Estado, or back after being removed). Works without connection. `db_unavailable` when there is no
- * local database (web online only) or no Reader; `db_write_failed` when the write failed (nothing
- * was written).
+ * Estado, or back after being removed). With a local database it works without connection
+ * (`db_write_failed` when the write failed: nothing was written); in online mode it goes to the
+ * server at once (`sync_network`, `sync_unknown`, `sync_rejected`, `app_outdated`,
+ * `account_deleted`). `db_unavailable` when there is no Reader or the tab is locked.
  */
 export function useSaveBook(): (book: CatalogBook, status: ReadingStatus) => Promise<Result<SaveOutcome>> {
   return useCallback(async (book, status) => {
     const { userId, mode } = getDatabaseState();
-    const repository = userId && mode === 'local' ? await getLibraryRepository(userId) : null;
+    const usable = userId && (mode === 'local' || mode === 'online');
+    const repository = usable ? await getLibraryRepository(userId) : null;
     if (!repository) return err(appError('db_unavailable'));
     return repository.saveBook(book, status);
   }, []);
