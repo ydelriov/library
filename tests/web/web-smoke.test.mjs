@@ -4,6 +4,7 @@
 // Safari) and the app runs online only, without SQLite (Historia 1.7).
 // Runs with node:test, not Jest: it builds the whole site and drives a real browser.
 import assert from 'node:assert/strict';
+import { Buffer } from 'node:buffer';
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -76,8 +77,10 @@ function fakeSession(userId = 'smoke-user') {
  * it signs in. `auth.profile`: whether the Reader's row in `profiles` exists — `exists`, `missing` or
  * `offline`, or an object with one of those per user id; `auth.countries` gives each Reader's country
  * (default `CO`). `auth.consent`: answer of
- * the `accept-consent` Edge Function — `ok` (204, the profile then exists) or `offline`. All of them
- * can change mid-test.
+ * the `accept-consent` Edge Function — `ok` (204, the profile then exists) or `offline`.
+ * `auth.catalog`: answer of the `catalog-lookup` Edge Function — `found` (`auth.catalogBook`, by
+ * default CATALOG_BOOK), `not_found`, `offline`, `error` (502) or `session` (401), answered after
+ * `auth.catalogDelayMs`. All of them can change mid-test.
  */
 async function newPage(width = 1440, options = {}, contextOptions = {}) {
   const auth = {
@@ -87,6 +90,7 @@ async function newPage(width = 1440, options = {}, contextOptions = {}) {
     profile: 'exists',
     countries: {},
     consent: 'ok',
+    catalog: 'found',
     ...options,
   };
   const context = await browser.newContext({ viewport: { width, height: 900 }, ...contextOptions });
@@ -102,7 +106,15 @@ async function routeSupabase(page, auth) {
   const tokenRequests = [];
   const profileRequests = [];
   const consentRequests = [];
-  page.requests = { errors, authorizeRequests, tokenRequests, profileRequests, consentRequests };
+  const catalogRequests = [];
+  page.requests = {
+    errors,
+    authorizeRequests,
+    tokenRequests,
+    profileRequests,
+    consentRequests,
+    catalogRequests,
+  };
   page.on('pageerror', (error) => errors.push(error.message));
   await page.route(`${SUPABASE_URL}/**`, async (route) => {
     const request = route.request();
@@ -192,6 +204,38 @@ async function routeSupabase(page, auth) {
       await route.fulfill({ status: 204, headers: CORS });
       return;
     }
+    if (url.pathname === '/functions/v1/catalog-lookup' && request.method() === 'POST') {
+      catalogRequests.push({
+        body: request.postDataJSON(),
+        authorization: request.headers().authorization,
+      });
+      if (auth.catalogDelayMs) await new Promise((resolve) => setTimeout(resolve, auth.catalogDelayMs));
+      if (auth.catalog === 'offline') {
+        await route.abort('internetdisconnected');
+        return;
+      }
+      if (auth.catalog === 'error' || auth.catalog === 'session') {
+        const status = auth.catalog === 'error' ? 502 : 401;
+        await route.fulfill({
+          status,
+          headers: CORS,
+          contentType: 'application/json',
+          body: JSON.stringify({ error: status === 502 ? 'sources_unavailable' : 'unauthorized' }),
+        });
+        return;
+      }
+      const body =
+        auth.catalog === 'not_found'
+          ? { book: null, source: 'none', code: 'catalog_not_found' }
+          : { book: auth.catalogBook ?? CATALOG_BOOK, source: 'google' };
+      await route.fulfill({
+        status: 200,
+        headers: CORS,
+        contentType: 'application/json',
+        body: JSON.stringify(body),
+      });
+      return;
+    }
     await route.fulfill({ status: 204, headers: CORS });
   });
 }
@@ -225,6 +269,20 @@ async function signOutFromProfile(page) {
   await page.getByRole('button', { name: 'Cerrar sesión' }).click();
   await page.getByRole('button', { name: 'Continuar con Google' }).waitFor();
 }
+
+/** Answer of the simulated catalog-lookup (`auth.catalog`: `found`, `not_found` or `offline`). */
+const CATALOG_BOOK = {
+  id: '41149475-6937-55d4-8678-44aaea2d66b2',
+  isbn13: '9789584271136',
+  title: 'Lo que no tiene nombre',
+  subtitle: null,
+  authors: ['Piedad Bonnett'],
+  publisher: 'Alfaguara',
+  publishedYear: 2013,
+  pageCount: 136,
+  coverUrl: null,
+  language: 'es',
+};
 
 const NETWORK_MESSAGE = 'No hay conexión. Revisa tu internet e inténtalo de nuevo.';
 const UNKNOWN_MESSAGE = 'No pudimos iniciar sesión. Inténtalo de nuevo.';
@@ -1521,6 +1579,12 @@ describe('main navigation and design system (Historia 2.1, Supabase simulated)',
       await page.getByRole('heading', { name: 'Biblioteca', level: 1 }).waitFor();
       await page.getByRole('button', { name: 'Agregar', exact: true }).click();
       await waitForPath(page, '/library/agregar');
+      // The ISBN lookup works from the sub-path too, with the keyboard only (Historia 2.2).
+      await page.getByRole('textbox', { name: 'ISBN' }).focus();
+      await page.keyboard.type('9789584271136');
+      await page.keyboard.press('Enter');
+      await page.getByRole('heading', { name: 'Lo que no tiene nombre', level: 2 }).waitFor();
+      assert.equal(opened.catalogRequests.length, 1);
       await page.getByRole('button', { name: 'Cerrar' }).click();
       await waitForPath(page, '/library/biblioteca');
       // Fonts load from the sub-path too.
@@ -1536,6 +1600,165 @@ describe('main navigation and design system (Historia 2.1, Supabase simulated)',
       await context?.close();
       if (subServer) await new Promise((resolve) => subServer.close(resolve));
       fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('Agregar: ISBN in the Catálogo (Historia 2.2, catalog-lookup simulated)', () => {
+  /** Opens Agregar signed in, on a phone-sized page. */
+  async function openAgregar(options = {}, width = 390) {
+    const opened = await newPage(width, options);
+    await seedSession(opened.page);
+    await opened.page.goto(`${baseUrl}/agregar`);
+    await opened.page.getByRole('heading', { name: 'Agregar un libro', level: 1 }).waitFor();
+    return opened;
+  }
+
+  function isbnField(page) {
+    return page.getByRole('textbox', { name: 'ISBN' });
+  }
+
+  it('looks up a typed ISBN with Enter and shows the Libro with its text cover', async () => {
+    const { context, page, catalogRequests, errors } = await openAgregar();
+    try {
+      await isbnField(page).fill('958-42-7113-X');
+      await isbnField(page).press('Enter');
+      await page.getByRole('heading', { name: 'Lo que no tiene nombre', level: 2 }).waitFor();
+      // The author is on the text cover and, for everyone, under the title.
+      assert.equal(await page.getByText('Piedad Bonnett', { exact: true }).count(), 2);
+      await page.getByText('Alfaguara · 2013').waitFor();
+      // The function receives the normalized ISBN-13 and the Reader's token.
+      assert.deepEqual(
+        catalogRequests.map((request) => request.body),
+        [{ isbn: '9789584271136' }],
+      );
+      assert.equal(catalogRequests[0].authorization, 'Bearer smoke-access-token');
+      // No image: the text cover (hidden from screen readers) carries the title, in Literata.
+      const title = page.getByRole('heading', { name: 'Lo que no tiene nombre', level: 2 });
+      assert.equal(await title.getAttribute('lang'), 'es');
+      assert.match(await title.evaluate((el) => getComputedStyle(el).fontFamily), /Literata/);
+      assert.equal(await page.locator('img').count(), 0);
+      await page.getByRole('status').filter({ hasText: 'Encontramos «Lo que no tiene nombre».' }).waitFor({
+        state: 'attached',
+      });
+      assert.deepEqual(errors, []);
+    } finally {
+      await context.close();
+    }
+  });
+
+  it('shows the cover image when the Catálogo has one', async () => {
+    const coverUrl = 'https://covers.smoke-test.example/lo-que-no-tiene-nombre.png';
+    const { context, page } = await openAgregar({ catalogBook: { ...CATALOG_BOOK, coverUrl } });
+    try {
+      // A 1×1 PNG.
+      const png = Buffer.from(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+M8AAAMBAQAY3Y2wAAAAAElFTkSuQmCC',
+        'base64',
+      );
+      await page.route(coverUrl, (route) => route.fulfill({ status: 200, contentType: 'image/png', body: png }));
+      await isbnField(page).fill('9789584271136');
+      await page.getByRole('button', { name: 'Buscar' }).click();
+      await page.getByRole('heading', { name: 'Lo que no tiene nombre', level: 2 }).waitFor();
+      await page.locator(`img[src="${coverUrl}"]`).waitFor();
+    } finally {
+      await context.close();
+    }
+  });
+
+  it('says when no source knows the ISBN and offers «Créalo a mano», disabled until 2.9', async () => {
+    const { context, page, catalogRequests } = await openAgregar({ catalog: 'not_found' });
+    try {
+      await isbnField(page).fill('9780306406157');
+      await page.getByRole('button', { name: 'Buscar' }).click();
+      await page.getByText('No encontramos este ISBN en el Catálogo.').waitFor();
+      const create = page.getByRole('button', { name: 'Créalo a mano' });
+      assert.equal(await create.getAttribute('aria-disabled'), 'true');
+      await page.getByText('Muy pronto podrás crear un libro a mano.').waitFor();
+      assert.equal(catalogRequests.length, 1);
+    } finally {
+      await context.close();
+    }
+  });
+
+  it('shows a notice without connection, and Reintentar looks it up again', async () => {
+    const opened = await openAgregar({ catalog: 'offline' });
+    const { context, page, catalogRequests, auth } = opened;
+    try {
+      await isbnField(page).fill('9789584271136');
+      await isbnField(page).press('Enter');
+      await page.getByText(NETWORK_MESSAGE).waitFor();
+      auth.catalog = 'found';
+      await page.getByRole('button', { name: 'Reintentar' }).click();
+      await page.getByRole('heading', { name: 'Lo que no tiene nombre', level: 2 }).waitFor();
+      assert.equal(catalogRequests.length, 2);
+    } finally {
+      await context.close();
+    }
+  });
+
+  it('shows the error notice when the sources fail (502), and Reintentar then finds it', async () => {
+    const { context, page, catalogRequests, auth } = await openAgregar({ catalog: 'error' });
+    try {
+      await isbnField(page).fill('9789584271136');
+      await isbnField(page).press('Enter');
+      await page.getByText('No pudimos consultar el Catálogo. Inténtalo de nuevo.').waitFor();
+      auth.catalog = 'found';
+      await page.getByRole('button', { name: 'Reintentar' }).click();
+      await page.getByRole('heading', { name: 'Lo que no tiene nombre', level: 2 }).waitFor();
+      assert.equal(catalogRequests.length, 2);
+    } finally {
+      await context.close();
+    }
+  });
+
+  it('shows the skeleton while a slow answer arrives, then the Libro', async () => {
+    const { context, page } = await openAgregar({ catalogDelayMs: 1200 });
+    try {
+      await isbnField(page).fill('9789584271136');
+      await isbnField(page).press('Enter');
+      await page.getByText('Buscando…').waitFor();
+      const skeleton = page.getByTestId('result-skeleton');
+      await skeleton.waitFor();
+      await page.getByRole('heading', { name: 'Lo que no tiene nombre', level: 2 }).waitFor();
+      await skeleton.waitFor({ state: 'detached' });
+    } finally {
+      await context.close();
+    }
+  });
+
+  it('says the session expired on a 401 and offers to sign in again', async () => {
+    const { context, page } = await openAgregar({ catalog: 'session' });
+    try {
+      await isbnField(page).fill('9789584271136');
+      await isbnField(page).press('Enter');
+      await page.getByText('Tu sesión venció. Vuelve a entrar para buscar libros.').waitFor();
+      assert.equal(await page.getByRole('button', { name: 'Reintentar' }).count(), 0);
+      await page.getByRole('button', { name: 'Volver a entrar' }).click();
+      await page.getByRole('button', { name: 'Continuar con Google' }).waitFor();
+    } finally {
+      await context.close();
+    }
+  });
+
+  it('rejects an invalid ISBN in the field without calling the network', async () => {
+    const { context, page, catalogRequests } = await openAgregar();
+    try {
+      await isbnField(page).fill('978-958-42-7113-7');
+      await page.getByRole('button', { name: 'Buscar' }).click();
+      const message = page.getByText(
+        'Este ISBN no es válido. Revisa que tenga 10 o 13 dígitos, como aparece en la contraportada.',
+      );
+      await message.waitFor();
+      assert.equal(await isbnField(page).getAttribute('aria-invalid'), 'true');
+      const describedBy = await isbnField(page).getAttribute('aria-describedby');
+      assert.ok(describedBy?.split(' ').includes(await message.getAttribute('id')));
+      // Correcting the number clears the error; nothing was sent.
+      await isbnField(page).fill('9789584271136');
+      await message.waitFor({ state: 'detached' });
+      assert.equal(catalogRequests.length, 0);
+    } finally {
+      await context.close();
     }
   });
 });

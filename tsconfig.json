@@ -11,6 +11,9 @@
       ],
       "@/assets/*": [
         "./assets/*"
+      ],
+      "npm:uuid@*": [
+        "./node_modules/uuid"
       ]
     }
   },

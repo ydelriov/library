@@ -1,17 +1,42 @@
 ---
 title: 'Historia 2.2: Consultar un Libro por ISBN en el Catálogo'
-type: 'feature'
+type: feature
 created: '2026-12-31'
-status: 'in-progress'
-baseline_revision: 'e87552dc615c00816f763dc77041333ac08e2f6a'
+status: done
+baseline_revision: e87552dc615c00816f763dc77041333ac08e2f6a
 review_loop_iteration: 0
 followup_review_recommended: false
 context:
-  - '{project-root}/_bmad-output/implementation-artifacts/epic-2-context.md'
-  - '{project-root}/_bmad-output/planning-artifacts/ux-designs/ux-library-2026-12-29/DESIGN.md'
-  - '{project-root}/_bmad-output/planning-artifacts/ux-designs/ux-library-2026-12-29/EXPERIENCE.md'
-warnings: [oversized]
-deferred: []
+- '{project-root}/_bmad-output/implementation-artifacts/epic-2-context.md'
+- '{project-root}/_bmad-output/planning-artifacts/ux-designs/ux-library-2026-12-29/DESIGN.md'
+- '{project-root}/_bmad-output/planning-artifacts/ux-designs/ux-library-2026-12-29/EXPERIENCE.md'
+warnings:
+- oversized
+deferred:
+- summary: Límite de uso por Lector en catalog-lookup y caché de ISBN no encontrados.
+  evidence: Cualquier Lector autenticado puede hacer consultas ilimitadas que gastan la cuota de Google Books.
+  location: supabase/functions/catalog-lookup
+  severity: medium
+- summary: Regla RLS de lectura por user_books.
+  evidence: La tabla user_books llega en la Historia 2.4.
+  location: supabase/migrations/20261231000000_catalog.sql
+  severity: medium
+- summary: Transporte real de PostHog.
+  evidence: track() no envía nada hasta que exista EXPO_PUBLIC_POSTHOG_KEY y un transporte.
+  location: src/data/analytics/events.ts
+  severity: low
+- summary: server_seq en authors y book_authors si la sincronización (2.5) lo necesita.
+  evidence: Solo books tiene server_seq.
+  location: supabase/migrations/20261231000000_catalog.sql
+  severity: low
+- summary: Pruebas unitarias de IsbnLookup y prueba de navegador de "editar limpia el resultado".
+  evidence: Solo hay pruebas de navegador de los caminos principales.
+  location: src/features/add-book
+  severity: low
+- summary: Correr pruebas en GitHub Actions antes de publicar.
+  evidence: deploy-web.yml no corre pruebas; previo a esta historia.
+  location: .github/workflows/deploy-web.yml
+  severity: medium
 ---
 
 <intent-contract>
@@ -63,18 +88,18 @@ deferred: []
 ## Tasks & Acceptance
 
 **Execution:**
-- [ ] `src/domain/isbn.ts` + `supabase/functions/_shared/isbn.ts` + casos compartidos (`tests/fixtures/isbn-cases.json` leído por Jest y Deno) -- ISBN-10 → 13, limpieza, dígito de control -- AC de normalización
-- [ ] `src/domain/ids.ts` + `supabase/functions/_shared/ids.ts` (dependencia `uuid`; namespace fijo documentado) + casos compartidos -- `bookIdFromIsbn13` idéntico en ambos -- AD-4
-- [ ] `supabase/migrations/<timestamp>_catalog.sql` -- `books` (id, `isbn13` con índice único parcial, título, subtítulo, editorial, año, páginas, `cover_url`, idioma, `source`, `moderation_status` con `check`, `created_by` FK `on delete set null`, `created_at`, `server_seq` con trigger, `deleted_at`), `authors` (id v5 del nombre normalizado, nombre), `book_authors` (`book_id`, `author_id`, `position`); RLS: lectura de `books` aprobados o propios (la regla "referenciados por sus `user_books`" se agrega cuando exista `user_books`, Historia 2.4); `authors`/`book_authors` legibles si el Libro lo es; sin escritura de clientes -- AD-5, AD-6
-- [ ] `tests/sql/catalog.test.ts` (PGlite) + `supabase/tests/catalog.test.sql` (pgTAP) -- RLS por rol, unicidad de `isbn13`, `server_seq` -- AC de RLS
-- [ ] `supabase/functions/catalog-lookup/{index,handler,handler.test,sources}.ts` -- valida JWT, normaliza, busca en `books`, si no consulta Google Books (con clave si existe) y Open Library en paralelo con límite de tiempo, combina, hace upsert por `isbn13` y devuelve `{ book, source }` o `catalog_not_found`; 401/400/405; pruebas Deno con fetch inyectado -- filas de la función
-- [ ] `src/data/catalog/catalog.ts` + prueba -- `lookupIsbn(raw)`: valida con `src/domain/isbn`, invoca la función, mapea a `Result` y registra el evento -- filas de app
-- [ ] `src/data/analytics/events.ts` + prueba -- catálogo tipado de eventos `snake_case` y `track()` que no envía sin `EXPO_PUBLIC_POSTHOG_KEY` (transporte PostHog diferido hasta que exista la clave) -- AD-14
-- [ ] `app/agregar.tsx` (+ componentes en `src/features/add-book/`) -- campo ISBN accesible (teclado numérico, Enter consulta), resultado con Portada o portada de texto, título en Literata, autores, estados cargando, no encontrado, sin red e ISBN inválido -- UI
-- [ ] `src/domain/result.ts`, `es-CO.json` -- códigos y textos -- i18n
-- [ ] `package.json` -- `deno check` de `catalog-lookup` -- verificación
-- [ ] `tests/web/web-smoke.test.mjs` -- Agregar con la función simulada: encontrado, no encontrado, sin red, ISBN inválido no llama a la red -- matriz en navegador
-- [ ] `docs/setup-google-supabase.md` -- desplegar `catalog-lookup` (`--no-verify-jwt`), secreto opcional `GOOGLE_BOOKS_API_KEY` -- configuración
+- [x] `src/domain/isbn.ts` + `supabase/functions/_shared/isbn.ts` + casos compartidos (`tests/fixtures/isbn-cases.json` leído por Jest y Deno) -- ISBN-10 → 13, limpieza, dígito de control -- AC de normalización
+- [x] `src/domain/ids.ts` + `supabase/functions/_shared/ids.ts` (dependencia `uuid`; namespace fijo documentado) + casos compartidos -- `bookIdFromIsbn13` idéntico en ambos -- AD-4
+- [x] `supabase/migrations/<timestamp>_catalog.sql` -- `books` (id, `isbn13` con índice único parcial, título, subtítulo, editorial, año, páginas, `cover_url`, idioma, `source`, `moderation_status` con `check`, `created_by` FK `on delete set null`, `created_at`, `server_seq` con trigger, `deleted_at`), `authors` (id v5 del nombre normalizado, nombre), `book_authors` (`book_id`, `author_id`, `position`); RLS: lectura de `books` aprobados o propios (la regla "referenciados por sus `user_books`" se agrega cuando exista `user_books`, Historia 2.4); `authors`/`book_authors` legibles si el Libro lo es; sin escritura de clientes -- AD-5, AD-6
+- [x] `tests/sql/catalog.test.ts` (PGlite) + `supabase/tests/catalog.test.sql` (pgTAP) -- RLS por rol, unicidad de `isbn13`, `server_seq` -- AC de RLS
+- [x] `supabase/functions/catalog-lookup/{index,handler,handler.test,sources}.ts` -- valida JWT, normaliza, busca en `books`, si no consulta Google Books (con clave si existe) y Open Library en paralelo con límite de tiempo, combina, hace upsert por `isbn13` y devuelve `{ book, source }` o `catalog_not_found`; 401/400/405; pruebas Deno con fetch inyectado -- filas de la función
+- [x] `src/data/catalog/catalog.ts` + prueba -- `lookupIsbn(raw)`: valida con `src/domain/isbn`, invoca la función, mapea a `Result` y registra el evento -- filas de app
+- [x] `src/data/analytics/events.ts` + prueba -- catálogo tipado de eventos `snake_case` y `track()` que no envía sin `EXPO_PUBLIC_POSTHOG_KEY` (transporte PostHog diferido hasta que exista la clave) -- AD-14
+- [x] `app/agregar.tsx` (+ componentes en `src/features/add-book/`) -- campo ISBN accesible (teclado numérico, Enter consulta), resultado con Portada o portada de texto, título en Literata, autores, estados cargando, no encontrado, sin red e ISBN inválido -- UI
+- [x] `src/domain/result.ts`, `es-CO.json` -- códigos y textos -- i18n
+- [x] `package.json` -- `deno check` de `catalog-lookup` -- verificación
+- [x] `tests/web/web-smoke.test.mjs` -- Agregar con la función simulada: encontrado, no encontrado, sin red, ISBN inválido no llama a la red -- matriz en navegador
+- [x] `docs/setup-google-supabase.md` -- desplegar `catalog-lookup` (`--no-verify-jwt`), secreto opcional `GOOGLE_BOOKS_API_KEY` -- configuración
 
 **Acceptance Criteria:**
 - Given `npm run lint`, `npm test`, `npm run typecheck`, `npm run test:functions`, `npm run test:web`, when se ejecutan, then pasan.
@@ -83,6 +108,27 @@ deferred: []
 ## Spec Change Log
 
 ## Review Triage Log
+
+### 2026-12-31 — Review pass
+- verdicts: 33 findings — high 1, medium 9, low 14, false 2, descriptive 7
+- findings:
+  - `[high]` `[patch]` Fila pendiente de otro Lector: id sin fila visible y consultas externas repetidas (BH, EC) — la función aprueba la fila pendiente con los datos externos.
+  - `[medium]` `[patch]` La etiqueta ISBN se comía los dígitos iniciales (BH) — etiqueta antes de separadores, casos nuevos.
+  - `[medium]` `[patch]` ISBN-10 con X imposible de escribir en Android y web (BH) — teclados que permiten X.
+  - `[medium]` `[patch]` Borrados visibles por RLS y no distinguidos en la función (BH, EC, VG) — `deleted_at is null` y not_found sin fuentes.
+  - `[medium]` `[patch]` Fuente caída + otra "missing" daba no encontrado (EC) — 502 reintentable.
+  - `[medium]` `[patch]` 401 mostraba Reintentar inútil (BH, EC) — `catalog_session` con "Volver a entrar".
+  - `[medium]` `[patch]` Timeout del cliente menor que el peor caso (BH) — 15 s propio.
+  - `[medium]` `[patch]` Mapeo de filas de PostgREST sin prueba (VG) — `stored-book.ts` con prueba.
+  - `[medium]` `[patch]` Banner de error 502 sin prueba (VG) — caso de navegador.
+  - `[medium]` `[patch]` Resultado viejo junto a un error nuevo; Reintentar con el ISBN viejo; carga atascada si falla (BH, EC) — corregido.
+  - `[low]` `[patch]` Corte de texto partía emojis (EC); idioma de Open Library y edición aproximada de Google (BH); TextField con valores de ISBN fijos (BH); texto de sin conexión (BH); uuid sin fijar (BH); esqueleto sin prueba (VG); documentación (BH) — corregidos.
+  - `[medium]` `[defer]` Sin límite de uso (BH) — diferido.
+  - `[low]` `[defer]` Pruebas unitarias de componentes nuevos (BH) — diferido.
+  - `[medium]` `[defer]` CI sin pruebas (VG) — previo.
+  - `[low]` `[reject]` "upsert" en la spec (EC) — ahora actualiza filas pendientes; los aprobados no se sobrescriben a propósito.
+  - `[false]` `[reject]` Búsqueda automática al escribir y Hoja de Resultado (IA) — decisión de la spec: Enter/Buscar; la Hoja con Guardar llega en la 2.3.
+  - descriptivos de alineación (IA, 7): sin acción adicional.
 
 ## Design Notes
 
@@ -97,3 +143,10 @@ Un ISBN identifica la edición: el id del Libro es UUID v5 de su ISBN-13, así d
 - `npm run test:functions` -- expected: verdes con `deno check` de las tres funciones
 - `npm run test:web` -- expected: verdes
 - `EXPO_OFFLINE=1 npx expo export --platform android` y `--platform ios`, y `npm run web:build` -- expected: compilan
+
+## Auto Run Result
+
+- **Cambio:** Catálogo (`books`, `authors`, `book_authors` con RLS y función de guardado), ISBN e ids gemelos app/función, Edge Function `catalog-lookup` (caché, Google Books + Open Library, guarda y devuelve), analítica sin PII y campo de ISBN en Agregar con portada, título y autor.
+- **Revisión:** 1 high, 9 medium y 14 low corregidos; 6 diferidos.
+- **Verificación:** lint, typecheck, `npm test` (498), `test:functions` (138), pgTAP (36), `test:web` (55), export Android, iOS y web: verdes.
+- **Riesgo residual:** Google Books y Open Library reales no se llamaron desde la build (solo fixtures).

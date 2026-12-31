@@ -1,4 +1,4 @@
-# Conectar Google, Apple y Supabase (Historias 1.2, 1.3, 1.5 y 1.6)
+# Conectar Google, Apple y Supabase (Historias 1.2, 1.3, 1.5, 1.6 y 2.2)
 
 La app ya trae el código de "Continuar con Google". Para que funcione de verdad hay que crear el
 proyecto Supabase `dev` y los IDs de cliente OAuth de Google, y poner los valores en `.env.local`.
@@ -227,3 +227,80 @@ política lo cita; sin él, ambos dicen "Correo de contacto por definir".
 5. **Perfil** muestra la política, el correo de contacto y **Cerrar sesión**.
 6. Opcional, en el Mac con Docker: `supabase test db` ejecuta también
    `supabase/tests/profiles_consents.test.sql`.
+
+## 8. Catálogo: consultar un Libro por ISBN (Historia 2.2)
+
+En **Agregar**, el Lector escribe un ISBN (10 o 13 dígitos, con o sin guiones). La app lo valida
+y lo normaliza a ISBN-13 sin llamar a la red si no es válido; si lo es, llama a la Edge Function
+`catalog-lookup`. La función valida el JWT, busca el ISBN en `books` y, si no está, pregunta en
+paralelo a Google Books y a Open Library (cada una con un límite de 4 s), guarda el Libro en
+`books`, `authors` y `book_authors` (`source = 'external'`, `moderation_status = 'approved'`) y lo
+devuelve. Los clientes solo leen el Catálogo (RLS); nunca lo escriben.
+
+### 8.1 Base de datos y Edge Function
+
+Con la CLI enlazada al proyecto `dev` (nunca a una organización institucional):
+
+La migración del Catálogo (`*_catalog.sql`) usa la secuencia `server_seq` y el trigger
+`assign_server_seq` que crea la de la Historia 1.6 (`*_profiles_consents.sql`): esa debe estar
+aplicada antes (`supabase db push` las aplica en orden).
+
+```sh
+# Tablas books, authors y book_authors con RLS, y la función catalog_store_external_book
+supabase db push
+
+# La misma clave secret de la sección 6.3 (si ya la configuraste, este paso sobra).
+supabase secrets set SB_SECRET_KEY=<sb_secret_…>
+
+# Opcional: clave de Google Books (Google Cloud → APIs y servicios → Books API → Credenciales).
+# Sin ella la función funciona igual, con la cuota sin clave de Google.
+supabase secrets set GOOGLE_BOOKS_API_KEY=<clave>
+
+# La función valida el JWT en su código, por eso se despliega sin la verificación del gateway.
+supabase functions deploy catalog-lookup --no-verify-jwt
+```
+
+`--no-verify-jwt` solo es seguro porque la función valida el JWT en su código antes de leer o
+guardar nada (`verifyUser` con `auth.getUser`): sin un token válido responde 401. No quites esa
+comprobación.
+
+La función responde 200 con `{ book, source }` (`source`: `cache`, `google` u `openlibrary`) o
+con `{ book: null, source: 'none', code: 'catalog_not_found' }` si todas las fuentes dicen que no
+conocen el ISBN o si ese Libro fue retirado; 400 con un ISBN inválido, 401 sin un JWT válido (la
+app pide volver a entrar), 405 con otro método, 500 si no pudo leer o guardar `books` y 502 si
+ninguna fuente lo encontró y al menos una falló o tardó demasiado (la app ofrece «Reintentar»).
+Si existe un Libro comunitario pendiente con ese ISBN y una fuente externa lo conoce, la función lo
+aprueba con los datos externos (mismo id). Sus logs solo registran
+códigos y duraciones (sin ISBN, títulos, ids ni tokens).
+
+### 8.2 Retirar un Libro equivocado
+
+Los Libros no se borran: se retiran con borrado lógico. En **SQL Editor** (corre como `postgres`,
+con los mismos permisos que la clave secret; ningún cliente puede hacerlo):
+
+```sql
+update public.books set deleted_at = now() where isbn13 = '9789584271136';
+```
+
+Desde ese momento ningún Lector lo lee (RLS), `catalog-lookup` responde «no encontrado» para ese
+ISBN sin consultar fuentes externas y no lo vuelve a crear. Para deshacerlo,
+`update public.books set deleted_at = null where isbn13 = '…';`.
+
+### 8.3 Analítica
+
+La app registra `catalog_lookup_completed` (`source` y `duration_ms`, sin ISBN ni título) desde
+`src/data/analytics/events.ts`. Sin `EXPO_PUBLIC_POSTHOG_KEY` no se envía nada; el envío a PostHog
+se conecta cuando exista la clave.
+
+### 8.4 Verificar
+
+1. En **Agregar**, escribe el ISBN de un libro que tengas a mano (con o sin guiones) y pulsa Enter: ves la portada (o la portada de
+   texto), el título y el autor. En **Table Editor**, `books` tiene la fila con `source = external`
+   y `authors` / `book_authors` sus autores.
+2. Repite el mismo ISBN: responde desde `books` (en los logs de la función, `source: cache`).
+3. Escribe un ISBN con un dígito de control equivocado: el campo lo dice y no hay llamada a la
+   función.
+4. Un ISBN que nadie conoce muestra «No encontramos este ISBN en el Catálogo.» y «Créalo a mano»
+   (deshabilitado hasta la Historia 2.9). En modo avión, el aviso de sin conexión con «Reintentar».
+5. Opcional, en el Mac con Docker: `supabase test db` ejecuta también
+   `supabase/tests/catalog.test.sql`.

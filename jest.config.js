@@ -15,6 +15,8 @@ module.exports = {
     '/supabase/functions/',
   ],
   moduleNameMapper: {
+    // The Edge Functions' twins import npm packages with Deno specifiers (tests/shared-twins.test.ts).
+    '^npm:uuid@[^/]+$': 'uuid',
     '^@/assets/(.*)$': '<rootDir>/assets/$1',
     '^@/(.*)$': '<rootDir>/src/$1',
   },

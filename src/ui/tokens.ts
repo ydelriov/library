@@ -296,6 +296,11 @@ export const components = {
   /** Opacity of the duotone inner fill (decorative). */
   iconFillOpacity: 0.28,
   iconButton: { size: 48, iconSize: 24 },
+  /** Campo de texto and Buscador: functional border and side padding. */
+  textField: { borderWidth: 1.5, paddingX: 18 },
+  /** Portada sizes (w × h) and the text cover. */
+  cover: { card: { width: 92, height: 138 }, hero: { width: 156, height: 232 } },
+  coverMini: { width: 40, height: 60 },
   tabBar: { activePill: { width: 56, height: 32 }, iconSize: 22, labelMaxScale: 1.3 },
   sideRail: { iconSize: 24 },
   addButton: { size: 60, iconSize: 28, lift: 34, ring: 4 },
