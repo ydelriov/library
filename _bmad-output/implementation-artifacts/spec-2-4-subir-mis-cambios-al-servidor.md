@@ -2,7 +2,8 @@
 title: 'Historia 2.4: Subir mis cambios al servidor'
 type: 'feature'
 created: '2026-12-31'
-status: 'draft'
+status: 'in-progress'
+baseline_revision: 'cd20d29c269fbb900148a1f3e947f405c61a67a4'
 review_loop_iteration: 0
 followup_review_recommended: false
 context:
