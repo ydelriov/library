@@ -2,7 +2,8 @@
 title: 'Historia 2.1: Navegación principal y design system'
 type: 'feature'
 created: '2026-12-31'
-status: 'draft'
+status: 'in-progress'
+baseline_revision: '47591ea7e5edceaa20843b131e9bc004b7228a0b'
 review_loop_iteration: 0
 followup_review_recommended: false
 context:

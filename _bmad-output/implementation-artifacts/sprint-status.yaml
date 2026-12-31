@@ -45,8 +45,8 @@ development_status:
   1-7-base-local-por-lector: review
   epic-1-retrospective: optional
 
-  epic-2: backlog
-  2-1-navegación-principal-y-design-system: backlog
+  epic-2: in-progress
+  2-1-navegación-principal-y-design-system: in-progress
   2-2-consultar-un-libro-por-isbn-en-el-catálogo: backlog
   2-3-guardar-un-libro-en-mi-biblioteca-con-un-estado: backlog
   2-4-subir-mis-cambios-al-servidor: backlog
