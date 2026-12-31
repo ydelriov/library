@@ -73,6 +73,17 @@ describe('submitBook', () => {
     expect(await submitBook(REQUEST)).toEqual({ ok: true, value: { kind: 'rejected', code: 'book_unavailable' } });
     mockInvoke.mockResolvedValue({ data: null, error: httpError(400, null) });
     expect(await submitBook(REQUEST)).toEqual({ ok: true, value: { kind: 'rejected', code: 'invalid_book' } });
+    for (const status of [403, 404, 413]) {
+      mockInvoke.mockResolvedValue({ data: null, error: httpError(status, null) });
+      expect(await submitBook(REQUEST)).toMatchObject({ ok: true, value: { kind: 'rejected' } });
+    }
+  });
+
+  it('answers waiting for book_in_review and 429 (not permanent, not retried in the loop)', async () => {
+    mockInvoke.mockResolvedValue({ data: null, error: httpError(409, { error: 'book_in_review' }) });
+    expect(await submitBook(REQUEST)).toEqual({ ok: true, value: { kind: 'waiting', code: 'book_in_review' } });
+    mockInvoke.mockResolvedValue({ data: null, error: httpError(429, { error: 'rate_limited' }) });
+    expect(await submitBook(REQUEST)).toEqual({ ok: true, value: { kind: 'waiting', code: 'rate_limited' } });
   });
 
   it('fails with the transient codes the engine retries', async () => {

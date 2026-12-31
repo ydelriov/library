@@ -8,12 +8,14 @@ import { useCreateBook } from '@/data/hooks/use-user-book';
 import { pickCoverPhoto, type CoverPhotoSource } from '@/data/media/cover-photo';
 import {
   EMPTY_DRAFT,
+  parseAuthors,
   validateDraft,
   validateDraftField,
   type CommunityBookDraft,
   type DraftError,
   type DraftField,
 } from '@/domain/community-book';
+import { newBookId } from '@/domain/ids';
 import { READING_STATUSES, type ReadingStatus } from '@/domain/reading-status';
 import type { AppErrorCode } from '@/domain/result';
 import { headingProps, visuallyHidden } from '@/ui/accessibility';
@@ -67,6 +69,8 @@ export function CreateBookForm({ initialIsbn, onSaved, onBack }: CreateBookFormP
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<AppErrorCode | null>(null);
   const [invalidSent, setInvalidSent] = useState(0);
+  // The id of a Libro without ISBN, chosen once per form: trying again never creates a second one.
+  const [draftId] = useState(newBookId);
   // A second press while saving does nothing (a ref: state would be stale within the same tick).
   const inFlight = useRef(false);
   const mounted = useRef(true);
@@ -91,6 +95,9 @@ export function CreateBookForm({ initialIsbn, onSaved, onBack }: CreateBookFormP
   const blocked = offline || unavailable;
   // A browser keeps no photo without connection (EXPERIENCE: web without connection, no photo).
   const photoOffline = Platform.OS === 'web' && !online;
+
+  // Several authors in one field (commas or «y»): shown as they will be saved.
+  const authors = parseAuthors(draft.author);
 
   const message = (field: DraftField) => {
     const code = errors[field];
@@ -123,7 +130,7 @@ export function CreateBookForm({ initialIsbn, onSaved, onBack }: CreateBookFormP
   }, []);
 
   const submit = useCallback(async () => {
-    if (inFlight.current || blocked) return;
+    if (inFlight.current || blocked || photoBusy) return;
     const checked = validateDraft(draft);
     if (!checked.ok) {
       setErrors(checked.errors);
@@ -133,7 +140,7 @@ export function CreateBookForm({ initialIsbn, onSaved, onBack }: CreateBookFormP
     inFlight.current = true;
     setSaving(true);
     setError(null);
-    const result = await create(checked.value, status, photoOffline ? null : cover);
+    const result = await create({ ...checked.value, id: draftId }, status, photoOffline ? null : cover);
     inFlight.current = false;
     if (!mounted.current) return;
     setSaving(false);
@@ -149,7 +156,7 @@ export function CreateBookForm({ initialIsbn, onSaved, onBack }: CreateBookFormP
         : t('agregar.savedIn', { status: label });
     showToast(text, label);
     onSaved();
-  }, [blocked, cover, create, draft, labels, onSaved, photoOffline, status, t]);
+  }, [blocked, cover, create, draft, draftId, labels, onSaved, photoBusy, photoOffline, status, t]);
 
   const field = (name: DraftField, label: string, extra: Partial<Parameters<typeof TextField>[0]> = {}) => (
     <TextField
@@ -173,6 +180,11 @@ export function CreateBookForm({ initialIsbn, onSaved, onBack }: CreateBookFormP
       </Text>
       {field('title', t('crear.titleLabel'), { autoCapitalize: 'sentences' })}
       {field('author', t('crear.authorLabel'), { help: t('crear.authorHelp'), autoCapitalize: 'words' })}
+      {authors.length > 1 ? (
+        <Text variant="meta" color="inkSecondary">
+          {t('crear.authorsParsed', { names: authors.join(' · ') })}
+        </Text>
+      ) : null}
       {field('publisher', t('crear.publisherLabel'), { autoCapitalize: 'words' })}
       {field('isbn', t('crear.isbnLabel'), {
         help: t('crear.isbnHelp'),
@@ -249,7 +261,8 @@ export function CreateBookForm({ initialIsbn, onSaved, onBack }: CreateBookFormP
         hint={t('crear.saveHint')}
         loading={saving}
         loadingLabel={t('crear.saving')}
-        disabled={blocked}
+        // Not while the photo is being prepared: it would be saved without it.
+        disabled={blocked || photoBusy}
         describedBy={blocked ? reasonId : undefined}
         onPress={() => void submit()}
       />

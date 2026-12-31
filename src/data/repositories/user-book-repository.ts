@@ -1,4 +1,4 @@
-import { isModerationStatus, type CatalogBook } from '@/domain/catalog';
+import { isModerationStatus, isSubmitState, type CatalogBook } from '@/domain/catalog';
 import type { CommunityBookInput } from '@/domain/community-book';
 import { authorIdFromName, bookIdFromIsbn13, newBookId, userBookId } from '@/domain/ids';
 import type { ReadingStatus } from '@/domain/reading-status';
@@ -7,6 +7,7 @@ import type { LibraryEntry, UserBook } from '@/domain/user-book';
 
 import { userBookFromRow } from '../db/case';
 import type { Database } from '../db/database';
+import { reviveDeadChain } from '../db/outbox';
 import { enqueueWrite as defaultEnqueueWrite, type WriteTransaction } from '../db/write-queue';
 import type { SyncedTable } from '../db/write-queue-core';
 import { submitColumns } from '../sync/submit';
@@ -240,7 +241,7 @@ export async function removeUserBook(
 }
 
 const CATALOG_BOOK_COLUMNS =
-  'id, isbn13, title, subtitle, publisher, published_year, page_count, cover_url, language, moderation_status, created_by, local_cover_uri';
+  'id, isbn13, title, subtitle, publisher, published_year, page_count, cover_url, language, moderation_status, created_by, local_cover_uri, submit_state';
 
 /** A photo kept on the device (`data:` of a Libro created by hand), shown before the uploaded one. */
 function localCover(value: unknown): string | null {
@@ -249,20 +250,41 @@ function localCover(value: unknown): string | null {
 
 /**
  * The Libro book-submit accepted (Historia 2.9), as the local Catálogo keeps it: the server's data
- * (the existing Libro when that ISBN was already there), its moderation and creator. The photo kept
- * on the device stays. When it is not the Reader's own pending Libro, a photo still waiting to go up
- * is dropped (Storage only takes it from the creator of a pending Libro). Returns the `seq` of the
- * dropped `covers` entries, for the caller to settle.
+ * (the existing Libro when that ISBN was already there), its moderation and creator; it is no longer
+ * in review nor rejected. When it is not the Reader's own pending Libro, their photo is not used:
+ * it is forgotten on the device and its `covers` entries still waiting are returned (`seq`), for the
+ * caller to settle (Storage only takes it from the creator of a pending Libro).
  */
 export async function applySubmittedBook(tx: WriteTransaction, book: CatalogBook, userId: string): Promise<number[]> {
-  await copyCatalogBook(tx, book, normalizeId(book.id));
+  const bookId = normalizeId(book.id);
+  await copyCatalogBook(tx, book, bookId);
+  await tx.db.runAsync('UPDATE books SET submit_state = NULL WHERE id = ?', [bookId]);
   const own = book.moderationStatus === 'pending' && book.createdBy === normalizeId(userId);
   if (own) return [];
+  await tx.db.runAsync('UPDATE books SET local_cover_uri = NULL WHERE id = ?', [bookId]);
   const rows = await tx.db.getAllAsync<{ seq: number }>(
     `SELECT seq FROM outbox WHERE "table" = 'covers' AND row_id = ? ORDER BY seq`,
-    [normalizeId(book.id)],
+    [bookId],
   );
   return rows.map((row) => Number(row.seq));
+}
+
+/** The photo of a Libro kept on the device, if any. */
+async function localPhoto(tx: WriteTransaction, bookId: string): Promise<string | null> {
+  const row = await tx.db.getFirstAsync<{ local_cover_uri: string | null }>(
+    'SELECT local_cover_uri FROM books WHERE id = ?',
+    [bookId],
+  );
+  return localCover(row?.local_cover_uri);
+}
+
+/** Whether book-submit refused this Libro for good (its submit is in `outbox_dead`). */
+async function submitRefused(tx: WriteTransaction, bookId: string): Promise<boolean> {
+  const row = await tx.db.getFirstAsync<{ seq: number }>(
+    `SELECT seq FROM outbox_dead WHERE "table" = 'books' AND row_id = ? LIMIT 1`,
+    [bookId],
+  );
+  return row !== null;
 }
 
 /** The repository of `userId`'s Biblioteca over their SQLite database. */
@@ -279,22 +301,33 @@ export function createLocalUserBookRepository(
         const bookId = normalizeId(book.id);
         const id = userBookId(user, bookId);
         const row = await readRow(tx, id);
+        // Created by hand and refused, but the Catálogo knows it now (Historia 2.9): its rows go up.
+        const refused = await submitRefused(tx, bookId);
         // Same Estado: no write at all, not even the Catálogo copy (nothing changes, no one is told).
-        if (isUnchanged(row, status)) return { userBookId: id, change: 'unchanged' as const };
+        if (!refused && isUnchanged(row, status)) return { userBookId: id, change: 'unchanged' as const };
         await copyCatalogBook(tx, book, bookId);
+        if (refused) {
+          await tx.db.runAsync('UPDATE books SET submit_state = NULL WHERE id = ?', [bookId]);
+          await reviveDeadChain(tx, bookId, { covers: false });
+          if (isUnchanged(row, status)) return { userBookId: id, change: 'unchanged' as const };
+        }
         return writeStatus(tx, user, bookId, id, row, status);
       });
     },
     createCommunityBook(input, status, cover) {
       return enqueueWrite(db, async (tx) => {
-        const bookId = input.isbn13 ? bookIdFromIsbn13(input.isbn13) : newBookId();
+        const bookId = input.isbn13 ? bookIdFromIsbn13(input.isbn13) : normalizeId(input.id ?? newBookId());
         const id = userBookId(user, bookId);
         const known = await tx.db.getFirstAsync<{ id: string }>('SELECT id FROM books WHERE id = ?', [bookId]);
         const row = await readRow(tx, id);
-        if (known) {
-          // Already on this device (this ISBN was saved or created before): no second submit.
-          if (isUnchanged(row, status)) return { userBookId: id, change: 'unchanged' as const, bookId, coverFailed: false };
-          return { ...(await writeStatus(tx, user, bookId, id, row, status)), bookId, coverFailed: false };
+        // Refused before: created again, it is sent again (with what the Reader wrote now).
+        const again = known !== null && (await submitRefused(tx, bookId));
+        if (known && !again) {
+          // Already on this device (this ISBN was saved or created before): no second submit, and
+          // the photo is not used.
+          const coverFailed = cover !== null;
+          if (isUnchanged(row, status)) return { userBookId: id, change: 'unchanged' as const, bookId, coverFailed };
+          return { ...(await writeStatus(tx, user, bookId, id, row, status)), bookId, coverFailed };
         }
         const book: CatalogBook = {
           id: bookId,
@@ -311,26 +344,34 @@ export function createLocalUserBookRepository(
           createdBy: user,
         };
         await copyCatalogBook(tx, book, bookId);
+        await tx.db.runAsync('UPDATE books SET submit_state = NULL WHERE id = ?', [bookId]);
         if (cover) await tx.db.runAsync('UPDATE books SET local_cover_uri = ? WHERE id = ?', [cover, bookId]);
-        // In this order (AD-6): the Libro goes to book-submit before the user_books entry that
-        // references it, and its photo after it.
-        await tx.addCommand({
-          table: 'books',
-          rowId: bookId,
-          op: 'submit',
-          columns: submitColumns({
-            id: bookId,
-            isbn: input.isbn13,
-            title: input.title,
-            authors: input.authors,
-            publisher: input.publisher,
-            pageCount: input.pageCount,
-            hasCover: cover !== null,
-          }),
-        });
-        const outcome = await writeStatus(tx, user, bookId, id, row, status);
-        if (cover) {
-          await tx.addCommand({ table: 'covers', rowId: bookId, op: 'upload', columns: { content_type: 'image/jpeg' } });
+        const photo = cover ?? (again ? await localPhoto(tx, bookId) : null);
+        const request = {
+          id: bookId,
+          isbn: input.isbn13,
+          title: input.title,
+          authors: input.authors,
+          publisher: input.publisher,
+          pageCount: input.pageCount,
+          hasCover: photo !== null,
+        };
+        // In this order (AD-6): the Libro goes to book-submit before the user_books entries that
+        // reference it, and its photo after it.
+        await tx.addCommand({ table: 'books', rowId: bookId, op: 'submit', columns: submitColumns(request) });
+        // Sent again: the rows that died with the refused submit go up behind the new one.
+        if (again) await reviveDeadChain(tx, bookId, { covers: false });
+        const outcome = isUnchanged(row, status)
+          ? { userBookId: id, change: 'unchanged' as const }
+          : await writeStatus(tx, user, bookId, id, row, status);
+        if (photo) {
+          // The request travels with the photo: once uploaded, the Libro is sent again with it.
+          await tx.addCommand({
+            table: 'covers',
+            rowId: bookId,
+            op: 'upload',
+            columns: { ...submitColumns(request), content_type: 'image/jpeg' },
+          });
         }
         return { ...outcome, bookId, coverFailed: false };
       });
@@ -372,9 +413,10 @@ export function createLocalUserBookRepository(
            FROM books WHERE id = ? AND deleted_at IS NULL`,
           [normalizeId(rawBookId)],
         );
-        const book = row ? catalogBookFromRow(row, parseAuthors(row.authors)) : null;
+        const found = row ? catalogBookFromRow(row, parseAuthors(row.authors)) : null;
         const cover = localCover(row?.local_cover_uri);
-        return ok(book && cover ? { ...book, coverUrl: cover } : book);
+        const book = found && cover ? { ...found, coverUrl: cover } : found;
+        return ok(book && isSubmitState(row?.submit_state) ? { ...book, submitState: row.submit_state } : book);
       } catch (cause) {
         return err(appError('db_unavailable', cause));
       }

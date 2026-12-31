@@ -8,6 +8,7 @@ import { isAppOutdated } from './app-config';
 import { onConnectivityChange } from './connectivity';
 import { createSyncEngine, type SyncEngine, type SyncRunEnd } from './engine';
 import { pullUserBooks } from './pull';
+import { clearSignedCovers } from '../media/cover-source';
 import { uploadCover } from '../media/covers';
 import { pushBatch } from './push';
 import { submitBook } from './submit';
@@ -94,6 +95,8 @@ function wire(): () => void {
     if (userId !== lastUser) {
       lastUser = userId;
       setSessionExpired(false);
+      // Signed cover URLs belong to the previous Reader's session.
+      clearSignedCovers();
     }
     if (userId && (mode === 'local' || mode === 'online') && checkedFor !== userId) {
       checkedFor = userId;
@@ -101,14 +104,15 @@ function wire(): () => void {
         if (outdated) markAppOutdated();
       });
     }
-    // A Reader's database just opened: upload what was left pending.
-    if (getSyncTarget()) current.request({ reset: true });
+    // A Reader's database just opened (app start): upload what was left pending, Libros created
+    // by hand that waited for a review included.
+    if (getSyncTarget()) current.request({ reset: true, review: true });
   };
   const offDatabase = subscribeDatabaseState(onDatabase);
   // Every local write adds an outbox entry.
   const offOutbox = onTableChange('outbox', () => current.request());
   const appState = AppState.addEventListener('change', (next) => {
-    if (next === 'active') current.request({ reset: true });
+    if (next === 'active') current.request({ reset: true, review: true });
   });
   const offConnectivity = onConnectivityChange((online) => {
     if (online) current.request({ reset: true });

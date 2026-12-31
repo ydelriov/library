@@ -228,11 +228,43 @@ describe('catalog_submit_community_book', () => {
     expect(await books()).toEqual(before);
   });
 
-  it('never reveals another Reader’s pending Libro with that ISBN (hidden), nor changes it', async () => {
+  it('never reveals another Reader’s pending Libro with that ISBN (in_review), nor changes it', async () => {
     await submit(community(), OTHER);
     const before = await books();
-    expect(await submit(community({ title: 'Mi versión' }))).toEqual({ status: 'hidden' });
+    expect(await submit(community({ title: 'Mi versión' }))).toEqual({ status: 'in_review' });
     expect(await books()).toEqual(before);
+  });
+
+  it('a rejected or removed Libro with that ISBN is hidden (permanent)', async () => {
+    await submit(community(), OTHER);
+    await db.exec(`update public.books set moderation_status = 'rejected' where id = '${BOOK}'`);
+    expect(await submit(community())).toEqual({ status: 'hidden' });
+    await db.exec(`update public.books set moderation_status = 'approved', deleted_at = now() where id = '${BOOK}'`);
+    expect(await submit(community())).toEqual({ status: 'hidden' });
+  });
+
+  it('an ISBN held by a row with another id is hidden', async () => {
+    await db.exec(`update public.books set isbn13 = '${ISBN}' where id = '${APPROVED}'`);
+    expect(await submit(community())).toEqual({ status: 'hidden' });
+  });
+
+  it('refuses a 31st new pending Libro in 24 hours (rate_limited); resends still answer', async () => {
+    const first = await submit(community());
+    for (let n = 0; n < 29; n += 1) await submit(community({ id: newBookId(), isbn13: null }));
+    expect(await submit(community({ id: newBookId(), isbn13: null }))).toEqual({ status: 'rate_limited' });
+    expect(await submit(community())).toEqual(first);
+  });
+
+  it('takes the cover_url of the Reader’s own pending Libro only once the photo is in the bucket', async () => {
+    await submit(community());
+    const url = 'https://p.supabase.co/storage/v1/object/authenticated/covers/x.jpg';
+    expect(await submit(community({ coverUrl: url }))).toMatchObject({ book: { cover_url: null } });
+    await db.exec(`insert into storage.objects (bucket_id, name) values ('covers', '${coverObjectName(BOOK)}')`);
+    expect(await submit(community({ coverUrl: url }))).toMatchObject({ book: { cover_url: url } });
+    // Another Reader's (or an approved) Libro never takes it.
+    expect(await submit(community({ id: APPROVED, isbn13: APPROVED_ISBN, coverUrl: url }))).toMatchObject({
+      book: { cover_url: null },
+    });
   });
 
   it('without ISBN: stores the phone’s UUID v7; the same id from another Reader is id_taken', async () => {

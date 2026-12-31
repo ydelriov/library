@@ -47,7 +47,23 @@ function parseColumns(value: unknown): Record<string, SqlValue> | null {
  * be read is returned with empty columns: the server rejects it (`invalid_entry`) and it goes to
  * `outbox_dead` instead of blocking the ones after it.
  */
-export async function readOutboxBatch(db: Database, limit: number): Promise<OutboxEntry[]> {
+export async function readOutboxBatch(
+  db: Database,
+  limit: number,
+  /**
+   * Libros created by hand whose submit waits (another Reader's is in review, or too many today):
+   * their `books`, `covers` and `user_books` entries are left out of this batch.
+   */
+  waitingBooks: readonly string[] = [],
+): Promise<OutboxEntry[]> {
+  const list = waitingBooks.map(() => '?').join(', ');
+  const skip = waitingBooks.length
+    ? `WHERE NOT (
+         ("table" IN ('books', 'covers') AND row_id IN (${list}))
+         OR ("table" = 'user_books' AND (
+               coalesce(CASE WHEN json_valid(columns) THEN json_extract(columns, '$.book_id') END IN (${list}), 0)
+               OR row_id IN (SELECT id FROM user_books WHERE book_id IN (${list})))))`
+    : '';
   const rows = await db.getAllAsync<{
     seq: number;
     table: string;
@@ -55,7 +71,12 @@ export async function readOutboxBatch(db: Database, limit: number): Promise<Outb
     op: string;
     columns: string;
     created_at: string;
-  }>('SELECT seq, "table", row_id, op, columns, created_at FROM outbox ORDER BY seq LIMIT ?', [limit]);
+  }>(`SELECT seq, "table", row_id, op, columns, created_at FROM outbox ${skip} ORDER BY seq LIMIT ?`, [
+    ...waitingBooks,
+    ...waitingBooks,
+    ...waitingBooks,
+    limit,
+  ]);
   return rows.map((row) => ({
     seq: Number(row.seq),
     table: row.table as OutboxTable,
@@ -152,9 +173,12 @@ export async function submitDependencies(
       blocked.set(entry.seq, 'waiting');
       continue;
     }
+    // Refused for good, unless the Catálogo knows the Libro now (approved, saved from it).
     const failed = await db.getFirstAsync<{ seq: number }>(
-      `SELECT seq FROM outbox_dead WHERE "table" = 'books' AND row_id = ? LIMIT 1`,
-      [bookId],
+      `SELECT seq FROM outbox_dead WHERE "table" = 'books' AND row_id = ?
+         AND NOT EXISTS (SELECT 1 FROM books WHERE id = ? AND moderation_status = 'approved')
+       LIMIT 1`,
+      [bookId, bookId],
     );
     if (failed) blocked.set(entry.seq, 'dead');
   }
@@ -170,7 +194,7 @@ export async function submitDependents(db: Database, bookId: string): Promise<nu
     `SELECT seq FROM outbox
      WHERE ("table" = 'covers' AND row_id = ?)
         OR ("table" = 'user_books' AND (
-              json_extract(columns, '$.book_id') = ?
+              coalesce(CASE WHEN json_valid(columns) THEN json_extract(columns, '$.book_id') END = ?, 0)
               OR row_id IN (SELECT id FROM user_books WHERE book_id = ?)))
      ORDER BY seq`,
     [bookId, bookId, bookId],
@@ -195,4 +219,32 @@ export async function stillPending(db: Database, seqs: number[]): Promise<Set<nu
     seqs,
   );
   return new Set(rows.map((row) => Number(row.seq)));
+}
+
+/**
+ * Brings back to the outbox, after everything pending, the entries of a Libro created by hand that
+ * died with its refused submit (its `user_books` entries and, with `covers`, its photo), in their
+ * order, and forgets the dead submit itself: the Libro is being sent again (a new submit was just
+ * queued) or the Catálogo knows it now (saved from catalog-lookup). Inside the caller's
+ * transaction.
+ */
+export async function reviveDeadChain(tx: WriteTransaction, bookId: string, options: { covers: boolean }): Promise<void> {
+  const tables = options.covers ? `('user_books', 'covers')` : `('user_books')`;
+  const chain = `(("table" = 'covers' AND row_id = ?)
+      OR ("table" = 'user_books' AND (
+            coalesce(CASE WHEN json_valid(columns) THEN json_extract(columns, '$.book_id') END = ?, 0)
+            OR row_id IN (SELECT id FROM user_books WHERE book_id = ?))))`;
+  await tx.db.runAsync(
+    `INSERT INTO outbox ("table", row_id, op, columns, created_at)
+     SELECT "table", row_id, op, columns, created_at FROM outbox_dead
+     WHERE "table" IN ${tables} AND ${chain} ORDER BY seq`,
+    [bookId, bookId, bookId],
+  );
+  await tx.db.runAsync(`DELETE FROM outbox_dead WHERE ("table" = 'books' AND row_id = ?) OR ${chain}`, [
+    bookId,
+    bookId,
+    bookId,
+    bookId,
+  ]);
+  tx.touch('outbox');
 }

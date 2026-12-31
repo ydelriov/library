@@ -22,6 +22,18 @@ const USER = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
 const ISBN = '9786287641013';
 const BOOK_ID = bookIdFromIsbn13(ISBN);
 const PHOTO = 'data:image/jpeg;base64,/9j/4AAQ';
+const OTHER_BOOK: CatalogBook = {
+  id: '00000000-0000-4000-8000-000000000001',
+  isbn13: null,
+  title: 'Otro',
+  subtitle: null,
+  authors: [],
+  publisher: null,
+  publishedYear: null,
+  pageCount: null,
+  coverUrl: null,
+  language: null,
+};
 
 const VARIANTS = [
   ['native', nativeEnqueueWrite],
@@ -47,7 +59,8 @@ function stored(request: SubmitRequest, overrides: Partial<CatalogBook> = {}): C
     publisher: request.publisher,
     publishedYear: null,
     pageCount: request.pageCount,
-    coverUrl: request.hasCover ? `https://p.supabase.co/storage/v1/object/authenticated/covers/${request.id}.jpg` : null,
+    // Only once the photo is uploaded (sent again with coverUploaded).
+    coverUrl: request.coverUploaded ? `https://p.supabase.co/storage/v1/object/authenticated/covers/${request.id}.jpg` : null,
     language: null,
     moderationStatus: 'pending',
     createdBy: USER,
@@ -149,7 +162,19 @@ describe.each(VARIANTS)('Libros created by hand through the outbox, %s queue', (
     });
   });
 
-  it('without ISBN takes a UUID v7', async () => {
+  it('lists the photo kept on the device before it is uploaded', async () => {
+    await repository().createCommunityBook(INPUT, 'own', PHOTO);
+    const library = await repository().listLibrary();
+    expect(library.ok && library.value.map((entry) => entry.coverUrl)).toEqual([PHOTO]);
+  });
+
+  it('without ISBN takes a UUID v7, or the form’s id', async () => {
+    const fixed = await repository().createCommunityBook(
+      { ...INPUT, isbn13: null, id: '0190f5b4-0000-7000-8000-0000000000aa' },
+      'want',
+      null,
+    );
+    expect(fixed.ok && fixed.value.bookId).toBe('0190f5b4-0000-7000-8000-0000000000aa');
     const created = await repository().createCommunityBook({ ...INPUT, isbn13: null }, 'want', null);
     expect(created.ok && isUuidV7(created.value.bookId)).toBe(true);
   });
@@ -158,7 +183,9 @@ describe.each(VARIANTS)('Libros created by hand through the outbox, %s queue', (
     await repository().createCommunityBook(INPUT, 'reading', PHOTO);
     expect((await outbox()).map((entry) => entry.table)).toEqual(['books', 'user_books', 'covers']);
     expect(await engine().flush()).toBe('done');
-    expect(calls).toEqual([`submit:${BOOK_ID}`, 'push:user_books', `upload:${BOOK_ID}`]);
+    // After the upload the Libro is sent again so its cover_url points to the photo.
+    expect(calls).toEqual([`submit:${BOOK_ID}`, 'push:user_books', `upload:${BOOK_ID}`, `submit:${BOOK_ID}`]);
+    expect(requests[1]).toMatchObject({ id: BOOK_ID, coverUploaded: true });
     expect(requests[0]).toEqual({
       id: BOOK_ID,
       isbn: ISBN,
@@ -171,22 +198,21 @@ describe.each(VARIANTS)('Libros created by hand through the outbox, %s queue', (
     expect(uploads).toEqual([[BOOK_ID, PHOTO]]);
     expect(await outbox()).toEqual([]);
     expect([...remote.rows.values()].map((row) => [row.book_id, row.status])).toEqual([[BOOK_ID, 'reading']]);
-    // The local copy keeps the photo on the device and learns the server's cover_url.
-    const local = await db.getFirstAsync<{ cover_url: string; local_cover_uri: string }>(
+    // The local copy learns the server's cover_url and forgets the photo kept on the device.
+    const local = await db.getFirstAsync<{ cover_url: string; local_cover_uri: string | null }>(
       'SELECT cover_url, local_cover_uri FROM books WHERE id = ?',
       [BOOK_ID],
     );
     expect(local).toEqual({
       cover_url: `https://p.supabase.co/storage/v1/object/authenticated/covers/${BOOK_ID}.jpg`,
-      local_cover_uri: PHOTO,
+      local_cover_uri: null,
     });
-    expect(await repository().getCatalogBook(BOOK_ID)).toMatchObject({ ok: true, value: { coverUrl: PHOTO } });
   });
 
   it('keeps the order across batches (one entry per batch)', async () => {
     await repository().createCommunityBook(INPUT, 'own', PHOTO);
     expect(await engine({ batchSize: 1 }).flush()).toBe('done');
-    expect(calls).toEqual([`submit:${BOOK_ID}`, 'push:user_books', `upload:${BOOK_ID}`]);
+    expect(calls).toEqual([`submit:${BOOK_ID}`, 'push:user_books', `upload:${BOOK_ID}`, `submit:${BOOK_ID}`]);
   });
 
   it('a transient failure of book-submit sends nothing after it and keeps the outbox; the retry sends the same', async () => {
@@ -215,6 +241,8 @@ describe.each(VARIANTS)('Libros created by hand through the outbox, %s queue', (
       { table: 'user_books', error_code: 'book_submit_failed' },
       { table: 'covers', error_code: 'book_submit_failed' },
     ]);
+    // The Ficha says it stays only on this device.
+    expect(await repository().getCatalogBook(BOOK_ID)).toMatchObject({ ok: true, value: { submitState: 'rejected' } });
     expect(tracked.map(([event, detail]) => [event, detail.table, detail.error_code])).toEqual([
       ['outbox_dead_added', 'books', 'book_unavailable'],
       ['outbox_dead_added', 'user_books', 'book_submit_failed'],
@@ -265,8 +293,83 @@ describe.each(VARIANTS)('Libros created by hand through the outbox, %s queue', (
     expect(await dead()).toEqual([]);
     expect(await repository().getCatalogBook(BOOK_ID)).toMatchObject({
       ok: true,
-      value: { title: 'Ya estaba', moderationStatus: 'approved', createdBy: null },
+      value: { title: 'Ya estaba', moderationStatus: 'approved', createdBy: null, coverUrl: null },
     });
+    // The photo was not used: it is not kept on the device.
+    expect(await db.getFirstAsync('SELECT local_cover_uri FROM books WHERE id = ?', [BOOK_ID])).toEqual({
+      local_cover_uri: null,
+    });
+  });
+
+  it('another Reader’s Libro in review: its chain waits (no dead letter), the rest flows, retried only on review', async () => {
+    await repository().createCommunityBook(INPUT, 'own', PHOTO);
+    await repository().saveBook(OTHER_BOOK, 'want');
+    answer = () => ok({ kind: 'waiting', code: 'book_in_review' });
+    const sync = engine();
+    expect(await sync.flush()).toBe('done');
+    expect(calls).toEqual([`submit:${BOOK_ID}`, 'push:user_books']);
+    expect(remote.pushes.flat().map((entry) => entry.columns.book_id)).toEqual([OTHER_BOOK.id]);
+    expect((await outbox()).map((entry) => entry.table)).toEqual(['books', 'user_books', 'covers']);
+    expect(await dead()).toEqual([]);
+    expect(await repository().getCatalogBook(BOOK_ID)).toMatchObject({ ok: true, value: { submitState: 'in_review' } });
+
+    // Not retried in the loop: a later run (a write, a retry) leaves it alone.
+    await repository().setStatus(OTHER_BOOK.id, 'read');
+    expect(await sync.flush()).toBe('done');
+    expect(calls.filter((call) => call.startsWith('submit'))).toHaveLength(1);
+    expect(sync.failures()).toBe(0);
+
+    // App start / foreground: tried again; approved meanwhile, the normal path applies.
+    answer = (request) =>
+      ok({ kind: 'accepted', book: stored(request, { title: 'Aprobado', moderationStatus: 'approved', createdBy: null }) });
+    sync.request({ review: true });
+    expect(await sync.flush()).toBe('done');
+    expect(calls.filter((call) => call.startsWith('submit'))).toHaveLength(2);
+    expect(await outbox()).toEqual([]);
+    expect([...remote.rows.values()].map((row) => row.book_id).sort()).toEqual([BOOK_ID, OTHER_BOOK.id].sort());
+    const approved = await repository().getCatalogBook(BOOK_ID);
+    expect(approved).toMatchObject({ ok: true, value: { title: 'Aprobado' } });
+    expect(approved.ok && approved.value?.submitState).toBeUndefined();
+  });
+
+  it('too many Libros today (rate_limited): waits like a review, without marking it in review', async () => {
+    await repository().createCommunityBook(INPUT, 'own', null);
+    answer = () => ok({ kind: 'waiting', code: 'rate_limited' });
+    expect(await engine().flush()).toBe('done');
+    expect((await outbox()).map((entry) => entry.table)).toEqual(['books', 'user_books']);
+    const book = await repository().getCatalogBook(BOOK_ID);
+    expect(book.ok && book.value?.submitState).toBeUndefined();
+  });
+
+  it('created again after a refusal: a new submit goes up with the rows that died', async () => {
+    await repository().createCommunityBook(INPUT, 'own', null);
+    answer = () => ok({ kind: 'rejected', code: 'invalid_book' });
+    await engine().flush();
+    expect(await outbox()).toEqual([]);
+
+    const again = await repository().createCommunityBook({ ...INPUT, title: 'Cartas (corregido)' }, 'own', null);
+    expect(again).toMatchObject({ ok: true, value: { change: 'unchanged', bookId: BOOK_ID } });
+    expect((await outbox()).map((entry) => [entry.table, entry.op])).toEqual([
+      ['books', 'submit'],
+      ['user_books', 'upsert'],
+    ]);
+    expect(await dead()).toEqual([]);
+    const corrected = await repository().getCatalogBook(BOOK_ID);
+    expect(corrected).toMatchObject({ ok: true, value: { title: 'Cartas (corregido)' } });
+    expect(corrected.ok && corrected.value?.submitState).toBeUndefined();
+    answer = (request) => ok({ kind: 'accepted', book: stored(request) });
+    expect(await engine().flush()).toBe('done');
+    expect(remote.pushes.flat().map((entry) => entry.columns.book_id)).toEqual([BOOK_ID]);
+  });
+
+  it('a refused Libro the Catálogo knows later (saved from catalog-lookup): its rows go up', async () => {
+    await repository().createCommunityBook(INPUT, 'own', null);
+    answer = () => ok({ kind: 'rejected', code: 'invalid_book' });
+    await engine().flush();
+    await repository().saveBook({ ...stored({ ...INPUT, id: BOOK_ID, isbn: ISBN, hasCover: false }), moderationStatus: undefined, createdBy: undefined }, 'own');
+    expect((await outbox()).map((entry) => entry.table)).toEqual(['user_books']);
+    expect(await engine().flush()).toBe('done');
+    expect([...remote.rows.values()].map((row) => [row.book_id, row.status])).toEqual([[BOOK_ID, 'own']]);
   });
 
   it('a photo Storage refuses goes to outbox_dead; a failed upload waits for the retry', async () => {
@@ -282,8 +385,9 @@ describe.each(VARIANTS)('Libros created by hand through the outbox, %s queue', (
   it('creating a Libro already on the device saves only its Estado (no second submit)', async () => {
     await repository().createCommunityBook(INPUT, 'own', null);
     await engine().flush();
-    const again = await repository().createCommunityBook(INPUT, 'read', null);
-    expect(again).toMatchObject({ ok: true, value: { change: 'status', bookId: BOOK_ID } });
+    const again = await repository().createCommunityBook(INPUT, 'read', PHOTO);
+    // Its photo is not used (the Libro is already there): the Reader is told.
+    expect(again).toMatchObject({ ok: true, value: { change: 'status', bookId: BOOK_ID, coverFailed: true } });
     expect((await outbox()).map((entry) => [entry.table, entry.op])).toEqual([['user_books', 'upsert']]);
   });
 });

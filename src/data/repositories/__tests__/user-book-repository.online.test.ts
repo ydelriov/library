@@ -323,11 +323,11 @@ describe('creating a Libro by hand online (Historia 2.9)', () => {
     return { repo, calls };
   }
 
-  it('calls book-submit, then sync_push, then uploads the photo', async () => {
+  it('calls book-submit, then sync_push, then uploads the photo and sends the Libro again with it', async () => {
     const { repo, calls } = online();
     const created = await repo.createCommunityBook(INPUT, 'own', PHOTO);
     expect(created).toMatchObject({ ok: true, value: { change: 'created', coverFailed: false } });
-    expect(calls).toEqual(['submit', 'push', 'upload']);
+    expect(calls).toEqual(['submit', 'push', 'upload', 'submit']);
     expect([...remote.rows.values()].map((row) => row.status)).toEqual(['own']);
   });
 
@@ -336,10 +336,43 @@ describe('creating a Libro by hand online (Historia 2.9)', () => {
     expect(await repo.createCommunityBook(INPUT, 'want', PHOTO)).toMatchObject({ ok: true, value: { coverFailed: true } });
   });
 
-  it('an existing Libro that is not the Reader’s gets no photo', async () => {
+  it('an existing Libro that is not the Reader’s gets no photo, and the Reader is told', async () => {
     const { repo, calls } = online({ owner: null });
-    await repo.createCommunityBook(INPUT, 'want', PHOTO);
+    expect(await repo.createCommunityBook(INPUT, 'want', PHOTO)).toMatchObject({ ok: true, value: { coverFailed: true } });
     expect(calls).toEqual(['submit', 'push']);
+  });
+
+  it('without ISBN, a retry uses the same id (never a second Libro)', async () => {
+    const ids: string[] = [];
+    let first = true;
+    const { repo } = online({
+      submit: async (request) => {
+        ids.push(request.id);
+        if (first) {
+          first = false;
+          return { ok: false, error: { code: 'sync_network' } };
+        }
+        return { ok: true, value: { kind: 'accepted', book: { id: request.id, isbn13: null, title: 'x', subtitle: null, authors: [], publisher: null, publishedYear: null, pageCount: null, coverUrl: null, language: null } } };
+      },
+    });
+    const input = { ...INPUT, isbn13: null, id: '0190f5b4-0000-7000-8000-0000000000aa' };
+    await repo.createCommunityBook(input, 'want', null);
+    await repo.createCommunityBook(input, 'want', null);
+    expect(ids).toEqual([input.id, input.id]);
+  });
+
+  it('another Reader’s Libro in review, or too many today: says so, nothing written', async () => {
+    const review = online({ submit: async () => ({ ok: true, value: { kind: 'waiting', code: 'book_in_review' } }) });
+    expect(await review.repo.createCommunityBook(INPUT, 'want', null)).toMatchObject({
+      ok: false,
+      error: { code: 'book_in_review' },
+    });
+    const limited = online({ submit: async () => ({ ok: true, value: { kind: 'waiting', code: 'rate_limited' } }) });
+    expect(await limited.repo.createCommunityBook(INPUT, 'want', null)).toMatchObject({
+      ok: false,
+      error: { code: 'book_rate_limited' },
+    });
+    expect(remote.rows.size).toBe(0);
   });
 
   it('a refused Libro is book_rejected and nothing is written; no connection is sync_network', async () => {

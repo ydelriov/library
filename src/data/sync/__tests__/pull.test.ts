@@ -96,6 +96,24 @@ describe.each(VARIANTS)('download of user_books, %s', (_name, enqueueWrite) => {
     return Number((await db.getFirstAsync<{ n: number }>('SELECT count(*) AS n FROM outbox', []))!.n);
   }
 
+  it('brings a Libro created by hand as pending and the Reader’s; once approved it replaces it (2.9)', async () => {
+    serverRow(remote, 1);
+    remote.books.set(bookId(1), { ...remote.books.get(bookId(1))!, moderation_status: 'pending', created_by: USER.toUpperCase() });
+    expect(await pull()).toMatchObject({ ok: true });
+    expect(await repository().getCatalogBook(bookId(1))).toMatchObject({
+      ok: true,
+      value: { moderationStatus: 'pending', createdBy: USER },
+    });
+    // Reviewed on the server: the next download asks for it again and keeps the new moderation.
+    remote.books.set(bookId(1), { ...remote.books.get(bookId(1))!, moderation_status: 'approved', created_by: USER });
+    expect(await pull()).toMatchObject({ ok: true });
+    expect(await repository().getCatalogBook(bookId(1))).toMatchObject({ ok: true, value: { moderationStatus: 'approved' } });
+    // Approved: never asked again.
+    const reads = remote.bookReads.length;
+    await pull();
+    expect(remote.bookReads.length).toBe(reads);
+  });
+
   it('brings a whole Biblioteca to a new phone, page by page, with its Libros and authors', async () => {
     for (let n = 1; n <= 5; n += 1) serverRow(remote, n, { status: n === 3 ? 'read' : 'want' });
     const heard: string[] = [];

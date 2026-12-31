@@ -16,6 +16,8 @@ export interface RemoteBook {
   subtitle?: string | null;
   publisher?: string | null;
   page_count?: number | null;
+  moderation_status?: string;
+  created_by?: string | null;
 }
 
 type Row = Record<string, unknown> & { id: string; field_clock: Record<string, string> };
@@ -83,6 +85,8 @@ export function createFakeRemote(userId: string): FakeRemote {
                 page_count: null,
                 cover_url: book.cover_url,
                 language: book.language,
+                moderation_status: book.moderation_status ?? 'approved',
+                created_by: book.created_by ?? null,
                 book_authors: book.authors.map((name, position) => ({ position, authors: { name } })).reverse(),
               },
             ]

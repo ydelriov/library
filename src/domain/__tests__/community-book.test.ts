@@ -1,5 +1,5 @@
 import { isPendingOwnBook, type CatalogBook } from '../catalog';
-import { EMPTY_DRAFT, validateDraft, validateDraftField } from '../community-book';
+import { EMPTY_DRAFT, parseAuthors, validateDraft, validateDraftField } from '../community-book';
 
 const draft = (overrides = {}) => ({ ...EMPTY_DRAFT, title: 'Cartas', author: 'Ana Pérez', ...overrides });
 
@@ -31,6 +31,23 @@ describe('validateDraftField', () => {
     for (const pages of ['0', '100001', '12.5', '-3', 'doce']) {
       expect(validateDraftField('pages', draft({ pages }))).toBe('invalid_pages');
     }
+  });
+});
+
+describe('authors', () => {
+  it('takes several names separated by commas, semicolons, «y» or «&»', () => {
+    expect(parseAuthors(' Ana Pérez,  Luis Gómez y Marta Ruiz ; Yolanda & Iván ')).toEqual([
+      'Ana Pérez',
+      'Luis Gómez',
+      'Marta Ruiz',
+      'Yolanda',
+      'Iván',
+    ]);
+    expect(parseAuthors(' , y ')).toEqual([]);
+    expect(validateDraftField('author', draft({ author: Array.from({ length: 21 }, (_, i) => `A${i}`).join(', ') }))).toBe(
+      'too_many',
+    );
+    expect(validateDraft(draft({ author: 'Ana y Luis' }))).toMatchObject({ ok: true, value: { authors: ['Ana', 'Luis'] } });
   });
 });
 
@@ -73,6 +90,11 @@ describe('isPendingOwnBook', () => {
     moderationStatus: 'pending',
     createdBy: 'ABC',
   };
+
+  it('is false when the Libro did not reach the Catálogo (in review or rejected)', () => {
+    expect(isPendingOwnBook({ ...book, submitState: 'in_review' }, 'abc')).toBe(false);
+    expect(isPendingOwnBook({ ...book, submitState: 'rejected' }, 'abc')).toBe(false);
+  });
 
   it('is true only for the creator while pending', () => {
     expect(isPendingOwnBook(book, 'abc')).toBe(true);

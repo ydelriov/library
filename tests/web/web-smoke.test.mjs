@@ -268,7 +268,8 @@ async function routeSupabase(page, auth) {
     }
     if (url.pathname === '/functions/v1/book-submit' && request.method() === 'POST') {
       // Historia 2.9: `auth.bookSubmit` = `ok` (stores the Libro, pending and the Reader's, in
-      // `auth.serverBooks`), `offline` or `reject` (409 book_unavailable).
+      // `auth.serverBooks`), `offline`, `in_review` (409 book_in_review) or `reject` (409
+      // book_unavailable).
       const body = request.postDataJSON();
       bookSubmitRequests.push({ body, authorization: request.headers().authorization });
       if (auth.bookSubmit === 'offline') {
@@ -276,6 +277,15 @@ async function routeSupabase(page, auth) {
         return;
       }
       writeLog.push(`book-submit:${body.id}`);
+      if (auth.bookSubmit === 'in_review') {
+        await route.fulfill({
+          status: 409,
+          headers: CORS,
+          contentType: 'application/json',
+          body: JSON.stringify({ error: 'book_in_review' }),
+        });
+        return;
+      }
       if (auth.bookSubmit === 'reject') {
         await route.fulfill({
           status: 409,
@@ -297,13 +307,15 @@ async function routeSupabase(page, auth) {
           publisher: body.publisher ?? null,
           publishedYear: null,
           pageCount: body.pageCount ?? null,
-          coverUrl: body.hasCover ? `${SUPABASE_URL}/storage/v1/object/authenticated/covers/${body.id}.jpg` : null,
+          coverUrl: null,
           language: null,
           moderationStatus: 'pending',
           createdBy: auth.userId,
         };
         auth.serverBooks.push(book);
       }
+      // Sent again once its photo is uploaded: it takes its cover_url.
+      if (body.coverUploaded) book.coverUrl = `${SUPABASE_URL}/storage/v1/object/authenticated/covers/${body.id}.jpg`;
       await route.fulfill({
         status: 200,
         headers: CORS,
@@ -3172,7 +3184,7 @@ describe('Crear un Libro a mano (Historia 2.9, Supabase simulated)', () => {
 
   async function fillRequired(page) {
     await field(page, 'Título (obligatorio)').fill(TITLE);
-    await field(page, 'Autor (obligatorio)').fill('Ana Pérez');
+    await field(page, 'Autores (obligatorio)').fill('Ana Pérez');
   }
 
   it('from «No encontramos este ISBN»: checks the fields, saves at once, uploads in order and the Ficha says it is pending (OPFS)', async () => {
@@ -3188,7 +3200,7 @@ describe('Crear un Libro a mano (Historia 2.9, Supabase simulated)', () => {
       await createFromNotFound(page);
       // The ISBN comes filled in (normalized); every field has its visible label.
       assert.equal(await field(page, 'ISBN').inputValue(), '9786287641013');
-      for (const label of ['Título (obligatorio)', 'Autor (obligatorio)', 'Editorial', 'Páginas']) {
+      for (const label of ['Título (obligatorio)', 'Autores (obligatorio)', 'Editorial', 'Páginas']) {
         await page.getByText(label, { exact: true }).waitFor();
       }
 
@@ -3307,13 +3319,59 @@ describe('Crear un Libro a mano (Historia 2.9, Supabase simulated)', () => {
       await libraryRow(page).filter({ hasText: TITLE }).waitFor();
 
       await waitFor(() => coverUploads.length > 0, 20_000);
-      assert.deepEqual(writeLog.slice(0, 3), [`book-submit:${BOOK_ID}`, 'sync_push', `cover:${BOOK_ID}.jpg`]);
+      // Then the Libro is sent again so its cover_url points to the photo.
+      await waitFor(() => bookSubmitRequests.length >= 2, 20_000);
+      assert.deepEqual(writeLog.slice(0, 4), [
+        `book-submit:${BOOK_ID}`,
+        'sync_push',
+        `cover:${BOOK_ID}.jpg`,
+        `book-submit:${BOOK_ID}`,
+      ]);
       assert.equal(bookSubmitRequests[0].body.hasCover, true);
+      assert.equal(bookSubmitRequests[1].body.coverUploaded, true);
       assert.equal(coverUploads[0].path, `/storage/v1/object/covers/${BOOK_ID}.jpg`);
       assert.match(coverUploads[0].type ?? '', /image\/jpeg/);
       assert.deepEqual(errors, []);
     } finally {
       await context.close();
+    }
+  });
+
+  it('another Reader’s Libro in review: online only it says so, without Reintentar; with OPFS it waits and the Ficha says it', async () => {
+    const message = 'Otro Lector ya creó este Libro y lo estamos revisando. Cuando lo aprobemos, se sincronizará.';
+    const online = await newPage(390, { catalog: 'not_found', bookSubmit: 'in_review' });
+    try {
+      await seedSession(online.page);
+      await online.page.goto(`${plainUrl}/biblioteca`);
+      await online.page.getByRole('heading', { name: 'Tu Biblioteca está vacía.' }).waitFor();
+      await createFromNotFound(online.page);
+      await fillRequired(online.page);
+      await online.page.getByRole('button', { name: 'Guardar' }).click();
+      await online.page.getByText(message).waitFor();
+      assert.equal(await online.page.getByRole('button', { name: 'Reintentar' }).count(), 0);
+      assert.equal(online.syncPushRequests.length, 0);
+    } finally {
+      await online.context.close();
+    }
+
+    const local = await newPage(390, { catalog: 'not_found', bookSubmit: 'in_review' });
+    try {
+      await seedSession(local.page);
+      await local.page.goto(`${baseUrl}/biblioteca`);
+      await local.page.getByRole('heading', { name: 'Tu Biblioteca está vacía.' }).waitFor();
+      await createFromNotFound(local.page);
+      await fillRequired(local.page);
+      await local.page.getByRole('button', { name: 'Guardar' }).click();
+      await waitForPath(local.page, '/biblioteca');
+      await libraryRow(local.page).filter({ hasText: TITLE }).waitFor();
+      await waitFor(() => local.bookSubmitRequests.length >= 1);
+      await local.page.getByRole('link', { name: new RegExp(`^${TITLE}, de Ana Pérez`) }).click();
+      await local.page.getByText(message).waitFor();
+      assert.equal(await local.page.getByText(PENDING).count(), 0);
+      assert.equal(local.syncPushRequests.length, 0);
+      assert.deepEqual(local.errors, []);
+    } finally {
+      await local.context.close();
     }
   });
 

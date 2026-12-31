@@ -25,6 +25,19 @@ export interface CatalogBook {
   moderationStatus?: ModerationStatus | null;
   /** Who created it by hand (`community` Libros), or null. */
   createdBy?: string | null;
+  /**
+   * Only on the device of the Reader who created it by hand: `in_review` (another Reader's pending
+   * Libro already has its ISBN; it goes up once that one is approved) or `rejected` (the Catálogo
+   * refused it for good; it stays only on this device). Absent or null otherwise.
+   */
+  submitState?: SubmitState | null;
+}
+
+/** Why a Libro created by hand did not reach the Catálogo yet (local only). */
+export type SubmitState = 'in_review' | 'rejected';
+
+export function isSubmitState(value: unknown): value is SubmitState {
+  return value === 'in_review' || value === 'rejected';
 }
 
 /** The moderation states of a Libro of the Catálogo (`books.moderation_status`). */
@@ -42,6 +55,7 @@ export function isModerationStatus(value: unknown): value is ModerationStatus {
  */
 export function isPendingOwnBook(book: CatalogBook, userId: string | null): boolean {
   return (
+    !book.submitState &&
     book.moderationStatus === 'pending' &&
     userId !== null &&
     typeof book.createdBy === 'string' &&

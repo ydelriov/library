@@ -17,22 +17,39 @@ export interface CommunityBookDraft {
 export type DraftField = keyof CommunityBookDraft;
 
 /** Why a field is not valid (the UI translates each one). */
-export type DraftError = 'required' | 'too_long' | 'invalid_isbn' | 'invalid_pages';
+export type DraftError = 'required' | 'too_long' | 'too_many' | 'invalid_isbn' | 'invalid_pages';
 
 /** The Libro ready to save: trimmed, with its ISBN-13 normalized and its pages as a number. */
 export interface CommunityBookInput {
   title: string;
-  /** One or more, in order. */
+  /** One to 20, in order. */
   authors: string[];
   publisher: string | null;
   isbn13: string | null;
   pageCount: number | null;
+  /**
+   * The id to use when it has no ISBN (a UUID v7 chosen once per form, so trying again never
+   * creates a second Libro). Without it a new one is made.
+   */
+  id?: string;
 }
 
 export const TITLE_MAX = 1000;
 export const AUTHOR_MAX = 500;
 export const PUBLISHER_MAX = 500;
 export const PAGES_MAX = 100000;
+export const AUTHORS_MAX = 20;
+
+/**
+ * The authors written in one field: separated by commas, semicolons, «y» or «&» («Ana Pérez y Luis
+ * Gómez»), trimmed, empty ones dropped, in order.
+ */
+export function parseAuthors(value: string): string[] {
+  return value
+    .split(/\s*(?:[,;]|\s+(?:y|&)\s+)\s*/i)
+    .map(clean)
+    .filter((name) => name && !/^(?:y|&)$/i.test(name));
+}
 
 /** Spaces collapsed and trimmed (as book-submit stores it). */
 function clean(value: string): string {
@@ -53,9 +70,12 @@ export function validateDraftField(field: DraftField, draft: CommunityBookDraft)
     case 'title':
       if (!value) return 'required';
       return length(value) > TITLE_MAX ? 'too_long' : null;
-    case 'author':
-      if (!value) return 'required';
-      return length(value) > AUTHOR_MAX ? 'too_long' : null;
+    case 'author': {
+      const authors = parseAuthors(value);
+      if (authors.length === 0) return 'required';
+      if (authors.length > AUTHORS_MAX) return 'too_many';
+      return authors.some((name) => length(name) > AUTHOR_MAX) ? 'too_long' : null;
+    }
     case 'publisher':
       return length(value) > PUBLISHER_MAX ? 'too_long' : null;
     case 'isbn':
@@ -87,7 +107,7 @@ export function validateDraft(
     ok: true,
     value: {
       title: clean(draft.title),
-      authors: [clean(draft.author)],
+      authors: parseAuthors(draft.author),
       publisher: publisher || null,
       isbn13: clean(draft.isbn) ? normalizeIsbn(clean(draft.isbn)) : null,
       pageCount: pages ? Number(pages) : null,

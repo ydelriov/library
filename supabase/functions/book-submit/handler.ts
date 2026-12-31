@@ -5,9 +5,12 @@
  * Reader may read it. Idempotent: sending the same Libro again returns the same answer.
  *
  * Request (JSON): { id, isbn?, title, authors: string[], publisher?, pageCount?, publishedYear?,
- * hasCover? }. With an ISBN the id must be the UUID v5 of its ISBN-13 (_shared/ids.ts; the phone
- * computes the same); without one, the phone's UUID v7. `hasCover`: the phone uploads a photo to
- * the `covers` bucket (`<id>.jpg`) after this answer; the Libro's `cover_url` points to it.
+ * hasCover?, coverUploaded? }. With an ISBN the id must be the UUID v5 of its ISBN-13
+ * (_shared/ids.ts; the phone computes the same); without one, the phone's UUID v7. `hasCover`: the
+ * phone will upload a photo (informative). `coverUploaded`: the photo is in the `covers` bucket
+ * (`<id>.jpg`); the phone sends the Libro again after uploading it, and only then its `cover_url`
+ * points there (never before, so it never points to a missing object). Without an https project
+ * URL (local stack) `cover_url` stays null.
  *
  * Answers (JSON):
  *   200 { book }                    the Libro as stored, with `moderationStatus` and `createdBy`
@@ -16,13 +19,15 @@
  *                                   publisher ≤ 500, pages 1–100000, year 1000–2999, ISBN, id)
  *   401 { error: 'unauthorized' }   missing or invalid JWT
  *   405                             not POST
+ *   409 { error: 'book_in_review' } another Reader's pending Libro has that ISBN: nothing about it
+ *                                   is revealed; the app waits for its review (not permanent)
  *   409 { error: 'book_unavailable' }  a Libro with that ISBN exists and the Reader may not read
- *                                   it (another Reader's pending one, rejected or removed): nothing
- *                                   about it is revealed
+ *                                   it (rejected or removed): nothing about it is revealed
  *   409 { error: 'id_taken' }       without ISBN, the id belongs to another Reader's Libro
+ *   429 { error: 'rate_limited' }   30 new pending Libros in 24 hours: the app tries again later
  *   500 { error: 'save_failed' }    `books` could not be written
- * 400 and 409 are permanent (the app moves the entry to `outbox_dead`); 5xx and network failures
- * are retried.
+ * 400 and 409 (but `book_in_review`) are permanent (the app moves the entry to `outbox_dead`);
+ * `book_in_review` and 429 wait for the next launch; 5xx and network failures are retried.
  *
  * Pure request handling with injected dependencies (index.ts wires Deno and Supabase).
  */
@@ -59,9 +64,18 @@ export interface HandlerDeps {
   log?(event: string, detail?: Record<string, string | number>): void;
 }
 
-export type InvalidField = 'id' | 'isbn' | 'title' | 'authors' | 'publisher' | 'pageCount' | 'publishedYear' | 'hasCover';
+export type InvalidField =
+  | 'id'
+  | 'isbn'
+  | 'title'
+  | 'authors'
+  | 'publisher'
+  | 'pageCount'
+  | 'publishedYear'
+  | 'hasCover'
+  | 'coverUploaded';
 
-type Submission = { ok: true; book: CommunityBookRow; hasCover: boolean } | { ok: false; field: InvalidField };
+type Submission = { ok: true; book: CommunityBookRow; coverUploaded: boolean } | { ok: false; field: InvalidField };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
@@ -125,10 +139,13 @@ export function readSubmission(body: Record<string, unknown>): Submission {
   const publishedYear = optionalInteger(body.publishedYear, 1000, 2999);
   if (!publishedYear.ok) return { ok: false, field: 'publishedYear' };
   if (body.hasCover !== undefined && typeof body.hasCover !== 'boolean') return { ok: false, field: 'hasCover' };
+  if (body.coverUploaded !== undefined && typeof body.coverUploaded !== 'boolean') {
+    return { ok: false, field: 'coverUploaded' };
+  }
 
   return {
     ok: true,
-    hasCover: body.hasCover === true,
+    coverUploaded: body.coverUploaded === true,
     book: {
       id,
       isbn13,
@@ -216,7 +233,7 @@ export function createHandler(deps: HandlerDeps): (request: Request) => Promise<
     }
     const book: CommunityBookRow = {
       ...submission.book,
-      coverUrl: submission.hasCover ? deps.coverUrlFor(submission.book.id) : null,
+      coverUrl: submission.coverUploaded ? deps.coverUrlFor(submission.book.id) : null,
     };
 
     // 3. Stored once per ISBN (and per id): an existing Libro comes back as it is.
@@ -226,6 +243,14 @@ export function createHandler(deps: HandlerDeps): (request: Request) => Promise<
     } catch {
       log('save_failed');
       return json(500, { error: 'save_failed' });
+    }
+    if (answer.status === 'in_review') {
+      log('waiting', { reason: 'book_in_review' });
+      return json(409, { error: 'book_in_review' });
+    }
+    if (answer.status === 'rate_limited') {
+      log('waiting', { reason: 'rate_limited' });
+      return json(429, { error: 'rate_limited' });
     }
     if (answer.status === 'hidden') {
       log('rejected', { reason: 'book_unavailable' });

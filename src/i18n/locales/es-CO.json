@@ -195,7 +195,9 @@
     "library_row_missing": "Este Libro ya no está en tu Biblioteca.",
     "book_rejected": "No pudimos crear este Libro en el Catálogo. Revisa los datos, sobre todo el ISBN.",
     "cover_permission": "Readi no tiene permiso para usar tus fotos o la cámara. Puedes darlo en los Ajustes del teléfono.",
-    "cover_failed": "No pudimos usar esa foto. Prueba con otra."
+    "cover_failed": "No pudimos usar esa foto. Prueba con otra.",
+    "book_in_review": "Otro Lector ya creó este Libro y lo estamos revisando. Cuando lo aprobemos, se sincronizará.",
+    "book_rate_limited": "Ya creaste muchos Libros hoy. Inténtalo de nuevo mañana."
   },
   "tabLocked": {
     "title": "Readi ya está abierta en otra pestaña",
@@ -348,14 +350,16 @@
     "loading": "Cargando el Libro…",
     "noData": "Datos no disponibles",
     "undoRemoveHint": "Vuelve a agregar el Libro a tu Biblioteca con su Estado",
-    "pendingReview": "Solo tú ves este Libro hasta que lo revisemos."
+    "pendingReview": "Solo tú ves este Libro hasta que lo revisemos.",
+    "inReview": "Otro Lector ya creó este Libro y lo estamos revisando. Cuando lo aprobemos, se sincronizará.",
+    "submitRejected": "No pudimos guardar este Libro en el Catálogo. Sigue solo en este teléfono."
   },
   "crear": {
     "title": "Crear Libro",
     "body": "Título y autor son obligatorios; lo demás, si lo tienes a mano.",
     "titleLabel": "Título (obligatorio)",
-    "authorLabel": "Autor (obligatorio)",
-    "authorHelp": "Si son varios, escribe el principal.",
+    "authorLabel": "Autores (obligatorio)",
+    "authorHelp": "Si son varios, sepáralos con comas o con «y».",
     "publisherLabel": "Editorial",
     "isbnLabel": "ISBN",
     "isbnHelp": "Con o sin guiones. Si no tiene, déjalo vacío.",
@@ -377,15 +381,17 @@
     "saving": "Guardando…",
     "retrySaveHint": "Vuelve a guardar el libro",
     "fixErrors": "Revisa los campos marcados.",
-    "coverNotUploaded": "Guardado en {{status}}, pero no pudimos subir la foto de portada.",
+    "coverNotUploaded": "Guardado en {{status}}, sin la foto de portada: no pudimos subirla o el libro ya tenía la suya.",
     "errors": {
       "title_required": "Escribe el título del libro.",
       "title_too_long": "El título puede tener hasta 1000 caracteres.",
       "author_required": "Escribe el autor del libro.",
-      "author_too_long": "El autor puede tener hasta 500 caracteres.",
+      "author_too_long": "Cada autor puede tener hasta 500 caracteres.",
       "publisher_too_long": "La editorial puede tener hasta 500 caracteres.",
       "isbn_invalid_isbn": "Este ISBN no es válido. Revisa que tenga 10 o 13 dígitos, como aparece en la contraportada.",
-      "pages_invalid_pages": "Escribe un número de páginas entre 1 y 100000."
-    }
+      "pages_invalid_pages": "Escribe un número de páginas entre 1 y 100000.",
+      "author_too_many": "Puedes escribir hasta 20 autores."
+    },
+    "authorsParsed": "Autores: {{names}}"
   }
 }

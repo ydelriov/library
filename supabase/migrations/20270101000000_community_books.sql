@@ -11,16 +11,22 @@
 -- Guarda un Libro creado a mano por p_user_id (siempre auth.uid() del JWT que validó book-submit).
 -- p_book: {id, isbn13, title, publisher, published_year, page_count, cover_url}; p_authors:
 -- [{id, name}] en orden (1 a 20). Siempre source = 'community', moderation_status = 'pending',
--- created_by = p_user_id.
+-- created_by = p_user_id. cover_url solo llega cuando la foto ya está en el bucket covers: un Libro
+-- nuevo la guarda; uno Pendiente del Lector sin portada la toma si el objeto existe (es la única
+-- forma en que esta función cambia un Libro existente).
 -- El id lo calcula quien escribe (src/domain/ids.ts y su gemela _shared/ids.ts): con ISBN, UUID v5
 -- del ISBN-13 (se comprueba aquí); sin ISBN, el UUID v7 que generó el teléfono.
 -- Respuesta:
 --   {"status": "stored", "book": {...fila de books..., "authors": ["…"]}}
 --       creado ahora, o ya existía y el Lector puede leerlo (aprobado, o suyo: reenviar el mismo
---       submit devuelve exactamente lo mismo). Un Libro existente nunca se modifica.
---   {"status": "hidden"}    ya hay un Libro con ese ISBN que el Lector no puede leer (Pendiente o
---                           rechazado de otro Lector, o retirado): no se revela nada de él.
---   {"status": "id_taken"}  sin ISBN, el id ya es de un Libro de otro Lector.
+--       submit devuelve exactamente lo mismo). Un Libro existente no se modifica (salvo la portada
+--       de arriba).
+--   {"status": "in_review"}     ya hay un Libro Pendiente de otro Lector con ese ISBN: no se revela
+--                               nada de él; la app espera a que se revise y vuelve a intentarlo.
+--   {"status": "hidden"}        ya hay un Libro con ese ISBN que el Lector no puede leer (rechazado o
+--                               retirado), o con otro id: no se revela nada de él.
+--   {"status": "id_taken"}      sin ISBN, el id ya es de un Libro de otro Lector.
+--   {"status": "rate_limited"}  el Lector ya creó 30 Libros Pendientes en las últimas 24 horas.
 -- Datos inválidos: SQLSTATE 22023 (invalid_parameter_value) o una violación de check.
 create function public.catalog_submit_community_book(p_user_id uuid, p_book jsonb, p_authors jsonb)
 returns jsonb
@@ -66,50 +72,87 @@ begin
     raise exception 'invalid_title' using errcode = '22023';
   end if;
 
-  -- One Libro per ISBN and per id: a conflict on either leaves the existing row as it is (two
-  -- submits at once: the second waits for the first and reads its row).
-  insert into public.books (
-    id, isbn13, title, publisher, published_year, page_count, cover_url, source, moderation_status,
-    created_by
-  )
-  values (
-    v_id,
-    v_isbn,
-    btrim(p_book ->> 'title'),
-    nullif(btrim(p_book ->> 'publisher'), ''),
-    (p_book ->> 'published_year')::smallint,
-    (p_book ->> 'page_count')::integer,
-    p_book ->> 'cover_url',
-    'community',
-    'pending',
-    p_user_id
-  )
-  on conflict do nothing;
+  select * into v_existing from public.books b
+  where (v_isbn is not null and b.isbn13 = v_isbn) or b.id = v_id
+  order by (b.isbn13 is not distinct from v_isbn) desc
+  limit 1;
 
-  if found then
-    insert into public.authors (id, name)
-    select (a ->> 'id')::uuid, btrim(a ->> 'name')
-    from jsonb_array_elements(p_authors) as a
-    on conflict (id) do nothing;
+  if not found then
+    -- Abuse limit: at most 30 new pending Libros per Reader in 24 hours (resends are not new).
+    if (
+      select count(*) from public.books b
+      where b.created_by = p_user_id and b.source = 'community' and b.moderation_status = 'pending'
+        and b.created_at > now() - interval '24 hours'
+    ) >= 30 then
+      return jsonb_build_object('status', 'rate_limited');
+    end if;
 
-    insert into public.book_authors (book_id, author_id, position)
-    select v_id, (a ->> 'id')::uuid, (ordinality - 1)::smallint
-    from jsonb_array_elements(p_authors) with ordinality as t (a, ordinality)
-    on conflict (book_id, author_id) do nothing;
-  else
-    select * into v_existing from public.books b
-    where (v_isbn is not null and b.isbn13 = v_isbn) or b.id = v_id
-    order by (b.isbn13 is not distinct from v_isbn) desc
-    limit 1;
+    -- One Libro per ISBN and per id: a conflict on either leaves the existing row as it is (two
+    -- submits at once: the second waits for the first and reads its row).
+    insert into public.books (
+      id, isbn13, title, publisher, published_year, page_count, cover_url, source, moderation_status,
+      created_by
+    )
+    values (
+      v_id,
+      v_isbn,
+      btrim(p_book ->> 'title'),
+      nullif(btrim(p_book ->> 'publisher'), ''),
+      (p_book ->> 'published_year')::smallint,
+      (p_book ->> 'page_count')::integer,
+      p_book ->> 'cover_url',
+      'community',
+      'pending',
+      p_user_id
+    )
+    on conflict do nothing;
+
+    if found then
+      insert into public.authors (id, name)
+      select (a ->> 'id')::uuid, btrim(a ->> 'name')
+      from jsonb_array_elements(p_authors) as a
+      on conflict (id) do nothing;
+
+      insert into public.book_authors (book_id, author_id, position)
+      select v_id, (a ->> 'id')::uuid, (ordinality - 1)::smallint
+      from jsonb_array_elements(p_authors) with ordinality as t (a, ordinality)
+      on conflict (book_id, author_id) do nothing;
+    else
+      select * into v_existing from public.books b
+      where (v_isbn is not null and b.isbn13 = v_isbn) or b.id = v_id
+      order by (b.isbn13 is not distinct from v_isbn) desc
+      limit 1;
+      if not found then
+        raise exception 'conflict_unresolved' using errcode = '22023';
+      end if;
+    end if;
+  end if;
+
+  if v_existing.id is not null then
     if v_isbn is null and v_existing.created_by is distinct from p_user_id then
       return jsonb_build_object('status', 'id_taken');
     end if;
-    -- The same rule as the RLS of books: approved or the Reader's own, and not removed.
-    if v_existing.deleted_at is not null
-       or not (v_existing.moderation_status = 'approved' or v_existing.created_by = p_user_id) then
+    -- Another row holds this ISBN with another id, or the Libro was removed: never revealed.
+    if v_existing.id <> v_id or v_existing.deleted_at is not null then
       return jsonb_build_object('status', 'hidden');
     end if;
-    v_id := v_existing.id;
+    if v_existing.moderation_status <> 'approved' and v_existing.created_by is distinct from p_user_id then
+      -- Another Reader's: pending waits for its review; rejected is final.
+      return jsonb_build_object(
+        'status', case when v_existing.moderation_status = 'pending' then 'in_review' else 'hidden' end
+      );
+    end if;
+    -- The Reader's own pending Libro takes its cover once the photo is in the bucket.
+    if v_existing.created_by = p_user_id
+       and v_existing.moderation_status = 'pending'
+       and v_existing.cover_url is null
+       and (p_book ->> 'cover_url') is not null
+       and exists (
+         select 1 from storage.objects o
+         where o.bucket_id = 'covers' and o.name = v_existing.id::text || '.jpg'
+       ) then
+      update public.books set cover_url = p_book ->> 'cover_url' where id = v_existing.id;
+    end if;
   end if;
 
   return (
@@ -129,7 +172,7 @@ end;
 $$;
 
 comment on function public.catalog_submit_community_book(uuid, jsonb, jsonb) is
-  'Guarda un Libro comunitario Pendiente del Lector, o devuelve sin tocarlo el existente con ese ISBN si el Lector puede leerlo. Solo book-submit.';
+  'Guarda un Libro comunitario Pendiente del Lector (o su portada ya subida), o devuelve sin tocarlo el existente con ese ISBN si el Lector puede leerlo. Solo book-submit.';
 
 revoke all on function public.catalog_submit_community_book(uuid, jsonb, jsonb) from public, anon, authenticated;
 grant execute on function public.catalog_submit_community_book(uuid, jsonb, jsonb) to service_role;

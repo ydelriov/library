@@ -20,6 +20,7 @@ export const migration0004: Migration = {
     ALTER TABLE books ADD COLUMN moderation_status TEXT;
     ALTER TABLE books ADD COLUMN created_by TEXT;
     ALTER TABLE books ADD COLUMN local_cover_uri TEXT;
+    ALTER TABLE books ADD COLUMN submit_state TEXT CHECK (submit_state IN ('in_review', 'rejected'));
 
     CREATE TABLE outbox_next (
       seq INTEGER PRIMARY KEY AUTOINCREMENT,

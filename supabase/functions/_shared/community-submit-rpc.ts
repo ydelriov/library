@@ -15,7 +15,10 @@ export interface CommunityBookRow {
   publisher: string | null;
   publishedYear: number | null;
   pageCount: number | null;
-  /** The URL of its uploaded cover in the `covers` bucket, or null without a photo. */
+  /**
+   * The URL of its cover in the `covers` bucket once the photo is uploaded (the Reader's own pending
+   * Libro takes it then), or null.
+   */
   coverUrl: string | null;
   /** In order, 1 to 20; ids are UUID v5 of the normalized name. */
   authors: { id: string; name: string }[];
@@ -69,13 +72,17 @@ export interface SubmittedBookRow {
 
 /**
  * What the SQL function answered: `stored` (created now, or the existing Libro the Reader may
- * read, untouched), `hidden` (a Libro with that ISBN the Reader may not read) or `id_taken` (without
- * ISBN, the id is someone else's).
+ * read, untouched), `in_review` (another Reader's pending Libro has that ISBN: wait for its review),
+ * `hidden` (a Libro with that ISBN the Reader may not read: rejected, removed or another id),
+ * `id_taken` (without ISBN, the id is someone else's) or `rate_limited` (30 new pending Libros in 24
+ * hours: try again later).
  */
 export type CommunitySubmitAnswer =
   | { status: 'stored'; book: SubmittedBookRow }
+  | { status: 'in_review' }
   | { status: 'hidden' }
-  | { status: 'id_taken' };
+  | { status: 'id_taken' }
+  | { status: 'rate_limited' };
 
 type Json = Record<string, unknown>;
 const isObject = (value: unknown): value is Json => typeof value === 'object' && value !== null;
@@ -86,7 +93,14 @@ const integerOrNull = (value: unknown): number | null =>
 /** The SQL function's answer, checked. Null when it is not one of its answers. */
 export function parseCommunitySubmitAnswer(data: unknown): CommunitySubmitAnswer | null {
   if (!isObject(data)) return null;
-  if (data.status === 'hidden' || data.status === 'id_taken') return { status: data.status };
+  if (
+    data.status === 'hidden' ||
+    data.status === 'id_taken' ||
+    data.status === 'in_review' ||
+    data.status === 'rate_limited'
+  ) {
+    return { status: data.status };
+  }
   if (data.status !== 'stored' || !isObject(data.book)) return null;
   const row = data.book;
   if (typeof row.id !== 'string' || typeof row.title !== 'string' || typeof row.moderation_status !== 'string') {

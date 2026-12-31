@@ -375,9 +375,12 @@ usuario): solo él lo ve hasta que se revise (Épica 5). Esta migración crea:
 
 - `catalog_submit_community_book(p_user_id, p_book, p_authors)`: guarda el Libro con sus autores, o
   devuelve sin tocarlo el que ya existe con ese ISBN si el Lector puede leerlo (`stored`); si es un
-  Pendiente de otro Lector, rechazado o retirado responde `hidden` sin revelar nada; sin ISBN, un id
-  de otro Lector es `id_taken`. Solo la ejecuta `service_role` (la Edge Function `book-submit`).
-  El id de un Libro con ISBN debe ser el UUID v5 de su ISBN-13; sin ISBN, un UUID v7 del teléfono.
+  Pendiente de otro Lector responde `in_review`, y si está rechazado, retirado o con otro id,
+  `hidden`, sin revelar nada; sin ISBN, un id de otro Lector es `id_taken`; más de 30 Libros
+  Pendientes nuevos del mismo Lector en 24 horas, `rate_limited`. Solo la ejecuta `service_role`
+  (la Edge Function `book-submit`). El id de un Libro con ISBN debe ser el UUID v5 de su ISBN-13;
+  sin ISBN, un UUID v7 del teléfono. `cover_url` solo se fija cuando la foto ya está en el bucket
+  (la app vuelve a enviar el Libro con `coverUploaded` después de subirla).
 - El bucket privado `covers` (solo `image/jpeg`, hasta 2 MB): una portada por Libro,
   `covers/<book_id>.jpg`. Se lee con la misma regla que la fila de `books` (aprobados, propios o en
   la Biblioteca del Lector); solo el creador de un Libro Pendiente la sube o la reemplaza; nadie la
@@ -404,14 +407,21 @@ supabase functions deploy book-submit --no-verify-jwt
 antes de guardar nada. Responde 200 con `{ book }` (con `moderationStatus` y `createdBy`), 400
 `invalid_book` con el campo inválido (título 1–1000, autores 1–20 de 1–500, editorial ≤ 500,
 páginas 1–100000, ISBN, id), 409 `book_unavailable` o `id_taken`, 401 sin JWT válido y 500 si no
-pudo guardar. Reenviar el mismo Libro responde lo mismo (idempotente). Sus logs solo registran
-códigos.
+pudo guardar; 409 `book_in_review` (otro Lector ya lo creó y está en revisión) y 429
+`rate_limited` no son definitivos: la app los deja esperando y los reintenta al abrirse o al volver al
+primer plano, sin frenar los demás cambios. Reenviar el mismo Libro responde lo mismo
+(idempotente). Sus logs solo registran códigos.
+
+Con el stack local (`supabase start`), `SUPABASE_URL` dentro de las funciones no es https
+(`http://kong:8000`): como `books.cover_url` solo acepta https, la función deja `cover_url` en null
+aunque la foto se haya subido. En el proyecto `dev` (https) se fija normalmente.
 
 La app sube en este orden lo que el Lector creó, aunque lo haya hecho sin conexión: primero
-`book-submit`, luego la fila de `user_books` por `sync_push` y al final la foto a `covers`. Si
-`book-submit` rechaza el Libro para siempre, esa entrada y las que dependen de él pasan a
-`outbox_dead` (aviso en Perfil y Biblioteca; analítica `outbox_dead_added` con `table` `books`,
-`user_books` o `covers`).
+`book-submit`, luego la fila de `user_books` por `sync_push` y al final la foto a `covers` (y otra
+vez `book-submit` para enlazarla). Si `book-submit` rechaza el Libro para siempre, esa entrada y las
+que dependen de él pasan a `outbox_dead` (aviso en Perfil y Biblioteca; la Ficha dice «No pudimos
+guardar este Libro en el Catálogo. Sigue solo en este teléfono.»; analítica `outbox_dead_added`
+con `table` `books`, `user_books` o `covers`). Crearlo otra vez lo vuelve a enviar.
 
 ### 10.2 Verificar
 

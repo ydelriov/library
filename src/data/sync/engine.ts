@@ -1,3 +1,4 @@
+import type { CatalogBook } from '@/domain/catalog';
 import type { AppErrorCode, Result } from '@/domain/result';
 
 import { track as defaultTrack } from '../analytics/events';
@@ -92,9 +93,11 @@ export interface SyncEngine {
    * Asks for an upload soon (debounced). A write does not cut short the wait after a failure;
    * `reset` (the app comes back to the foreground, the network is back) does, and starts the
    * waits from the shortest again. Answers whether a run will start (false: stopped, outdated,
-   * or waiting — after a failure or an expired session — for a reset).
+   * or waiting — after a failure or an expired session — for a reset). `review` (app start,
+   * foreground): Libros created by hand whose submit waited (in review, rate limited) are tried
+   * again in this run.
    */
-  request(options?: { reset?: boolean }): boolean;
+  request(options?: { reset?: boolean; review?: boolean }): boolean;
   /** Uploads (then downloads) now and resolves when this run (or the one already running, and then this) ends. */
   flush(): Promise<SyncRunOutcome>;
   /** Stops: no more runs or retries. */
@@ -139,6 +142,9 @@ export function createSyncEngine(options: SyncEngineOptions): SyncEngine {
 
   let stopped = false;
   let outdated = false;
+  // Libros created by hand whose submit waits (in review, rate limited) until the next launch or
+  // foreground (`request({ review: true })`): their entries are left out of the batches.
+  const waitingBooks = new Set<string>();
   let failures = 0;
   // `sync_session`: nothing goes up until a reset (foreground, database opened, network back).
   let expired = false;
@@ -181,8 +187,11 @@ export function createSyncEngine(options: SyncEngineOptions): SyncEngine {
     return current !== null && current.db === target.db && current.userId === target.userId;
   }
 
-  /** The run stops: transient failure, sign-out meanwhile, app outdated, account deleted. */
-  type Stop = { stop: SyncRunOutcome };
+  /**
+   * `stop`: the run stops (transient failure, sign-out meanwhile, app outdated, account deleted).
+   * `reread`: a Libro's submit now waits; the batch is read again without its entries.
+   */
+  type Stop = { stop: SyncRunOutcome } | { reread: true };
 
   /** Settles entries in one transaction of the write queue and records the ones that died. */
   async function settle(target: SyncTarget, settlements: OutboxSettlement[]): Promise<Stop | null> {
@@ -217,6 +226,19 @@ export function createSyncEngine(options: SyncEngineOptions): SyncEngine {
       if (!response.ok) return { stop: fail(response.error.code) };
       answered();
       if (!isCurrent(target)) return { stop: 'idle' };
+      if (response.value.kind === 'waiting') {
+        // Not now, not for good: its chain is left out until the next launch or foreground, and
+        // the other entries go on.
+        waitingBooks.add(entry.rowId);
+        if (response.value.code === 'book_in_review') {
+          const marked = await enqueueWrite(target.db, async (tx) => {
+            await tx.db.runAsync(`UPDATE books SET submit_state = 'in_review' WHERE id = ?`, [entry.rowId]);
+            tx.touch('books');
+          });
+          if (!marked.ok) return { stop: isCurrent(target) ? fail('db_unavailable') : 'idle' };
+        }
+        return { reread: true };
+      }
       if (response.value.kind === 'accepted') {
         const book = response.value.book;
         const applied = await enqueueWrite(target.db, async (tx) => {
@@ -233,6 +255,9 @@ export function createSyncEngine(options: SyncEngineOptions): SyncEngine {
     }
     if (!isCurrent(target)) return { stop: 'idle' };
     const settled = await enqueueWrite(target.db, async (tx) => {
+      // It stays only on this device; the Ficha says so.
+      await tx.db.runAsync(`UPDATE books SET submit_state = 'rejected' WHERE id = ?`, [entry.rowId]);
+      tx.touch('books');
       const dependents = await submitDependents(tx.db, entry.rowId);
       return settleOutbox(tx, [
         { seq: entry.seq, status: 'rejected', code: refused ?? 'invalid_entry' },
@@ -244,7 +269,11 @@ export function createSyncEngine(options: SyncEngineOptions): SyncEngine {
     return null;
   }
 
-  /** The photo of a Libro created by hand (`covers`/`upload`), after its submit was accepted. */
+  /**
+   * The photo of a Libro created by hand (`covers`/`upload`), after its submit was accepted: uploaded
+   * to Storage, then the Libro is sent again (`coverUploaded`) so its `cover_url` points to it. The
+   * photo kept on the device is then forgotten (the signed URL shows it).
+   */
   async function sendCover(target: SyncTarget, entry: OutboxEntry): Promise<Stop | null> {
     const read = await enqueueWrite(target.db, async (tx) => {
       // Dropped meanwhile (its Libro turned out not to be the Reader's pending one).
@@ -268,12 +297,29 @@ export function createSyncEngine(options: SyncEngineOptions): SyncEngine {
     if (stopped) return { stop: 'idle' };
     if (!uploaded.ok) return { stop: fail(uploaded.error.code) };
     answered();
-    return settle(
-      target,
-      uploaded.value === 'uploaded'
-        ? [{ seq: entry.seq, status: 'applied' }]
-        : [{ seq: entry.seq, status: 'rejected', code: 'cover_rejected' }],
-    );
+    if (uploaded.value !== 'uploaded') {
+      return settle(target, [{ seq: entry.seq, status: 'rejected', code: 'cover_rejected' }]);
+    }
+    const request = submitRequestFromColumns(entry.rowId, entry.columns);
+    let linked: CatalogBook | null = null;
+    if (request && submit) {
+      const response = await submit({ ...request, hasCover: true, coverUploaded: true });
+      if (stopped) return { stop: 'idle' };
+      if (!response.ok) return { stop: fail(response.error.code) };
+      if (response.value.kind !== 'accepted') {
+        return settle(target, [{ seq: entry.seq, status: 'rejected', code: 'cover_rejected' }]);
+      }
+      linked = response.value.book;
+    }
+    if (!isCurrent(target)) return { stop: 'idle' };
+    const book = linked;
+    const applied = await enqueueWrite(target.db, async (tx) => {
+      if (book) await applySubmittedBook(tx, book, target.userId);
+      await tx.db.runAsync('UPDATE books SET local_cover_uri = NULL WHERE id = ?', [entry.rowId]);
+      return settleOutbox(tx, [{ seq: entry.seq, status: 'applied' }]);
+    });
+    if (!applied.ok) return { stop: isCurrent(target) ? fail('db_unavailable') : 'idle' };
+    return null;
   }
 
   /**
@@ -342,7 +388,7 @@ export function createSyncEngine(options: SyncEngineOptions): SyncEngine {
       const target = getTarget();
       if (!target) return 'idle';
       runInfo.target = target;
-      const read = await enqueueWrite(target.db, (tx) => readOutboxBatch(tx.db, batchSize));
+      const read = await enqueueWrite(target.db, (tx) => readOutboxBatch(tx.db, batchSize, [...waitingBooks]));
       // The database closed meanwhile (sign-out): nothing to do; the next Reader starts afresh.
       // Still open: a local failure, tried again later.
       if (!read.ok) return isCurrent(target) ? fail('db_unavailable') : 'idle';
@@ -367,7 +413,10 @@ export function createSyncEngine(options: SyncEngineOptions): SyncEngine {
           stop = await sendRows(target, batch.slice(index, end));
           index = end;
         }
-        if (stop) return stop.stop;
+        if (stop) {
+          if ('reread' in stop) break;
+          return stop.stop;
+        }
       }
       uploaded = true;
       failures = 0;
@@ -444,6 +493,7 @@ export function createSyncEngine(options: SyncEngineOptions): SyncEngine {
   return {
     request(requestOptions) {
       if (stopped || outdated) return false;
+      if (requestOptions?.review) waitingBooks.clear();
       if (running) {
         // Decided when this run ends (it may fail and start a wait).
         again = true;

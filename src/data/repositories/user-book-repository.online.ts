@@ -246,9 +246,9 @@ export function createOnlineUserBookRepository(
     saveBook: (book, status) => writeStatus(book.id, status),
     setStatus: (bookId, status) => writeStatus(bookId, status, true),
     async createCommunityBook(input, status, cover): Promise<Result<CreateOutcome>> {
-      const id = input.isbn13 ? bookIdFromIsbn13(input.isbn13) : newBookId();
-      // First the Libro (book-submit), then the Reader's row (sync_push), as the phone's outbox.
-      const submitted = await submit({
+      // Without ISBN, the form's id: trying again never creates a second Libro.
+      const id = input.isbn13 ? bookIdFromIsbn13(input.isbn13) : normalizeId(input.id ?? newBookId());
+      const request = {
         id,
         isbn: input.isbn13,
         title: input.title,
@@ -256,19 +256,29 @@ export function createOnlineUserBookRepository(
         publisher: input.publisher,
         pageCount: input.pageCount,
         hasCover: cover !== null,
-      });
+      };
+      // First the Libro (book-submit), then the Reader's row (sync_push), as the phone's outbox.
+      const submitted = await submit(request);
       if (!submitted.ok) return submitted;
-      if (submitted.value.kind === 'rejected') return err(appError('book_rejected', new Error(submitted.value.code)));
-      const book = submitted.value.book;
+      const answer = submitted.value;
+      if (answer.kind === 'waiting') {
+        return err(appError(answer.code === 'book_in_review' ? 'book_in_review' : 'book_rate_limited'));
+      }
+      if (answer.kind === 'rejected') return err(appError('book_rejected', new Error(answer.code)));
+      const book = answer.book;
       const saved = await writeStatus(book.id, status);
       if (!saved.ok) return saved;
       emitTableChange('books');
-      // Its photo last: only for the Reader's own pending Libro (an existing one keeps its cover).
-      let coverFailed = false;
+      // Its photo last, only for the Reader's own pending Libro (an existing one keeps its cover):
+      // uploaded, then the Libro is sent again so its cover_url points to it.
+      let coverFailed = cover !== null;
       if (cover && book.moderationStatus === 'pending' && book.createdBy === user) {
         const uploaded = await upload(book.id, cover);
-        coverFailed = !uploaded.ok || uploaded.value !== 'uploaded';
-        if (!coverFailed) emitTableChange('books');
+        if (uploaded.ok && uploaded.value === 'uploaded') {
+          const linked = await submit({ ...request, coverUploaded: true });
+          coverFailed = !linked.ok || linked.value.kind !== 'accepted';
+          if (!coverFailed) emitTableChange('books');
+        }
       }
       return ok({ ...saved.value, bookId: book.id, coverFailed });
     },

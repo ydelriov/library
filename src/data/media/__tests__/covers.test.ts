@@ -36,7 +36,7 @@ describe('coverResize', () => {
     expect(coverResize(4000, 3000)).toEqual({ width: COVER_MAX_SIDE });
     expect(coverResize(3000, 4000)).toEqual({ height: COVER_MAX_SIDE });
     expect(coverResize(800, 1024)).toBeNull();
-    expect(coverResize(0, 0)).toBeNull();
+    expect(coverResize(0, 0)).toEqual({ width: COVER_MAX_SIDE });
   });
 });
 

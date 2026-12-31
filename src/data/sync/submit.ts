@@ -22,14 +22,21 @@ export interface SubmitRequest {
   publisher: string | null;
   pageCount: number | null;
   hasCover: boolean;
+  /** Sent again after its photo is in the `covers` bucket: the Libro then takes its `cover_url`. */
+  coverUploaded?: boolean;
 }
 
 /**
  * What book-submit answered: `accepted` (the Libro is in the Catálogo: created now, or the existing
- * one with that ISBN, untouched, which may not be the Reader's) or `rejected` (permanent: invalid
- * data, an ISBN whose Libro the Reader may not read, an id taken), with the function's code.
+ * one with that ISBN, untouched, which may not be the Reader's), `waiting` (not now, not for good:
+ * `book_in_review`, another Reader's pending Libro has that ISBN; `rate_limited`, too many new
+ * Libros today; tried again on the next launch) or `rejected` (permanent: invalid data, an ISBN
+ * whose Libro the Reader may not read, an id taken), with the function's code.
  */
-export type SubmitResponse = { kind: 'accepted'; book: CatalogBook } | { kind: 'rejected'; code: string };
+export type SubmitResponse =
+  | { kind: 'accepted'; book: CatalogBook }
+  | { kind: 'waiting'; code: 'book_in_review' | 'rate_limited' }
+  | { kind: 'rejected'; code: string };
 
 /** Sends one Libro to book-submit. Injectable in tests. */
 export type SubmitBook = (request: SubmitRequest) => Promise<Result<SubmitResponse>>;
@@ -115,10 +122,10 @@ async function errorCode(error: unknown): Promise<string> {
 
 /**
  * Sends a Libro created by hand to the `book-submit` Edge Function (Historia 2.9). Never throws.
- * Permanent answers (400, 409, 422) come back as `rejected` with the function's code; the errors
- * are the transient ones the engine retries: `sync_network` (no connection, no answer in time),
- * `sync_session` (401: the Reader must sign in again) and `sync_unknown` (5xx, an unexpected
- * answer).
+ * 409 `book_in_review` and 429 come back as `waiting`; any other 4xx (but 401 and 408) as
+ * `rejected` (permanent) with the function's code. The errors are the transient ones the engine
+ * retries: `sync_network` (no connection, no answer in time, 408), `sync_session` (401: the Reader
+ * must sign in again) and `sync_unknown` (5xx, an unexpected answer).
  */
 export const submitBook: SubmitBook = async (request) => {
   const supabase = getSupabase();
@@ -139,8 +146,11 @@ export const submitBook: SubmitBook = async (request) => {
     if (name === 'FunctionsFetchError') return err(appError('sync_network', error));
     const status = (error as { context?: { status?: unknown } }).context?.status;
     if (status === 401) return err(appError('sync_session', error));
-    if (status === 400 || status === 409 || status === 422) {
-      return ok({ kind: 'rejected', code: await errorCode(error) });
+    if (status === 408) return err(appError('sync_network', error));
+    if (status === 429) return ok({ kind: 'waiting', code: 'rate_limited' });
+    if (typeof status === 'number' && status >= 400 && status < 500) {
+      const code = await errorCode(error);
+      return ok(code === 'book_in_review' ? { kind: 'waiting', code } : { kind: 'rejected', code });
     }
     return err(appError('sync_unknown', error));
   }

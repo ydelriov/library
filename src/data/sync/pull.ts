@@ -164,12 +164,20 @@ async function writeCursor(db: Database, table: string, cursor: number): Promise
 /**
  * The Libros the Reader's local `user_books` reference without a local copy: the ones a page
  * brought now, and any left behind by an earlier download (the Libro did not arrive). A Libro
- * whose copy exists is never asked again, even without authors. A plain read.
+ * whose copy exists is never asked again, even without authors, unless it is still pending in the
+ * Catálogo (Historia 2.9: once reviewed, its new moderation replaces the local one), and it already
+ * reached the Catálogo (no submit waiting here). A plain read.
  */
 async function missingBooks(db: Database, userId: string): Promise<string[]> {
   const rows = await db.getAllAsync<{ book_id: string }>(
     `SELECT DISTINCT ub.book_id FROM user_books ub
-     WHERE ub.user_id = ? AND NOT EXISTS (SELECT 1 FROM books b WHERE b.id = ub.book_id)
+     WHERE ub.user_id = ? AND (
+       NOT EXISTS (SELECT 1 FROM books b WHERE b.id = ub.book_id)
+       OR EXISTS (
+         SELECT 1 FROM books b
+         WHERE b.id = ub.book_id AND b.moderation_status = 'pending' AND b.submit_state IS NULL
+           AND NOT EXISTS (SELECT 1 FROM outbox o WHERE o."table" = 'books' AND o.row_id = b.id)
+           AND NOT EXISTS (SELECT 1 FROM outbox_dead o WHERE o."table" = 'books' AND o.row_id = b.id)))
      ORDER BY ub.book_id`,
     [userId],
   );

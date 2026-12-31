@@ -66,7 +66,7 @@ function fake(existing: SubmittedBookRow[] = [], overrides: Partial<HandlerDeps>
       }
       if (!book.isbn13 && found.created_by !== userId) return Promise.resolve({ status: 'id_taken' });
       if (found.moderation_status !== 'approved' && found.created_by !== userId) {
-        return Promise.resolve({ status: 'hidden' });
+        return Promise.resolve({ status: found.moderation_status === 'pending' ? 'in_review' : 'hidden' });
       }
       return Promise.resolve({ status: 'stored', book: found });
     },
@@ -176,14 +176,28 @@ Deno.test('an ISBN already in the Catálogo returns the existing Libro untouched
   assert.equal(f.table.get(BOOK_ID)?.title, 'Ya estaba');
 });
 
-Deno.test('another Reader’s pending Libro with that ISBN: 409, nothing about it revealed', async () => {
+Deno.test('another Reader’s pending Libro with that ISBN: 409 book_in_review, nothing about it revealed', async () => {
   const hidden = row({ title: 'Pendiente ajeno', moderation_status: 'pending', created_by: OTHER_ID });
   const f = fake([hidden]);
   const response = await createHandler(f.deps)(request());
   assert.equal(response.status, 409);
   const answer = await response.json();
-  assert.deepEqual(answer, { error: 'book_unavailable' });
+  assert.deepEqual(answer, { error: 'book_in_review' });
   assert.equal(JSON.stringify(answer).includes('Pendiente ajeno'), false);
+});
+
+Deno.test('another Reader’s rejected Libro with that ISBN: 409 book_unavailable (permanent)', async () => {
+  const f = fake([row({ moderation_status: 'rejected', created_by: OTHER_ID })]);
+  const response = await createHandler(f.deps)(request());
+  assert.equal(response.status, 409);
+  assert.deepEqual(await response.json(), { error: 'book_unavailable' });
+});
+
+Deno.test('30 new pending Libros in a day: 429 rate_limited', async () => {
+  const f = fake([], { submitBook: () => Promise.resolve({ status: 'rate_limited' }) });
+  const response = await createHandler(f.deps)(request());
+  assert.equal(response.status, 429);
+  assert.deepEqual(await response.json(), { error: 'rate_limited' });
 });
 
 Deno.test('without ISBN, an id that is another Reader’s Libro: 409 id_taken', async () => {
@@ -194,12 +208,21 @@ Deno.test('without ISBN, an id that is another Reader’s Libro: 409 id_taken', 
   assert.deepEqual(await response.json(), { error: 'id_taken' });
 });
 
-Deno.test('with a photo, cover_url points to covers/<id>.jpg', async () => {
+Deno.test('cover_url only once the photo is uploaded: covers/<id>.jpg', async () => {
   const f = fake();
-  const response = await createHandler(f.deps)(request({ body: body({ hasCover: true }) }));
-  const { book } = await response.json();
-  assert.equal(book.coverUrl, `${SUPABASE_URL}/storage/v1/object/authenticated/covers/${BOOK_ID}.jpg`);
-  assert.equal(f.calls[0].book.coverUrl, book.coverUrl);
+  const handler = createHandler(f.deps);
+  await handler(request({ body: body({ hasCover: true }) }));
+  assert.equal(f.calls[0].book.coverUrl, null);
+  await handler(request({ body: body({ hasCover: true, coverUploaded: true }) }));
+  assert.equal(f.calls[1].book.coverUrl, `${SUPABASE_URL}/storage/v1/object/authenticated/covers/${BOOK_ID}.jpg`);
+});
+
+Deno.test('a project URL that is not https (local stack): no cover_url even once uploaded', async () => {
+  const f = fake([], { coverUrlFor: (bookId) => coverObjectUrl('http://kong:8000', bookId) });
+  const response = await createHandler(f.deps)(request({ body: body({ coverUploaded: true }) }));
+  assert.equal(response.status, 200);
+  assert.equal(f.calls[0].book.coverUrl, null);
+  assert.equal((await response.json()).book.coverUrl, null);
 });
 
 for (const [name, overrides, field] of [
@@ -217,6 +240,7 @@ for (const [name, overrides, field] of [
   ['a year out of range', { publishedYear: 999 }, 'publishedYear'],
   ['an invalid ISBN', { isbn: '978-628-764-10-0' }, 'isbn'],
   ['hasCover that is not a boolean', { hasCover: 'yes' }, 'hasCover'],
+  ['coverUploaded that is not a boolean', { coverUploaded: 1 }, 'coverUploaded'],
 ] as const) {
   Deno.test(`400 with ${name}: nothing stored`, async () => {
     const f = fake();

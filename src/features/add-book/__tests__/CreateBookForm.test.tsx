@@ -113,14 +113,21 @@ describe('CreateBookForm', () => {
     mockCreate.mockResolvedValue(ok({ userBookId: 'r', change: 'created', bookId: 'b', coverFailed: false }));
     await render('978-628-7641-01-3');
     await type('Título (obligatorio)', '  Cartas a un joven ');
-    await type('Autor (obligatorio)', 'Ana Pérez');
+    await type('Autores (obligatorio)', 'Ana Pérez');
     await type('Páginas', '210');
     await press('Elegir foto');
     expect(mockPick).toHaveBeenCalledWith('library');
     await press('Tengo');
     await press('Guardar');
     expect(mockCreate).toHaveBeenCalledWith(
-      { title: 'Cartas a un joven', authors: ['Ana Pérez'], publisher: null, isbn13: '9786287641013', pageCount: 210 },
+      {
+        title: 'Cartas a un joven',
+        authors: ['Ana Pérez'],
+        publisher: null,
+        isbn13: '9786287641013',
+        pageCount: 210,
+        id: expect.stringMatching(/^[0-9a-f-]{36}$/),
+      },
       'own',
       'data:image/jpeg;base64,/9j/',
     );
@@ -135,12 +142,55 @@ describe('CreateBookForm', () => {
     mockNetwork.mode = 'online';
     await render();
     await type('Título (obligatorio)', 'Cartas');
-    await type('Autor (obligatorio)', 'Ana');
+    await type('Autores (obligatorio)', 'Ana');
     await press('Guardar');
     expect(texts()).toContain('No hay conexión. Revisa tu internet e inténtalo de nuevo.');
     expect(input('Título (obligatorio)').props.value).toBe('Cartas');
     await press('Reintentar');
     expect(onSaved).toHaveBeenCalled();
+  });
+
+  it('says when the photo was not uploaded (or not used), and the Libro is saved', async () => {
+    mockPick.mockResolvedValue(ok('data:image/jpeg;base64,/9j/'));
+    mockCreate.mockResolvedValue(ok({ userBookId: 'r', change: 'created', bookId: 'b', coverFailed: true }));
+    await render();
+    await type('Título (obligatorio)', 'Cartas');
+    await type('Autores (obligatorio)', 'Ana');
+    await press('Elegir foto');
+    await press('Guardar');
+    expect(mockShowToast).toHaveBeenCalledWith(
+      'Guardado en Quiero, sin la foto de portada: no pudimos subirla o el libro ya tenía la suya.',
+      'Quiero',
+    );
+    expect(onSaved).toHaveBeenCalled();
+  });
+
+  it('takes several authors in one field and shows them; a retry keeps the same id', async () => {
+    mockCreate.mockResolvedValueOnce(err(appError('sync_network'))).mockResolvedValueOnce(
+      ok({ userBookId: 'r', change: 'created', bookId: 'b', coverFailed: false }),
+    );
+    await render();
+    await type('Título (obligatorio)', 'Cartas');
+    await type('Autores (obligatorio)', 'Ana Pérez, Luis Gómez y Marta Ruiz');
+    expect(texts()).toContain('Autores: Ana Pérez · Luis Gómez · Marta Ruiz');
+    await press('Guardar');
+    await press('Reintentar');
+    expect(mockCreate.mock.calls[0][0].authors).toEqual(['Ana Pérez', 'Luis Gómez', 'Marta Ruiz']);
+    expect(mockCreate.mock.calls[1][0].id).toBe(mockCreate.mock.calls[0][0].id);
+  });
+
+  it('Guardar waits while the photo is being prepared', async () => {
+    let done: (value: unknown) => void = () => {};
+    mockPick.mockReturnValue(new Promise((resolve) => (done = resolve)));
+    await render();
+    await type('Título (obligatorio)', 'Cartas');
+    await type('Autores (obligatorio)', 'Ana');
+    await press('Elegir foto');
+    expect(pressable('Guardar').props.accessibilityState).toMatchObject({ disabled: true });
+    await press('Guardar');
+    expect(mockCreate).not.toHaveBeenCalled();
+    await act(async () => done(ok(null)));
+    expect(pressable('Guardar').props.accessibilityState).toMatchObject({ disabled: false });
   });
 
   it('online only without connection: Guardar is disabled with its reason', async () => {

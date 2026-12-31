@@ -12,10 +12,11 @@ export type CoverPhotoSource = 'library' | 'camera';
 
 /**
  * The size to resize a photo to so that its longest side is at most COVER_MAX_SIDE, keeping its
- * proportions; null when it is already small enough (or its size is unknown).
+ * proportions; null when it is already small enough. An unknown size (not positive) is bounded
+ * too: COVER_MAX_SIDE on its width.
  */
 export function coverResize(width: number, height: number): { width: number } | { height: number } | null {
-  if (!(width > 0) || !(height > 0)) return null;
+  if (!(width > 0) || !(height > 0)) return { width: COVER_MAX_SIDE };
   if (Math.max(width, height) <= COVER_MAX_SIDE) return null;
   return width >= height ? { width: COVER_MAX_SIDE } : { height: COVER_MAX_SIDE };
 }
@@ -39,11 +40,10 @@ export async function pickCoverPhoto(source: CoverPhotoSource): Promise<Result<s
         ? await ImagePicker.launchCameraAsync(options)
         : await ImagePicker.launchImageLibraryAsync(options);
     if (picked.canceled || !picked.assets?.[0]) return ok(null);
-    const asset = picked.assets[0];
-    const context = ImageManipulator.manipulate(asset.uri);
-    const size = coverResize(asset.width, asset.height);
-    if (size) context.resize(size);
-    const image = await context.renderAsync();
+    // The real size, read from the image itself (the picker's may be missing or wrong).
+    let image = await ImageManipulator.manipulate(picked.assets[0].uri).renderAsync();
+    const size = coverResize(image.width, image.height);
+    if (size) image = await ImageManipulator.manipulate(image).resize(size).renderAsync();
     const saved = await image.saveAsync({ format: SaveFormat.JPEG, compress: COVER_QUALITY, base64: true });
     if (!saved.base64) return err(appError('cover_failed', new Error('No image data')));
     return ok(`data:image/jpeg;base64,${saved.base64}`);

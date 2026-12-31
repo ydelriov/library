@@ -28,6 +28,8 @@ export const APP_ERROR_CODES = [
   'account_deleted',
   'library_row_missing',
   'book_rejected',
+  'book_in_review',
+  'book_rate_limited',
   'cover_permission',
   'cover_failed',
 ] as const;
