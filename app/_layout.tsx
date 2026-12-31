@@ -1,6 +1,6 @@
 import '@/i18n';
 
-import { SplashScreen, Stack } from 'expo-router';
+import { DarkTheme, DefaultTheme, SplashScreen, Stack, ThemeProvider } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 
@@ -8,20 +8,31 @@ import { useDatabaseState } from '@/data/hooks/use-database-mode';
 import { useOnboarding } from '@/data/hooks/use-onboarding';
 import { useSession } from '@/data/hooks/use-session';
 import { TabLockedScreen } from '@/features/session/TabLockedScreen';
+import { useReducedMotion } from '@/ui/accessibility';
+import { useAppFonts } from '@/ui/fonts';
+import { useTheme } from '@/ui/theme';
+import { TypographyProvider } from '@/ui/typography';
 
-// Keep the splash screen until the stored session (and the Reader's consent) has been read.
+// Keep the splash screen until the fonts, the stored session and the Reader's consent are read.
 void SplashScreen.preventAutoHideAsync();
 
 export default function RootLayout() {
   const session = useSession();
   const signedIn = session.status === 'signedIn';
   const onboarding = useOnboarding(session.status === 'signedIn' ? session.userId : null);
-  const loading = session.status === 'loading' || (signedIn && onboarding.status === 'loading');
+  // Literata and Nunito; if they fail, the app goes on with the system font.
+  const fonts = useAppFonts();
+  const loading =
+    fonts === 'loading' ||
+    session.status === 'loading' ||
+    (signedIn && onboarding.status === 'loading');
   const onboarded = signedIn && onboarding.status === 'done';
   const database = useDatabaseState();
   // Web: another tab owns this Reader's local database; this one shows a notice and opens nothing.
   const tabLocked =
     signedIn && database.mode === 'locked' && database.userId === session.userId;
+  const { dark, colors } = useTheme();
+  const reducedMotion = useReducedMotion();
 
   useEffect(() => {
     if (!loading) void SplashScreen.hideAsync();
@@ -29,35 +40,55 @@ export default function RootLayout() {
 
   if (loading) return null;
 
-  if (tabLocked) {
-    return (
-      <>
-        <TabLockedScreen onReload={() => globalThis.location?.reload()} />
-        <StatusBar style="auto" />
-      </>
-    );
-  }
+  // Navigation surfaces (scene and card backgrounds) in the Readi palette, light or dark.
+  const base = dark ? DarkTheme : DefaultTheme;
+  const navigationTheme = {
+    ...base,
+    colors: {
+      ...base.colors,
+      primary: colors.accent,
+      background: colors.background,
+      card: colors.tabBarBg,
+      text: colors.ink,
+      border: colors.border,
+      notification: colors.error,
+    },
+  };
 
   return (
-    <>
-      <Stack screenOptions={{ headerShown: false }}>
-        <Stack.Protected guard={onboarded}>
-          <Stack.Screen name="index" />
-          <Stack.Screen name="profile" />
-        </Stack.Protected>
-        {/* Historia 1.6: signed in without a registered consent, nothing else is reachable. */}
-        <Stack.Protected guard={signedIn && !onboarded}>
-          <Stack.Screen name="onboarding" />
-        </Stack.Protected>
-        <Stack.Protected guard={!signedIn}>
-          <Stack.Screen name="sign-in" />
-        </Stack.Protected>
-        {/* Web sign-in return (Historia 1.5): reachable signed in or out. */}
-        <Stack.Screen name="auth-callback" />
-        {/* Privacy policy: readable signed in or out (onboarding, Perfil, /privacidad on the web). */}
-        <Stack.Screen name="privacidad" />
-      </Stack>
-      <StatusBar style="auto" />
-    </>
+    <TypographyProvider fonts={fonts}>
+      <ThemeProvider value={navigationTheme}>
+        {tabLocked ? (
+          <TabLockedScreen onReload={() => globalThis.location?.reload()} />
+        ) : (
+          <Stack screenOptions={{ headerShown: false }}>
+            <Stack.Protected guard={onboarded}>
+              {/* Leyendo · Biblioteca · Descubrir · Perfil, with the bottom bar or the side rail. */}
+              <Stack.Screen name="(tabs)" />
+              {/* Agregar is a modal flow over the tabs; closing it returns to the tab it came from. */}
+              <Stack.Screen
+                name="agregar"
+                options={{ presentation: 'modal', animation: reducedMotion ? 'none' : 'default' }}
+              />
+              {/* Old address of Perfil (Épica 1): redirects to the /perfil tab. Guarded, so a signed-out
+                  visit falls back to the entry like any other screen. */}
+              <Stack.Screen name="profile" />
+            </Stack.Protected>
+            {/* Historia 1.6: signed in without a registered consent, nothing else is reachable. */}
+            <Stack.Protected guard={signedIn && !onboarded}>
+              <Stack.Screen name="onboarding" />
+            </Stack.Protected>
+            <Stack.Protected guard={!signedIn}>
+              <Stack.Screen name="sign-in" />
+            </Stack.Protected>
+            {/* Web sign-in return (Historia 1.5): reachable signed in or out. */}
+            <Stack.Screen name="auth-callback" />
+            {/* Privacy policy: readable signed in or out (onboarding, Perfil, /privacidad on the web). */}
+            <Stack.Screen name="privacidad" />
+          </Stack>
+        )}
+        <StatusBar style="auto" />
+      </ThemeProvider>
+    </TypographyProvider>
   );
 }

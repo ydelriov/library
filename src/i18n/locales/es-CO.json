@@ -1,32 +1,37 @@
 {
-  "welcome": {
-    "title": "Biblioteca",
-    "greeting": {
-      "morning": "Buenos días",
-      "afternoon": "Buenas tardes",
-      "evening": "Buenas noches"
-    },
-    "body": "Tu biblioteca personal, siempre contigo. Muy pronto podrás guardar y organizar tus libros aquí."
+  "brand": {
+    "name": "Readi"
+  },
+  "nav": {
+    "label": "Navegación principal",
+    "skipToContent": "Saltar al contenido",
+    "leyendo": "Leyendo",
+    "biblioteca": "Biblioteca",
+    "agregar": "Agregar",
+    "agregarHint": "Abre Agregar para sumar un libro a tu Biblioteca",
+    "descubrir": "Descubrir",
+    "perfil": "Perfil",
+    "documentTitle": "{{screen}} · Readi"
   },
   "signIn": {
-    "title": "Biblioteca",
+    "title": "Entra a Readi",
     "body": "Entra para guardar y organizar tus libros.",
     "google": "Continuar con Google",
     "googleHint": "Te lleva a Google para elegir tu cuenta",
     "apple": "Continuar con Apple",
     "appleHint": "Te lleva a Apple para iniciar sesión",
     "loading": "Entrando…",
-    "retry": "Reintentar"
+    "retry": "Reintentar",
+    "documentScreen": "Entrar"
   },
   "authCallback": {
-    "loading": "Terminando de iniciar sesión…"
+    "loading": "Terminando de iniciar sesión…",
+    "documentScreen": "Entrando"
   },
   "home": {
     "signOut": "Cerrar sesión",
     "signOutHint": "Sales de tu cuenta en este dispositivo",
-    "signingOut": "Cerrando sesión…",
-    "profile": "Perfil",
-    "profileHint": "Abre tu perfil: política de privacidad, contacto y cerrar sesión"
+    "signingOut": "Cerrando sesión…"
   },
   "onboarding": {
     "title": "Antes de empezar",
@@ -48,8 +53,6 @@
   },
   "profile": {
     "title": "Perfil",
-    "back": "Volver",
-    "backHint": "Vuelve al inicio",
     "countryTitle": "Tu país",
     "countryLoading": "Cargando…",
     "countryUnavailable": "No pudimos cargar tu país. Revisa tu conexión.",
@@ -70,10 +73,10 @@
     "backHint": "Vuelve a la pantalla anterior",
     "version": "Versión {{version}}",
     "draftNotice": "Borrador: esta política está pendiente de revisión legal y puede cambiar antes del lanzamiento. Te avisaremos de cualquier cambio.",
-    "intro": "Esta política explica cómo Biblioteca trata tus datos personales, conforme a la Ley 1581 de 2012 de Colombia y sus decretos reglamentarios.",
+    "intro": "Esta política explica cómo Readi trata tus datos personales, conforme a la Ley 1581 de 2012 de Colombia y sus decretos reglamentarios.",
     "controller": {
       "title": "Responsable del tratamiento",
-      "body": "El responsable es quien publica Biblioteca. Para cualquier consulta o reclamo sobre tus datos puedes escribir a: {{contact}}."
+      "body": "El responsable es quien publica Readi. Para cualquier consulta o reclamo sobre tus datos puedes escribir a: {{contact}}."
     },
     "data": {
       "title": "Datos que tratamos",
@@ -151,9 +154,34 @@
     "profile_unknown": "No pudimos cargar tu perfil. Inténtalo de nuevo."
   },
   "tabLocked": {
-    "title": "La app ya está abierta en otra pestaña",
-    "body": "Para cuidar tus datos, la app solo puede usarse en una pestaña a la vez. Cierra la otra pestaña y recarga esta.",
+    "title": "Readi ya está abierta en otra pestaña",
+    "body": "Para cuidar tus datos, Readi solo puede usarse en una pestaña a la vez. Cierra la otra pestaña y toca Recargar.",
     "reload": "Recargar",
     "reloadHint": "Vuelve a cargar esta pestaña"
+  },
+  "leyendo": {
+    "title": "Leyendo",
+    "emptyTitle": "Aún no estás leyendo nada.",
+    "emptyBody": "Elige tu próximo libro y agrégalo a tu Biblioteca.",
+    "add": "Agregar un libro",
+    "addHint": "Abre Agregar"
+  },
+  "biblioteca": {
+    "title": "Biblioteca",
+    "emptyTitle": "Tu Biblioteca está vacía.",
+    "emptyBody": "Los libros que agregues aparecen aquí, con su Estado.",
+    "add": "Agregar un libro",
+    "addHint": "Abre Agregar"
+  },
+  "descubrir": {
+    "title": "Descubrir",
+    "soonTitle": "Pronto",
+    "soonBody": "Aquí verás las novedades de tus autores, las listas de Readi, lo más guardado en Colombia y las novedades y eventos de librerías."
+  },
+  "agregar": {
+    "title": "Agregar un libro",
+    "body": "Muy pronto podrás escanear el código, buscar o crear un libro aquí.",
+    "close": "Cerrar",
+    "closeHint": "Vuelve a donde estabas"
   }
 }

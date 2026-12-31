@@ -1,16 +1,48 @@
 import type { ReactNode } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, type Edge } from 'react-native-safe-area-context';
 
+import { useWideLayout } from './layout';
+import { SKIP_TARGET_PROPS } from './navigation/SkipLink';
 import { useColors } from './theme';
+import { spacing } from './tokens';
 
-/** Scrollable screen with a readable centered column on wide screens (web, tablets). */
-export function Screen({ children, centered = false }: { children: ReactNode; centered?: boolean }) {
+export interface ScreenProps {
+  children: ReactNode;
+  /** Centers the content vertically (entry, short states). */
+  centered?: boolean;
+  /**
+   * Column width on wide screens: `text` (forms and reading, ≤ 480) or `content` (the rest of the
+   * screens, ≤ 560). Default `text`.
+   */
+  width?: 'text' | 'content';
+  /** Inside the navigation (a tab): below 1024 px the bottom bar handles the bottom safe area. */
+  inTabs?: boolean;
+}
+
+const ALL_EDGES: Edge[] = ['top', 'right', 'bottom', 'left'];
+const TAB_EDGES: Edge[] = ['top', 'right', 'left'];
+
+/** Scrollable screen on `background`, one centered column with the phone margin (20). */
+export function Screen({ children, centered = false, width = 'text', inTabs = false }: ScreenProps) {
   const colors = useColors();
+  // The bottom bar handles the bottom safe area; the side rail (from 1024 px) does not.
+  const wide = useWideLayout();
   return (
-    <SafeAreaView style={[styles.safeArea, { backgroundColor: colors.background }]}>
+    <SafeAreaView
+      edges={inTabs && !wide ? TAB_EDGES : ALL_EDGES}
+      style={[styles.safeArea, { backgroundColor: colors.background }]}
+    >
       <ScrollView contentContainerStyle={[styles.content, centered ? styles.centered : null]}>
-        <View style={styles.column}>{children}</View>
+        <View
+          {...(inTabs ? SKIP_TARGET_PROPS : {})}
+          style={[
+            styles.column,
+            { maxWidth: width === 'text' ? spacing['column-max'] : spacing['column-content-max'] },
+          ]}
+        >
+          {children}
+        </View>
       </ScrollView>
     </SafeAreaView>
   );
@@ -18,7 +50,11 @@ export function Screen({ children, centered = false }: { children: ReactNode; ce
 
 const styles = StyleSheet.create({
   safeArea: { flex: 1 },
-  content: { flexGrow: 1, padding: 24 },
+  content: {
+    flexGrow: 1,
+    paddingHorizontal: spacing['screen-margin'],
+    paddingVertical: spacing['6'],
+  },
   centered: { justifyContent: 'center' },
-  column: { width: '100%', maxWidth: 480, alignSelf: 'center', gap: 16 },
+  column: { width: '100%', alignSelf: 'center', gap: spacing['4'] },
 });

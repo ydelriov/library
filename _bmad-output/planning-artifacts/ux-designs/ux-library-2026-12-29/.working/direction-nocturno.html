@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dirección D · Nocturno</title>
+<style>
+/* DIRECCIÓN D — NOCTURNA / ACOGEDORA (lectura antes de dormir)
+   Noche        #14121A  (fondo)
+   Noche 2      #1F1C27  (superficies)
+   Noche 3      #2B2735  (bordes, pistas)
+   Ámbar        #F2A541  (primario / luz de lámpara; texto #14121A sobre él 9.4:1)
+   Ámbar suave  #F2A54126 (halos)
+   Crema        #F3EDE4  (texto principal, 15.8:1 sobre noche)
+   Lavanda gris #A8A1B5  (texto secundario, 7.4:1)
+   Rosa ciruela #D9738B  (racha / acento emocional)
+   Tipografía: sans del sistema para UI + serif del sistema para títulos de libros; números grandes y finos.
+   Densidad: media. Pensada para poca luz: sin blancos puros, sin azules fríos. Tendría modo claro "día" complementario. */
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:#0D0B12;color:#F3EDE4;padding:32px 20px}
+.serif{font-family:"Iowan Old Style",Georgia,serif}
+header.doc{max-width:1000px;margin:0 auto 28px}
+header.doc .tag{font-size:13px;font-weight:700;color:#F2A541;letter-spacing:.08em;text-transform:uppercase}
+header.doc h1{font-weight:600;font-size:38px;letter-spacing:-.02em;margin:6px 0 10px}
+header.doc p{max-width:680px;font-size:17px;line-height:1.6;color:#A8A1B5}
+.swatches{display:flex;gap:8px;margin-top:14px;flex-wrap:wrap}
+.sw{display:flex;align-items:center;gap:6px;font-size:12px;color:#A8A1B5}
+.sw i{width:22px;height:22px;border-radius:50%;border:1px solid #fff3;display:inline-block}
+.row{display:flex;gap:28px;flex-wrap:wrap;justify-content:center;max-width:1100px;margin:0 auto}
+.col{display:flex;flex-direction:column;align-items:center;gap:10px}
+.cap{font-size:13px;color:#A8A1B5;font-weight:600}
+.phone{width:300px;height:630px;border-radius:44px;background:#000;padding:10px;box-shadow:0 0 0 1px #2B2735,0 30px 60px #000a}
+.screen{width:100%;height:100%;border-radius:36px;background:radial-gradient(120% 60% at 50% 0%,#2A2030 0%,#14121A 60%);overflow:hidden;display:flex;flex-direction:column}
+.status{height:38px;padding-top:6px !important;display:flex;justify-content:space-between;align-items:center;padding:0 22px;font-size:12px;font-weight:600}
+.top{display:flex;justify-content:space-between;align-items:center;padding:6px 20px}
+.wordmark{font-family:"Iowan Old Style",Georgia,serif;font-size:21px}
+.wordmark em{font-style:normal;color:#F2A541;text-shadow:0 0 10px #F2A541aa}
+.flame{display:flex;align-items:center;gap:6px;font-size:13px;font-weight:700;color:#D9738B;background:#D9738B1f;padding:6px 11px;border-radius:99px}
+.content{padding:6px 20px;flex:1;display:flex;flex-direction:column}
+.greet{font-size:14px;color:#A8A1B5}
+.greet b{display:block;color:#F3EDE4;font-size:22px;font-weight:600;margin-top:2px}
+.glow{position:relative;margin:22px auto 16px}
+.glow:before{content:"";position:absolute;inset:-30px;background:radial-gradient(circle,#F2A54140 0%,transparent 65%)}
+.cover{position:relative;width:156px;height:232px;border-radius:4px 10px 10px 4px;padding:18px 14px;display:flex;flex-direction:column;justify-content:space-between;box-shadow:inset 5px 0 0 #0003,0 20px 40px #000c}
+.c-olv{background:linear-gradient(200deg,#3C5A7A 0%,#1E2E44 70%);color:#F3EDE4}
+.cover .t{font-family:"Iowan Old Style",Georgia,serif;font-size:21px;line-height:1.15}
+.cover .a{font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:#F2A541}
+.cover .moon{width:34px;height:34px;border-radius:50%;box-shadow:-8px 4px 0 0 #F3EDE4;margin-left:auto}
+.bk{text-align:center}
+.bk b{font-family:"Iowan Old Style",Georgia,serif;font-weight:400;font-size:23px;display:block}
+.bk span{font-size:14px;color:#A8A1B5}
+.meta{display:flex;justify-content:center;gap:16px;margin-top:12px;font-size:13px;color:#A8A1B5}
+.meta b{color:#F3EDE4}
+.btn{display:block;text-align:center;background:#F2A541;color:#14121A;font-weight:700;font-size:17px;padding:16px;border-radius:18px;margin-top:auto;margin-bottom:8px;box-shadow:0 10px 30px #F2A54155}
+.btn.sec{background:#1F1C27;color:#F3EDE4;border:1px solid #2B2735;box-shadow:none}
+.tabs{display:flex;justify-content:space-around;padding:12px 0 18px;font-size:11px;color:#A8A1B5;border-top:1px solid #2B2735;background:#14121Acc}
+.tabs .on{color:#F2A541;font-weight:700}
+/* temporizador */
+.tm{background:#0D0B12}
+.tm .content{align-items:center;text-align:center}
+.tm .book{margin-top:20px;font-family:"Iowan Old Style",Georgia,serif;font-size:18px}
+.tm .sub{font-size:13px;color:#A8A1B5;margin-top:4px}
+.arc{width:236px;height:236px;border-radius:50%;margin:34px 0 0;background:conic-gradient(#F2A541 0 61%,#2B2735 61% 100%);display:flex;align-items:center;justify-content:center;box-shadow:0 0 60px #F2A54133}
+.arc div{width:220px;height:220px;border-radius:50%;background:#0D0B12;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.arc .time{font-size:58px;font-weight:200;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.arc .l{font-size:12px;color:#A8A1B5;margin-top:2px}
+.quiet{margin-top:22px;font-size:13px;color:#A8A1B5;display:flex;align-items:center;gap:8px;background:#1F1C27;padding:8px 14px;border-radius:99px}
+.cr{display:flex;gap:14px;margin-top:auto;margin-bottom:26px;width:100%}
+.cr a{flex:1;padding:16px;border-radius:18px;font-weight:700;font-size:16px;text-align:center}
+.cr .pa{background:#1F1C27;border:1px solid #2B2735;color:#F3EDE4}
+.cr .fi{background:#F2A541;color:#14121A}
+/* vacío */
+.lamp{width:120px;height:120px;border-radius:50%;margin:60px auto 26px;background:radial-gradient(circle,#F2A54155 0%,#F2A54111 50%,transparent 70%);display:flex;align-items:center;justify-content:center}
+.lamp i{width:74px;height:104px;border:1.5px dashed #F2A541;border-radius:4px 8px 8px 4px;display:flex;align-items:center;justify-content:center;font-style:normal;color:#F2A541;font-size:30px}
+.ec{text-align:center}
+.ec h3{font-family:"Iowan Old Style",Georgia,serif;font-weight:400;font-size:25px}
+.ec p{font-size:15px;line-height:1.5;color:#A8A1B5;margin-top:10px}
+</style>
+</head>
+<body>
+<header class="doc">
+  <div class="tag">Dirección D</div>
+  <h1>Nocturno · “Luz de lámpara”</h1>
+  <p>Pensada para el momento real de uso: leer antes de dormir. Fondo oscuro cálido, acento ámbar como una lámpara de mesa y títulos de libros en serif; se siente acogedor y moderno a la vez, como las apps de bienestar. Contrastes altos sin blancos puros para no encandilar; tendría un modo claro equivalente para el día.</p>
+  <div class="swatches">
+    <span class="sw"><i style="background:#14121A"></i>#14121A Noche</span>
+    <span class="sw"><i style="background:#F2A541"></i>#F2A541 Ámbar</span>
+    <span class="sw"><i style="background:#F3EDE4"></i>#F3EDE4 Crema</span>
+    <span class="sw"><i style="background:#D9738B"></i>#D9738B Ciruela</span>
+    <span class="sw"><i style="background:#A8A1B5"></i>#A8A1B5 Lavanda gris</span>
+  </div>
+</header>
+
+<div class="row">
+  <div class="col"><div class="phone"><div class="screen">
+    <div class="status"><span>9:41 p. m.</span><span>●●● 100%</span></div>
+    <div class="top"><span class="wordmark">Read<em>i</em></span><span class="flame">● Racha 5</span></div>
+    <div class="content">
+      <div class="greet">Buenas noches, Yeison<b>Lo que estoy leyendo</b></div>
+      <div class="glow"><div class="cover c-olv"><div class="moon"></div><div><div class="t">El olvido que seremos</div><div class="a" style="margin-top:8px">Héctor Abad Faciolince</div></div></div></div>
+      <div class="bk"><b>El olvido que seremos</b><span>Héctor Abad Faciolince</span></div>
+      <div class="meta"><span>Pág. <b>142</b></span><span><b>47 %</b> leído</span><span>Meta <b>30 min</b></span></div>
+      <a class="btn">Empezar a leer</a>
+    </div>
+    <div class="tabs"><span class="on">Leyendo</span><span>Biblioteca</span><span>Listas</span><span>Estadísticas</span></div>
+  </div></div><div class="cap">Inicio · Lo que estoy leyendo</div></div>
+
+  <div class="col"><div class="phone"><div class="screen tm">
+    <div class="status"><span>9:58 p. m.</span><span>●●● 99%</span></div>
+    <div class="content">
+      <div class="book">El olvido que seremos</div>
+      <div class="sub">Sesión de lectura · empezaste en la pág. 124</div>
+      <div class="arc"><div><span class="time">18:24</span><span class="l">de 30 min de tu Meta</span></div></div>
+      <div class="quiet">☾ Pantalla atenuada · sin notificaciones</div>
+      <div class="cr"><a class="pa">Pausar</a><a class="fi">Terminar</a></div>
+    </div>
+  </div></div><div class="cap">Sesión de lectura activa (temporizador)</div></div>
+
+  <div class="col"><div class="phone"><div class="screen">
+    <div class="status"><span>9:41 p. m.</span><span>●●● 100%</span></div>
+    <div class="top"><span class="wordmark">Read<em>i</em></span><span class="flame" style="color:#A8A1B5;background:#2B2735">● Racha 0</span></div>
+    <div class="content">
+      <div class="lamp"><i>+</i></div>
+      <div class="ec"><h3>Aún no estás leyendo nada</h3><p>Elige tu próximo libro y deja la lámpara encendida para esta noche.</p></div>
+      <a class="btn">Agregar un libro</a>
+      <a class="btn sec">Escanear código ISBN</a>
+    </div>
+    <div class="tabs"><span class="on">Leyendo</span><span>Biblioteca</span><span>Listas</span><span>Estadísticas</span></div>
+  </div></div><div class="cap">Estado vacío</div></div>
+</div>
+</body>
+</html>

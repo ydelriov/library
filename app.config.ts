@@ -30,7 +30,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
 
   return {
     ...config,
-    name: config.name ?? 'Biblioteca',
+    name: config.name ?? 'Readi',
     slug: config.slug ?? 'library',
     plugins,
     experiments: baseUrl ? { ...config.experiments, baseUrl } : config.experiments,

@@ -1,8 +1,11 @@
 import { useTranslation } from 'react-i18next';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 
 import { COUNTRY_CODES, type CountryCode } from '@/domain/countries';
+import { Icon } from '@/ui/icons/Icon';
+import { Text } from '@/ui/Text';
 import { focusStyles, useColors, type FocusableState } from '@/ui/theme';
+import { rounded, spacing } from '@/ui/tokens';
 
 export interface CountryPickerProps {
   value: CountryCode;
@@ -13,7 +16,8 @@ export interface CountryPickerProps {
 /**
  * Accessible single choice (radio group) of the offered countries, Colombia first. Each option
  * announces its name and whether it is selected; on the web each one is reachable with Tab and
- * chosen with Enter or Space.
+ * chosen with Enter or Space. The chosen one has a tint, a 1.5 `accent` border (≥ 3:1) and a
+ * check, never color alone (DESIGN.md § Regla de la selección).
  */
 export function CountryPicker({ value, disabled = false, onChange }: CountryPickerProps) {
   const { t } = useTranslation();
@@ -37,20 +41,22 @@ export function CountryPicker({ value, disabled = false, onChange }: CountryPick
             style={({ pressed, focused }: FocusableState) => [
               styles.option,
               {
-                borderColor: selected ? colors.text : colors.border,
-                backgroundColor: selected ? colors.selected : colors.background,
-                opacity: pressed ? 0.7 : 1,
+                borderColor: selected ? colors.accent : colors.fieldBorder,
+                backgroundColor: selected ? colors.accentTint : colors.surface,
+                opacity: pressed ? 0.8 : 1,
               },
-              focused ? [focusStyles.ring, { outlineColor: colors.focus }] : null,
+              focused ? [focusStyles.ring, { outlineColor: colors.focusRing }] : null,
             ]}
           >
-            <View
-              style={[styles.radio, { borderColor: selected ? colors.text : colors.border }]}
-              importantForAccessibility="no-hide-descendants"
-            >
-              {selected ? <View style={[styles.dot, { backgroundColor: colors.text }]} /> : null}
+            <View style={styles.check} importantForAccessibility="no-hide-descendants">
+              {selected ? <Icon name="check" color={colors.accent} size={20} /> : null}
             </View>
-            <Text style={[styles.label, { color: colors.text }, selected ? styles.selected : null]}>
+            <Text
+              variant="body"
+              color={selected ? 'accent' : 'ink'}
+              weight={selected ? '700' : undefined}
+              style={styles.label}
+            >
               {name}
             </Text>
           </Pressable>
@@ -61,26 +67,17 @@ export function CountryPicker({ value, disabled = false, onChange }: CountryPick
 }
 
 const styles = StyleSheet.create({
-  group: { gap: 8 },
+  group: { gap: spacing['2'] },
   option: {
-    minHeight: 48,
-    borderWidth: 1,
-    borderRadius: 12,
-    paddingHorizontal: 16,
-    paddingVertical: 10,
+    minHeight: spacing['target-min'],
+    borderWidth: 1.5,
+    borderRadius: rounded.full,
+    paddingHorizontal: spacing['4'],
+    paddingVertical: spacing['2'],
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
+    gap: spacing['3'],
   },
-  radio: {
-    width: 22,
-    height: 22,
-    borderRadius: 11,
-    borderWidth: 2,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  dot: { width: 10, height: 10, borderRadius: 5 },
-  label: { fontSize: 17, flexShrink: 1 },
-  selected: { fontWeight: '600' },
+  check: { width: 20, height: 20, alignItems: 'center', justifyContent: 'center' },
+  label: { flexShrink: 1 },
 });

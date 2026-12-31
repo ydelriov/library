@@ -29,7 +29,7 @@
 # - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
 # - Retrospective appends its action items to action_items; the status view surfaces open ones
 generated: 12-16-2026 21:43
-last_updated: 12-29-2026 07:31
+last_updated: 12-31-2026 01:36
 project: library
 project_key: NOKEY
 tracking_system: file-system
@@ -45,17 +45,18 @@ development_status:
   1-7-base-local-por-lector: review
   epic-1-retrospective: optional
 
-  epic-2: backlog
-  2-1-consultar-un-libro-por-isbn-en-el-catálogo: backlog
-  2-2-guardar-un-libro-en-mi-biblioteca-con-un-estado: backlog
-  2-3-subir-mis-cambios-al-servidor: backlog
-  2-4-ver-mi-biblioteca-en-otro-teléfono: backlog
-  2-5-cerrar-sesión-sin-perder-cambios: backlog
-  2-6-filtrar-mi-biblioteca-y-cambiar-estados: backlog
-  2-7-ficha-del-libro: backlog
-  2-8-crear-un-libro-a-mano: backlog
-  2-9-escanear-el-isbn-con-la-cámara-solo-móvil: backlog
-  2-10-buscar-libros-por-título-o-autor: backlog
+  epic-2: in-progress
+  2-1-navegación-principal-y-design-system: review
+  2-2-consultar-un-libro-por-isbn-en-el-catálogo: backlog
+  2-3-guardar-un-libro-en-mi-biblioteca-con-un-estado: backlog
+  2-4-subir-mis-cambios-al-servidor: backlog
+  2-5-ver-mi-biblioteca-en-otro-teléfono: backlog
+  2-6-cerrar-sesión-sin-perder-cambios: backlog
+  2-7-filtrar-mi-biblioteca-y-cambiar-estados: backlog
+  2-8-ficha-del-libro: backlog
+  2-9-crear-un-libro-a-mano: backlog
+  2-10-escanear-el-isbn-con-la-cámara-solo-móvil: backlog
+  2-11-buscar-libros-por-título-o-autor: backlog
   epic-2-retrospective: optional
 
   epic-3: backlog
@@ -113,3 +114,10 @@ development_status:
   10-4-importar-desde-goodreads: backlog
   10-5-preparar-el-lanzamiento-público: backlog
   epic-10-retrospective: optional
+
+  epic-11: backlog
+  11-1-pestaña-descubrir-con-novedades-de-autores: backlog
+  11-2-listas-de-readi: backlog
+  11-3-lo-más-guardado-en-colombia: backlog
+  11-4-librerías-y-eventos: backlog
+  epic-11-retrospective: optional

@@ -79,7 +79,7 @@ function fakeSession(userId = 'smoke-user') {
  * the `accept-consent` Edge Function — `ok` (204, the profile then exists) or `offline`. All of them
  * can change mid-test.
  */
-async function newPage(width = 1440, options = {}) {
+async function newPage(width = 1440, options = {}, contextOptions = {}) {
   const auth = {
     authorize: 'code',
     token: 'session',
@@ -89,7 +89,7 @@ async function newPage(width = 1440, options = {}) {
     consent: 'ok',
     ...options,
   };
-  const context = await browser.newContext({ viewport: { width, height: 900 } });
+  const context = await browser.newContext({ viewport: { width, height: 900 }, ...contextOptions });
   const page = await context.newPage();
   await routeSupabase(page, auth);
   return { context, page, auth, ...page.requests };
@@ -209,9 +209,14 @@ async function seedSession(page, userId = 'smoke-user') {
   );
 }
 
-/** The home screen's link to Perfil: visible only signed in with the onboarding completed. */
+/** Perfil in the main navigation: visible only signed in with the onboarding completed. */
 function profileLink(page) {
   return page.getByRole('link', { name: 'Perfil' });
+}
+
+/** The main navigation (bottom bar below 1024 px, side rail from 1024 px). */
+function mainNavigation(page) {
+  return page.getByRole('navigation', { name: 'Navegación principal' });
 }
 
 /** Signs out from Perfil and waits for the sign-in screen. */
@@ -244,6 +249,8 @@ before(async () => {
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   assert.equal(build.status, 0, `expo export failed:\n${build.stdout}\n${build.stderr}`);
+  const lang = spawnSync('node', ['scripts/set-html-lang.mjs', OUT], { encoding: 'utf8' });
+  assert.equal(lang.status, 0, `set-html-lang failed:\n${lang.stderr}`);
 
   server = createWebServer({ dir: OUT });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -262,13 +269,32 @@ after(async () => {
 });
 
 describe('static export', () => {
+  it('declares Spanish as the page language on every route (WCAG 3.1.1)', () => {
+    for (const file of [
+      'index.html',
+      'sign-in.html',
+      'onboarding.html',
+      'biblioteca.html',
+      'descubrir.html',
+      'perfil.html',
+      'agregar.html',
+      'privacidad.html',
+    ]) {
+      const html = fs.readFileSync(path.join(OUT, file), 'utf8');
+      assert.match(html, /<html[^>]*\blang="es-CO"/, `${file} must declare lang="es-CO"`);
+    }
+  });
+
   it('writes one HTML file per route and copies _headers', () => {
     for (const file of [
       'index.html',
       'sign-in.html',
       'auth-callback.html',
       'onboarding.html',
-      'profile.html',
+      'biblioteca.html',
+      'descubrir.html',
+      'perfil.html',
+      'agregar.html',
       'privacidad.html',
       '_headers',
     ]) {
@@ -333,11 +359,11 @@ describe('served site', () => {
       assert.equal(await page.evaluate(() => globalThis.crossOriginIsolated), true);
       assert.equal(new URL(page.url()).pathname, '/sign-in');
 
-      // Both active (not the dimmed disabled color), no "coming soon" text, no message.
+      // Both active (`ink` pill, not the dimmed disabled color), no "coming soon" text, no message.
       for (const button of [google, apple]) {
         assert.equal(
           await button.evaluate((element) => getComputedStyle(element).backgroundColor),
-          'rgb(26, 26, 26)',
+          'rgb(29, 23, 41)',
         );
         assert.equal(await button.getAttribute('aria-disabled'), null);
       }
@@ -353,10 +379,11 @@ describe('served site', () => {
     const { context, page } = await newPage(1440);
     try {
       await page.goto(`${baseUrl}/sign-in`);
-      const heading = page.getByRole('heading', { name: 'Biblioteca' });
-      await heading.waitFor();
+      await page.getByRole('img', { name: 'Readi' }).waitFor();
+      const heading = page.getByRole('heading', { name: 'Entra a Readi' });
+      // The heading sits next to the wordmark, in the column.
       const box = await heading.evaluate((element) => {
-        const rect = element.parentElement.getBoundingClientRect();
+        const rect = element.parentElement.parentElement.getBoundingClientRect();
         return { left: rect.left, width: rect.width };
       });
       assert.ok(box.width <= 480 && box.width > 400, `column width ${box.width}`);
@@ -640,7 +667,7 @@ describe('onboarding with country and consent (Supabase simulated)', () => {
       assert.equal(profileRequests[0].searchParams.get('id'), 'eq.smoke-user');
 
       // No other screen is reachable.
-      for (const pathname of ['/', '/profile', '/sign-in']) {
+      for (const pathname of ['/', '/perfil', '/biblioteca', '/agregar', '/sign-in']) {
         await page.goto(`${baseUrl}${pathname}`);
         await page.getByRole('heading', { name: 'Antes de empezar' }).waitFor();
         assert.equal(new URL(page.url()).pathname, '/onboarding');
@@ -808,7 +835,7 @@ describe('onboarding with country and consent (Supabase simulated)', () => {
       await page.goto(`${baseUrl}/`);
       await profileLink(page).click();
       await page.getByRole('heading', { name: 'Perfil' }).waitFor();
-      assert.equal(new URL(page.url()).pathname, '/profile');
+      assert.equal(new URL(page.url()).pathname, '/perfil');
       await page.getByRole('link', { name: 'privacidad@example.com' }).waitFor();
       await page.getByRole('button', { name: 'Cerrar sesión' }).waitFor();
 
@@ -880,7 +907,7 @@ describe('onboarding with country and consent (Supabase simulated)', () => {
 
 const ONLINE_ONLY_NOTICE =
   'Sin modo sin conexión en este navegador: necesitas internet para usar la app.';
-const TAB_LOCKED_TITLE = 'La app ya está abierta en otra pestaña';
+const TAB_LOCKED_TITLE = 'Readi ya está abierta en otra pestaña';
 
 /** Names of the entries at the root of this origin's OPFS (where expo-sqlite keeps its files). */
 async function opfsEntries(page) {
@@ -1029,9 +1056,10 @@ describe('online only without cross-origin isolation (GitHub Pages, Safari)', ()
       await profileLink(page).waitFor();
       await openProfileAndWaitForCountry(page, 'Uruguay');
 
-      // Back home and into Perfil again, now offline: Perfil reads Supabase again and fails.
+      // To Leyendo and into Perfil again, now offline: Perfil reads Supabase again and fails.
       auth.profile = 'offline';
-      await page.getByRole('button', { name: 'Volver' }).click();
+      await page.getByRole('link', { name: 'Leyendo' }).click();
+      await page.getByRole('heading', { name: 'Leyendo', level: 1 }).waitFor();
       await profileLink(page).click();
       await page.getByText('No pudimos cargar tu país. Revisa tu conexión.').waitFor();
 
@@ -1069,6 +1097,445 @@ describe('online only without cross-origin isolation (GitHub Pages, Safari)', ()
       assert.equal(await second.getByRole('heading', { name: TAB_LOCKED_TITLE }).count(), 0);
     } finally {
       await context.close();
+    }
+  });
+});
+
+/** Box of the main navigation and of a control inside it, in CSS pixels. */
+async function box(locator) {
+  const rect = await locator.boundingBox();
+  assert.ok(rect, 'element has no box');
+  return rect;
+}
+
+/** `aria-current` of each destination link, by name. */
+async function currentPages(page) {
+  const names = ['Leyendo', 'Biblioteca', 'Descubrir', 'Perfil'];
+  const values = await Promise.all(
+    names.map((name) => page.getByRole('link', { name }).getAttribute('aria-current')),
+  );
+  return Object.fromEntries(names.map((name, i) => [name, values[i]]));
+}
+
+describe('main navigation and design system (Historia 2.1, Supabase simulated)', () => {
+  it('shows the bottom bar on a phone, with Agregar raised in the middle', async () => {
+    const { context, page, errors } = await newPage(390);
+    try {
+      await seedSession(page);
+      await page.goto(`${baseUrl}/`);
+      const nav = mainNavigation(page);
+      await nav.waitFor();
+      assert.equal(await nav.count(), 1);
+
+      // Five controls in order: Leyendo · Biblioteca · Agregar · Descubrir · Perfil.
+      const labels = await nav
+        .locator('a, [role="button"]')
+        .evaluateAll((elements) => elements.map((element) => element.getAttribute('aria-label')));
+      assert.deepEqual(labels, ['Leyendo', 'Biblioteca', 'Agregar', 'Descubrir', 'Perfil']);
+      const add = nav.getByRole('button', { name: 'Agregar' });
+      assert.equal(await add.getAttribute('role'), 'button');
+
+      // At the bottom, as wide as the screen minus margins.
+      const bar = await box(nav);
+      assert.ok(bar.y + bar.height >= 890, `bar not at the bottom: ${bar.y}+${bar.height}`);
+      assert.ok(bar.width > 350, `bar width ${bar.width}`);
+
+      // Agregar: a 60 px yellow circle raised above the other destinations.
+      const circle = add.locator('div').first();
+      const circleBox = await box(circle);
+      assert.equal(Math.round(circleBox.width), 60);
+      assert.equal(
+        await circle.evaluate((element) => getComputedStyle(element).backgroundColor),
+        'rgb(255, 203, 46)',
+      );
+      const leyendo = await box(page.getByRole('link', { name: 'Leyendo' }));
+      assert.ok(circleBox.y < leyendo.y - 20, `Agregar not raised: ${circleBox.y} vs ${leyendo.y}`);
+      for (const control of [add, page.getByRole('link', { name: 'Perfil' })]) {
+        assert.ok((await box(control)).height >= 48, 'touch target under 48');
+      }
+
+      // Leyendo is the current destination, marked with the pill and announced.
+      assert.deepEqual(await currentPages(page), {
+        Leyendo: 'page',
+        Biblioteca: null,
+        Descubrir: null,
+        Perfil: null,
+      });
+      const pill = page.getByRole('link', { name: 'Leyendo' }).locator('div').first();
+      assert.equal(
+        await pill.evaluate((element) => getComputedStyle(element).backgroundColor),
+        'rgb(123, 63, 228)',
+      );
+      assert.equal(await page.title(), 'Leyendo · Readi');
+      assert.deepEqual(errors, []);
+    } finally {
+      await context.close();
+    }
+  });
+
+  it('shows the side rail from 1024 px, with Agregar first, and no bottom bar', async () => {
+    const { context, page } = await newPage(1280);
+    try {
+      await seedSession(page);
+      await page.goto(`${baseUrl}/`);
+      const nav = mainNavigation(page);
+      await nav.waitFor();
+      assert.equal(await nav.count(), 1);
+      const rail = await box(nav);
+      assert.equal(rail.x, 0);
+      assert.equal(Math.round(rail.width), 240);
+      assert.ok(rail.height >= 890, `rail height ${rail.height}`);
+      await nav.getByRole('img', { name: 'Readi' }).waitFor();
+
+      const controls = await nav
+        .locator('a, [role="button"]')
+        .evaluateAll((elements) => elements.map((element) => element.getAttribute('aria-label')));
+      // «Saltar al contenido» first (hidden until focused), then Agregar and the destinations.
+      assert.deepEqual(controls, [
+        'Saltar al contenido',
+        'Agregar',
+        'Leyendo',
+        'Biblioteca',
+        'Descubrir',
+        'Perfil',
+      ]);
+      // Agregar is the yellow primary button.
+      assert.equal(
+        await nav
+          .getByRole('button', { name: 'Agregar' })
+          .evaluate((element) => getComputedStyle(element).backgroundColor),
+        'rgb(255, 203, 46)',
+      );
+      // The content sits right of the rail.
+      const heading = await box(page.getByRole('img', { name: 'Readi' }).last());
+      assert.ok(heading.x >= 240, `content under the rail: ${heading.x}`);
+    } finally {
+      await context.close();
+    }
+  });
+
+  it('marks and announces the destination the Reader opens, and keeps it when the width changes', async () => {
+    const { context, page } = await newPage(1280);
+    try {
+      await seedSession(page);
+      await page.goto(`${baseUrl}/`);
+      await page.getByRole('link', { name: 'Biblioteca' }).click();
+      await page.getByRole('heading', { name: 'Biblioteca', level: 1 }).waitFor();
+      await waitForPath(page, '/biblioteca');
+      await page.getByText('Tu Biblioteca está vacía.').waitFor();
+      assert.deepEqual(await currentPages(page), {
+        Leyendo: null,
+        Biblioteca: 'page',
+        Descubrir: null,
+        Perfil: null,
+      });
+      assert.equal(await page.title(), 'Biblioteca · Readi');
+      const railItem = page.getByRole('link', { name: 'Biblioteca' });
+      assert.equal(
+        await railItem.evaluate((element) => getComputedStyle(element).backgroundColor),
+        'rgb(123, 63, 228)',
+      );
+
+      // Narrower than 1024: the bottom bar replaces the rail, still on Biblioteca.
+      await page.setViewportSize({ width: 800, height: 900 });
+      await page.waitForFunction(() => {
+        const nav = document.querySelector('[role="navigation"]');
+        return nav && nav.getBoundingClientRect().width > 240;
+      });
+      const bar = await box(mainNavigation(page));
+      assert.ok(bar.y > 700, `bar not at the bottom: ${bar.y}`);
+      assert.equal(new URL(page.url()).pathname, '/biblioteca');
+      assert.equal((await currentPages(page)).Biblioteca, 'page');
+      await page.getByRole('heading', { name: 'Biblioteca', level: 1 }).waitFor();
+      // 768–1023: the bar is centered with a 480 maximum.
+      const container = await box(mainNavigation(page).locator('a').first().locator('..'));
+      assert.ok(container.width <= 480, `bar wider than 480: ${container.width}`);
+    } finally {
+      await context.close();
+    }
+  });
+
+  it('opens Agregar as a modal flow and goes back to the tab it came from', async () => {
+    const { context, page } = await newPage(390);
+    try {
+      await seedSession(page);
+      await page.goto(`${baseUrl}/`);
+      await page.getByRole('link', { name: 'Descubrir' }).click();
+      await page.getByRole('heading', { name: 'Descubrir', level: 1 }).waitFor();
+      await page.getByRole('heading', { name: 'Pronto' }).waitFor();
+
+      await page.getByRole('button', { name: 'Agregar', exact: true }).click();
+      await page.getByRole('heading', { name: 'Agregar un libro', level: 1 }).waitFor();
+      await waitForPath(page, '/agregar');
+      await page.getByRole('button', { name: 'Cerrar' }).click();
+      await waitForPath(page, '/descubrir');
+      await page.getByRole('heading', { name: 'Descubrir', level: 1 }).waitFor();
+      assert.equal((await currentPages(page)).Descubrir, 'page');
+
+      // Esc closes it too.
+      await page.getByRole('button', { name: 'Agregar', exact: true }).click();
+      await page.getByRole('heading', { name: 'Agregar un libro', level: 1 }).waitFor();
+      await page.keyboard.press('Escape');
+      await waitForPath(page, '/descubrir');
+
+      // Opened directly, closing goes to Leyendo.
+      await page.goto(`${baseUrl}/agregar`);
+      await page.getByRole('button', { name: 'Cerrar' }).click();
+      await waitForPath(page, '/');
+      await page.getByRole('heading', { name: 'Leyendo', level: 1 }).waitFor();
+    } finally {
+      await context.close();
+    }
+  });
+
+  it('shows the empty Leyendo, whose action opens Agregar', async () => {
+    const { context, page } = await newPage(390);
+    try {
+      await seedSession(page);
+      await page.goto(`${baseUrl}/`);
+      await page.getByRole('heading', { name: 'Leyendo', level: 1 }).waitFor();
+      await page.getByRole('img', { name: 'Readi' }).waitFor();
+      await page.getByRole('heading', { name: 'Aún no estás leyendo nada.' }).waitFor();
+      await page.getByRole('button', { name: 'Agregar un libro' }).click();
+      await page.getByRole('heading', { name: 'Agregar un libro', level: 1 }).waitFor();
+      await waitForPath(page, '/agregar');
+    } finally {
+      await context.close();
+    }
+  });
+
+  it('uses the Readi fonts and the light tokens', async () => {
+    const { context, page } = await newPage(390);
+    try {
+      await seedSession(page);
+      await page.goto(`${baseUrl}/`);
+      const title = page.getByRole('heading', { name: 'Aún no estás leyendo nada.' });
+      await title.waitFor();
+      const style = await title.evaluate((element) => {
+        const computed = getComputedStyle(element);
+        return { font: computed.fontFamily, size: computed.fontSize, color: computed.color };
+      });
+      assert.match(style.font, /Literata_600SemiBold/);
+      assert.equal(style.size, '24px');
+      assert.equal(style.color, 'rgb(29, 23, 41)');
+      assert.ok(await page.evaluate(() =>
+          [...document.fonts].some(
+            (face) => face.family.replace(/"/g, '') === 'Nunito_400Regular' && face.status === 'loaded',
+          ),
+        ));
+      const label = page.getByRole('link', { name: 'Biblioteca' }).getByText('Biblioteca');
+      assert.match(await label.evaluate((element) => getComputedStyle(element).fontFamily), /Nunito/);
+    } finally {
+      await context.close();
+    }
+  });
+
+  it('uses the -dark tokens when the system is in dark mode', async () => {
+    const { context, page, errors } = await newPage(390, {}, { colorScheme: 'dark' });
+    try {
+      await seedSession(page);
+      await page.goto(`${baseUrl}/`);
+      const title = page.getByRole('heading', { name: 'Aún no estás leyendo nada.' });
+      await title.waitFor();
+      assert.equal(await title.evaluate((element) => getComputedStyle(element).color), 'rgb(246, 242, 255)');
+      // Screen background `background-dark` (#15112A).
+      const background = await title.evaluate((element) => {
+        for (let node = element; node; node = node.parentElement) {
+          const color = getComputedStyle(node).backgroundColor;
+          if (color !== 'rgba(0, 0, 0, 0)') return color;
+        }
+        return null;
+      });
+      assert.equal(background, 'rgb(21, 17, 42)');
+      // Active pill `selected-fill-dark` (#C4A6FF), Agregar `primary-dark` (#FFD54A).
+      const pill = page.getByRole('link', { name: 'Leyendo' }).locator('div').first();
+      assert.equal(
+        await pill.evaluate((element) => getComputedStyle(element).backgroundColor),
+        'rgb(196, 166, 255)',
+      );
+      const circle = page.getByRole('button', { name: 'Agregar', exact: true }).locator('div').first();
+      assert.equal(
+        await circle.evaluate((element) => getComputedStyle(element).backgroundColor),
+        'rgb(255, 213, 74)',
+      );
+      // Perfil too.
+      await profileLink(page).click();
+      const heading = page.getByRole('heading', { name: 'Perfil' });
+      await heading.waitFor();
+      assert.equal(await heading.evaluate((element) => getComputedStyle(element).color), 'rgb(246, 242, 255)');
+      assert.deepEqual(errors, []);
+    } finally {
+      await context.close();
+    }
+  });
+
+  it('navigates inside the page on a plain click and leaves modified clicks to the browser', async () => {
+    const { context, page } = await newPage(390);
+    try {
+      await seedSession(page);
+      await page.goto(`${baseUrl}/`);
+      await mainNavigation(page).waitFor();
+      await page.evaluate(() => {
+        globalThis.sameDocument = true;
+      });
+      await page.getByRole('link', { name: 'Biblioteca' }).click();
+      await waitForPath(page, '/biblioteca');
+      await page.getByRole('heading', { name: 'Biblioteca', level: 1 }).waitFor();
+      // No reload: the marker set on this document survived the click.
+      assert.equal(await page.evaluate(() => globalThis.sameDocument), true);
+
+      // Ctrl-click: the browser opens the link elsewhere; this page stays where it was.
+      const popup = context.waitForEvent('page', { timeout: 5000 }).catch(() => null);
+      await page.getByRole('link', { name: 'Descubrir' }).click({ modifiers: ['Control'] });
+      const opened = await popup;
+      await page.waitForTimeout(300);
+      assert.equal(new URL(page.url()).pathname, '/biblioteca');
+      assert.equal((await currentPages(page)).Biblioteca, 'page');
+      assert.equal(await page.evaluate(() => globalThis.sameDocument), true);
+      if (opened) assert.equal(new URL(opened.url()).pathname, '/descubrir');
+      // Only this tab may hold the local database: close the one the browser opened.
+      for (const other of context.pages()) if (other !== page) await other.close();
+
+      // The old address of Perfil (Épica 1) leads to the tab.
+      await page.goto(`${baseUrl}/profile`);
+      await waitForPath(page, '/perfil');
+      await page.getByRole('heading', { name: 'Perfil', level: 1 }).waitFor();
+    } finally {
+      await context.close();
+    }
+  });
+
+  it('offers «Saltar al contenido» as the first Tab stop before the side rail', async () => {
+    const { context, page } = await newPage(1280);
+    try {
+      await seedSession(page);
+      await page.goto(`${baseUrl}/biblioteca`);
+      await page.getByRole('heading', { name: 'Biblioteca', level: 1 }).waitFor();
+      await page.keyboard.press('Tab');
+      assert.equal(
+        await page.evaluate(() => document.activeElement?.getAttribute('aria-label')),
+        'Saltar al contenido',
+      );
+      const skip = await box(page.getByRole('link', { name: 'Saltar al contenido' }));
+      assert.ok(skip.height >= 48, `skip link not visible when focused: ${skip.height}`);
+      await page.keyboard.press('Enter');
+      await page.waitForFunction(
+        () => document.activeElement?.getAttribute('data-skip-target') === 'content',
+      );
+      // The focused content is Biblioteca's.
+      assert.ok(
+        await page.evaluate(() =>
+          document.activeElement?.textContent?.includes('Tu Biblioteca está vacía.'),
+        ),
+      );
+    } finally {
+      await context.close();
+    }
+  });
+
+  it('shows the entry and the onboarding with the -dark tokens', async () => {
+    const { context, page } = await newPage(390, { profile: 'missing' }, { colorScheme: 'dark' });
+    try {
+      /** Background of the nearest painted ancestor and the text color of a heading. */
+      const colorsOf = (locator) =>
+        locator.evaluate((element) => {
+          let background = null;
+          for (let node = element; node && !background; node = node.parentElement) {
+            const color = getComputedStyle(node).backgroundColor;
+            if (color !== 'rgba(0, 0, 0, 0)') background = color;
+          }
+          return { background, color: getComputedStyle(element).color };
+        });
+      await page.goto(`${baseUrl}/sign-in`);
+      const body = page.getByText('Entra para guardar y organizar tus libros.');
+      await body.waitFor();
+      assert.deepEqual(await colorsOf(body), {
+        background: 'rgb(21, 17, 42)',
+        color: 'rgb(173, 165, 201)',
+      });
+      // Provider buttons: `ink-dark` pill.
+      assert.equal(
+        await page
+          .getByRole('button', { name: 'Continuar con Google' })
+          .evaluate((element) => getComputedStyle(element).backgroundColor),
+        'rgb(246, 242, 255)',
+      );
+
+      await seedSession(page);
+      await page.goto(`${baseUrl}/onboarding`);
+      const title = page.getByRole('heading', { name: 'Antes de empezar' });
+      await title.waitFor();
+      assert.deepEqual(await colorsOf(title), {
+        background: 'rgb(21, 17, 42)',
+        color: 'rgb(246, 242, 255)',
+      });
+      // Chosen country: `accent-tint-dark` with an `accent-dark` border.
+      const colombia = page.getByRole('radio', { name: 'Colombia' });
+      assert.deepEqual(
+        await colombia.evaluate((element) => {
+          const style = getComputedStyle(element);
+          return [style.backgroundColor, style.borderTopColor];
+        }),
+        ['rgb(52, 43, 80)', 'rgb(196, 166, 255)'],
+      );
+    } finally {
+      await context.close();
+    }
+  });
+
+  it('works under the /library sub-path, as on GitHub Pages', async () => {
+    // Its own export with the base URL of the deploy workflow, served at /library without headers.
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'library-web-base-'));
+    let subServer;
+    let context;
+    try {
+      const out = path.join(root, 'library');
+      const build = spawnSync('npx', ['expo', 'export', '-p', 'web', '--output-dir', out], {
+        cwd: ROOT,
+        env: { ...process.env, ...BUILD_ENV, EXPO_PUBLIC_BASE_URL: '/library', CI: '1' },
+        encoding: 'utf8',
+        stdio: ['ignore', 'pipe', 'pipe'],
+        timeout: 600_000,
+      });
+      assert.equal(build.status, 0, `expo export failed:\n${build.stdout}\n${build.stderr}`);
+      subServer = createWebServer({ dir: root, headersFile: null });
+      await new Promise((resolve) => subServer.listen(0, '127.0.0.1', resolve));
+      const subUrl = `http://127.0.0.1:${subServer.address().port}`;
+      const opened = await newPage(390);
+      context = opened.context;
+      const { page, errors } = opened;
+      await seedSession(page);
+      await page.goto(`${subUrl}/library/`);
+      await mainNavigation(page).waitFor();
+      const hrefs = await mainNavigation(page)
+        .locator('a')
+        .evaluateAll((elements) => elements.map((element) => element.getAttribute('href')));
+      assert.deepEqual(hrefs, [
+        '/library/',
+        '/library/biblioteca',
+        '/library/descubrir',
+        '/library/perfil',
+      ]);
+      await page.getByRole('link', { name: 'Biblioteca' }).click();
+      await waitForPath(page, '/library/biblioteca');
+      await page.getByRole('heading', { name: 'Biblioteca', level: 1 }).waitFor();
+      await page.getByRole('button', { name: 'Agregar', exact: true }).click();
+      await waitForPath(page, '/library/agregar');
+      await page.getByRole('button', { name: 'Cerrar' }).click();
+      await waitForPath(page, '/library/biblioteca');
+      // Fonts load from the sub-path too.
+      assert.ok(
+        await page.evaluate(() =>
+          [...document.fonts].some(
+            (face) => face.family.replace(/"/g, '') === 'Nunito_400Regular' && face.status === 'loaded',
+          ),
+        ),
+      );
+      assert.deepEqual(errors, []);
+    } finally {
+      await context?.close();
+      if (subServer) await new Promise((resolve) => subServer.close(resolve));
+      fs.rmSync(root, { recursive: true, force: true });
     }
   });
 });

@@ -1,7 +1,7 @@
 import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, StyleSheet, Text, useColorScheme, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, View } from 'react-native';
 
 import { completeWebSignIn } from '@/data/auth/web-oauth';
 import { useSession } from '@/data/hooks/use-session';
@@ -10,6 +10,10 @@ import {
   callbackRoute,
   type CallbackOutcome,
 } from '@/features/auth/auth-callback-route';
+import { Text } from '@/ui/Text';
+import { useColors } from '@/ui/theme';
+import { spacing } from '@/ui/tokens';
+import { useDocumentTitle } from '@/ui/useDocumentTitle';
 
 /**
  * Where Google and Apple send the browser back after the web sign-in (Historia 1.5). Exchanges the
@@ -20,9 +24,10 @@ import {
  */
 export default function AuthCallbackScreen() {
   const { t } = useTranslation();
+  useDocumentTitle(t('nav.documentTitle', { screen: t('authCallback.documentScreen') }));
   const router = useRouter();
   const session = useSession();
-  const dark = useColorScheme() === 'dark';
+  const colors = useColors();
   const [outcome, setOutcome] = useState<CallbackOutcome | null>(null);
   const [timedOut, setTimedOut] = useState(false);
 
@@ -51,19 +56,16 @@ export default function AuthCallbackScreen() {
   }, [outcome, status, timedOut, router]);
 
   return (
-    <View style={[styles.container, { backgroundColor: dark ? '#121212' : '#FFFFFF' }]}>
+    <View style={[styles.container, { backgroundColor: colors.background }]}>
       <View accessibilityLiveRegion="polite" style={styles.status}>
-        <ActivityIndicator color={dark ? '#F2F2F2' : '#1A1A1A'} />
-        <Text style={[styles.text, { color: dark ? '#F2F2F2' : '#1A1A1A' }]}>
-          {t('authCallback.loading')}
-        </Text>
+        <ActivityIndicator color={colors.accent} />
+        <Text variant="body">{t('authCallback.loading')}</Text>
       </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },
-  status: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  text: { fontSize: 17 },
+  container: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: spacing['6'] },
+  status: { flexDirection: 'row', alignItems: 'center', gap: spacing['3'] },
 });

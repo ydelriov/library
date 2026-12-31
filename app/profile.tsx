@@ -1,16 +1,6 @@
-import { useRouter } from 'expo-router';
+import { Redirect } from 'expo-router';
 
-import { SignOutButton } from '@/features/auth/SignOutButton';
-import { ProfileScreen } from '@/features/profile/ProfileScreen';
-
-/** Perfil: composes the profile screen with "Cerrar sesión" (features never import each other). */
-export default function ProfileRoute() {
-  const router = useRouter();
-  return (
-    <ProfileScreen
-      onBack={() => (router.canGoBack() ? router.back() : router.replace('/'))}
-      onOpenPolicy={() => router.push('/privacidad')}
-      signOut={<SignOutButton />}
-    />
-  );
+/** Old address of Perfil (Épica 1): Perfil is now a tab at `/perfil`. */
+export default function ProfileRedirect() {
+  return <Redirect href="/perfil" />;
 }

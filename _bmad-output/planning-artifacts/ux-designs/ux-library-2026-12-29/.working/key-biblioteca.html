@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Readi · Biblioteca</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Literata:opsz,wght@7..72,600;7..72,700&family=Varela+Round&display=swap">
+<style>
+/* Readi · pantalla clave «Biblioteca» — maqueta de referencia; mandan las espinas.
+   Secciones que la gobiernan: DESIGN: Components: Buscador, Chip de filtro (seleccionado con check), Fila de libro, Chip de Estado, Portada mini, Barra inferior · Colors: Colores de Estado. EXPERIENCE: Information Architecture (Biblioteca) · Component Patterns (Chip de filtro, Fila de libro, Buscador) · UJ-1 paso 4 · UJ-3 paso 4.
+   Tokens: DESIGN.md (paleta 3 «Sol y ciruela», Literata + Varela Round, formas «Burbuja»). */
+
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:"Varela Round",system-ui,sans-serif;background:#F4F1EA;color:#1D1729;line-height:1.45;padding:28px 16px 64px;-webkit-text-size-adjust:100%}
+.doc{max-width:800px;margin:0 auto}
+.doc h1{font-family:"Literata",Georgia,serif;font-weight:700;font-size:32px;line-height:1.15;letter-spacing:-.01em}
+.doc h1 em{font-style:normal;color:#7B3FE4}
+.doc>p,.scr>p.lead{color:#5E5770;font-size:16px;margin-top:8px}
+.spines{font-size:13px;color:#5E5770;margin-top:10px;line-height:1.5}
+.spines b{font-weight:400;color:#6B2FD6}
+.pending{display:inline-flex;gap:8px;align-items:flex-start;margin-top:12px;background:#FFF0BF;color:#7A4E00;border-radius:16px;padding:10px 14px;font-size:14px;line-height:1.4}
+.pending svg{width:18px;height:18px;flex:none;margin-top:1px}
+.scr{max-width:800px;margin:40px auto 0;padding-top:24px;border-top:1px solid #E4DCC8}
+.scr h2{font-family:"Literata",Georgia,serif;font-weight:700;font-size:26px;line-height:1.2}
+.scr h2 a{color:inherit;text-decoration:none}
+.toc{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
+.toc a{font-size:14px;color:#7B3FE4;background:#F1E9FE;border-radius:999px;padding:8px 14px;text-decoration:none}
+.row{display:flex;flex-wrap:wrap;gap:20px;justify-content:center;margin-top:20px}
+.col{display:flex;flex-direction:column;align-items:center;gap:10px}
+.cap{font-size:14px;color:#5E5770;text-align:center;max-width:372px}
+
+/* ---------- tokens (DESIGN.md · paleta «Sol y ciruela») ---------- */
+.light{--bg:#FFFFFF;--surface:#FFFCF2;--raised:#F1EDFA;--lifted:#FFFFFF;--ink:#1D1729;--ink2:#5E5770;--primary:#FFCB2E;--onp:#1D1729;--acc:#7B3FE4;--acct:#F1E9FE;--racha:#7B3FE4;--onr:#FFFFFF;--wi:#7B3FE4;--border:#EEE6D2;--field:#8A829C;--tabbg:#FFFFFF;--success:#1E7F4F;
+ --eq:#6B2FD6;--eqb:#F1E9FE;--et:#0B6680;--etb:#E2F3F8;--el:#7A4E00;--elb:#FFF0BF;--ed:#1B7347;--edb:#E2F5E9;--ea:#9A3550;--eab:#FBE7EC;
+ --lift-shadow:0 2px 4px #7B3FE414,0 12px 28px #7B3FE421;--glow-p:none;--glow-r:none;--glow-add:0 6px 16px #E0A80055;--wm-glow:none;--halo:0 4px 10px #1D172933}
+.dark{--bg:#15112A;--surface:#201A38;--raised:#2C2547;--lifted:#342C55;--ink:#F6F2FF;--ink2:#ADA5C9;--primary:#FFD54A;--onp:#15112A;--acc:#C4A6FF;--acct:#342B50;--racha:#A685FF;--onr:#15112A;--wi:#FFD54A;--border:#3A3259;--field:#7A7199;--tabbg:#201A38;--success:#7FD4A6;
+ --eq:#C4A6FF;--eqb:#342B50;--et:#8ED6EC;--etb:#1B3345;--el:#FFD66B;--elb:#3A3020;--ed:#7FD4A6;--edb:#1B3A2F;--ea:#F5A3B7;--eab:#41243A;
+ --lift-shadow:0 8px 24px #0000004D;--glow-p:0 0 18px #FFD54A44;--glow-r:0 0 14px #A685FF44;--glow-add:0 0 22px #FFD54A55;--wm-glow:0 0 12px #FFD54A66;--halo:0 4px 10px #00000066,0 0 44px #FFD54A44}
+
+/* ---------- marco de teléfono ---------- */
+.phone{width:380px;padding:10px;border-radius:50px;background:#0E0B1A;box-shadow:0 18px 40px #1D172926}
+.screen{position:relative;width:360px;min-height:780px;border-radius:40px;overflow:hidden;background:var(--bg);color:var(--ink);padding:0 20px 120px}
+.screen.full{padding-bottom:28px}
+.status{display:flex;justify-content:space-between;align-items:center;height:44px;font-size:14px;color:var(--ink);padding:0 8px}
+.status i{font-style:normal;letter-spacing:1px;font-size:12px}
+svg{width:22px;height:22px;flex:none;display:block}
+.serif{font-family:"Literata",Georgia,serif;font-weight:600}
+.num{font-variant-numeric:tabular-nums}
+.muted{color:var(--ink2)}
+
+/* wordmark y cabeceras */
+.top{display:flex;justify-content:space-between;align-items:center;min-height:52px;margin-top:4px}
+.wordmark{font-family:"Literata",Georgia,serif;font-weight:700;font-size:26px;line-height:1.1;letter-spacing:-.01em;color:var(--ink)}
+.wordmark span{color:var(--wi);text-shadow:var(--wm-glow)}
+.h-lg{font-family:"Literata",Georgia,serif;font-weight:600;font-size:32px;line-height:1.15}
+.h{font-family:"Literata",Georgia,serif;font-weight:600;font-size:24px;line-height:1.2}
+.t-title{font-size:20px;line-height:1.25}
+.t-body{font-size:17px}
+.t-bsm{font-size:16px}
+.t-meta{font-size:15px;line-height:1.4}
+.t-label{font-size:13px;line-height:1.3;letter-spacing:.02em}
+.sechead{display:flex;justify-content:space-between;align-items:baseline;margin:28px 0 4px}
+.sechead + .t-meta{margin-bottom:12px}
+.navbar{display:flex;justify-content:space-between;align-items:center;min-height:52px;margin:0 -8px}
+.iconbtn{display:inline-flex;align-items:center;justify-content:center;min-width:48px;min-height:48px;color:var(--ink);gap:2px;font-size:16px}
+.iconbtn.acc{color:var(--acc)}
+
+/* botones */
+.btn{display:flex;align-items:center;justify-content:center;gap:8px;min-height:48px;padding:0 20px;border-radius:999px;font-size:16px;line-height:1.2;text-decoration:none;width:100%}
+.btn.pri{background:var(--primary);color:var(--onp);box-shadow:var(--glow-p)}
+.btn.sec{background:var(--acct);color:var(--acc)}
+.btn.sm{width:auto;padding:0 16px}
+.btn svg{width:20px;height:20px}
+.link{color:var(--acc);text-decoration:underline;text-underline-offset:3px}
+.btns{display:flex;gap:10px;margin-top:14px}
+
+/* chips */
+.est{display:inline-flex;align-items:center;gap:4px;font-size:14px;line-height:1.2;padding:5px 12px;border-radius:999px;white-space:nowrap}
+.est.sm{font-size:13px;padding:4px 10px}
+.est svg{width:16px;height:16px}
+.eq{color:var(--eq);background:var(--eqb)}.et{color:var(--et);background:var(--etb)}.el{color:var(--el);background:var(--elb)}.ed{color:var(--ed);background:var(--edb)}.ea{color:var(--ea);background:var(--eab)}
+.racha{display:inline-flex;align-items:center;gap:6px;background:var(--racha);color:var(--onr);font-size:14px;line-height:1.2;padding:7px 16px 7px 12px;border-radius:999px;box-shadow:var(--glow-r);white-space:nowrap}
+.racha svg{width:18px;height:18px}
+.chips{display:flex;gap:8px;overflow:hidden;margin:16px -20px 0;padding:0 20px;-webkit-mask-image:linear-gradient(90deg,#000 85%,transparent);mask-image:linear-gradient(90deg,#000 85%,transparent)}
+.fchip{display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:0 14px;border-radius:999px;background:var(--surface);border:1.5px solid var(--field);color:var(--ink2);font-size:14px;white-space:nowrap;flex:none}
+.fchip.on{background:var(--acct);color:var(--acc);border-color:var(--acc)}
+.fchip svg{width:16px;height:16px}
+.fchip b{font-weight:400;opacity:.85}
+.lchip{display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:0 14px;border-radius:999px;background:var(--acct);color:var(--acc);font-size:14px}
+.lchip svg{width:16px;height:16px}
+
+/* superficies */
+.card{background:var(--surface);border:1px solid var(--border);border-radius:24px;padding:14px}
+.track{width:100%;height:10px;background:var(--raised);border-radius:999px;overflow:hidden}
+.fill{height:100%;background:var(--acc);border-radius:999px}
+.progl{display:flex;justify-content:space-between;font-size:13px;letter-spacing:.02em;color:var(--ink2);margin:10px 0 6px}
+.progl b{font-weight:400;color:var(--ink)}
+
+/* portadas dibujadas con CSS */
+.cover{position:relative;flex:none;border-radius:14px;box-shadow:0 4px 10px #1D172933;display:flex;flex-direction:column;justify-content:flex-end;padding:12px;overflow:hidden}
+.cover .ct{font-family:"Literata",Georgia,serif;font-weight:700;line-height:1.12;color:var(--cc,#FFF8E0)}
+.cover .ca{font-size:11px;margin-top:6px;color:var(--cc,#FFF8E0);opacity:.9}
+.cover.hero{width:156px;height:232px;margin:0 auto}
+.cover.hero .ct{font-size:19px}
+.cover.card-sz{width:92px;height:138px;padding:8px}
+.cover.card-sz .ct{font-size:12px}
+.mini{width:40px;height:60px;flex:none;border-radius:8px;box-shadow:0 2px 6px #1D172933}
+.c-olvido{background:radial-gradient(circle at 72% 24%,#FFE08A 0 11%,#FFE08A33 12% 19%,transparent 20%),linear-gradient(175deg,#1B2552 0%,#2C3E82 62%,#5B4C9A 100%);--cc:#FFF4D6}
+.c-cien{background:linear-gradient(160deg,#F2B705 0%,#E08A00 45%,#1F6B4E 46%,#0F4A36 100%)}
+.c-delirio{background:radial-gradient(circle at 30% 70%,#FF9FC0 0 10%,transparent 11%),linear-gradient(180deg,#7B3FE4,#3B1E78)}
+.c-perra{background:linear-gradient(180deg,#A8DCE6 0 44%,#2F6F86 45% 70%,#173F52 71%)}
+.c-ruido{background:linear-gradient(135deg,#EDE4D0 0 52%,#C4262E 52% 60%,#2A2A33 60%)}
+.c-ejercitos{background:repeating-linear-gradient(90deg,#5A1E2B 0 6px,#6B2633 6px 12px),#5A1E2B}
+.c-huracanes{background:radial-gradient(circle at 50% 35%,#F2D27A 0 8%,transparent 9%),conic-gradient(from 30deg at 50% 35%,#0E5E5A,#1E9C8A,#0E5E5A,#14786F,#0E5E5A)}
+.c-feliza{background:linear-gradient(160deg,#F4E6D0 0 55%,#D98C5F 56%);--cc:#3A2418}
+.c-sol{background:radial-gradient(circle at 50% 30%,#FFE7A0 0 16%,transparent 17%),linear-gradient(180deg,#F7C548,#E0613A 60%,#3A1F3D)}
+.c-vora{background:repeating-linear-gradient(60deg,#1F5A2E 0 8px,#2E7A3E 8px 14px),#1F5A2E}
+.c-abismos{background:linear-gradient(180deg,#0F3D2E 0 30%,#3E8E5A 30% 34%,#123A4F 34%)}
+.c-cometierra{background:radial-gradient(circle at 50% 100%,#8B5A2B 0 40%,transparent 41%),linear-gradient(180deg,#F0C27B,#C56A3A)}
+.c-mandibula{background:linear-gradient(180deg,#F6F2FF 0 50%,#E05A7A 50%)}
+.c-pedro{background:linear-gradient(180deg,#C9B79C,#6B5A45)}
+.c-mar{background:linear-gradient(180deg,#5FB3C9,#1B5E7A)}
+
+/* filas de libro */
+.rows{display:flex;flex-direction:column;gap:10px}
+.brow{display:flex;align-items:center;gap:12px;padding:10px 12px;background:var(--surface);border:1px solid var(--border);border-radius:24px;min-height:80px}
+.brow .ri{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.brow .bt{font-family:"Literata",Georgia,serif;font-weight:600;font-size:17px;line-height:1.2;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.brow .ba{font-size:13px;letter-spacing:.02em;color:var(--ink2)}
+.rank{font-family:"Literata",Georgia,serif;font-weight:600;font-size:20px;color:var(--acc);width:18px;text-align:center;flex:none}
+.stack{position:relative;width:64px;height:60px;flex:none}
+.stack .mini{position:absolute;top:0}
+.stack .mini:nth-child(1){left:0}.stack .mini:nth-child(2){left:12px}.stack .mini:nth-child(3){left:24px}
+.navrow{display:flex;align-items:center;gap:12px;min-height:56px;padding:8px 14px;background:var(--surface);border:1px solid var(--border);border-radius:24px;color:var(--ink)}
+.navrow .ri{flex:1;min-width:0;display:flex;flex-direction:column}
+.navrow>svg:first-child{color:var(--acc)}
+.navrow .chev{color:var(--ink2)}
+
+/* buscador */
+.search{display:flex;align-items:center;gap:10px;min-height:48px;padding:0 18px;background:var(--surface);border:1.5px solid var(--field);border-radius:999px;color:var(--ink2);font-size:15px;margin-top:14px}
+.search span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* barra inferior */
+.tabwrap{position:absolute;left:10px;right:10px;bottom:14px}
+.tabbar{display:grid;grid-template-columns:repeat(5,1fr);align-items:end;background:var(--tabbg);border:1px solid var(--border);border-radius:28px;padding:8px 2px}
+.light .tabbar{box-shadow:0 -2px 16px #1D172912}
+.tab,.fab{display:flex;flex-direction:column;align-items:center;gap:4px;color:var(--ink2);min-height:48px;justify-content:flex-end}
+.tl{font-size:13px;line-height:1.2;white-space:nowrap;letter-spacing:0}
+.tab.on{color:var(--acc)}
+.ti{display:flex;align-items:center;justify-content:center;width:52px;height:30px;border-radius:999px}
+.tab.on .ti{background:var(--acct)}
+.fab{color:var(--ink)}
+.fabbtn{display:flex;align-items:center;justify-content:center;width:60px;height:60px;margin-top:-34px;background:var(--primary);color:var(--onp);border-radius:50%;box-shadow:var(--glow-add),0 0 0 4px var(--tabbg)}
+.fabbtn svg{width:28px;height:28px}
+
+/* Leyendo */
+.current{display:flex;flex-direction:column;align-items:stretch;padding:20px 16px 16px;margin-top:8px}
+.current .cover{box-shadow:var(--halo)}
+.current .h{text-align:center;margin-top:18px;overflow-wrap:anywhere}
+.current .au{text-align:center;color:var(--ink2);font-size:15px;margin-top:4px}
+.current .btn{margin-top:16px}
+.eyebrow{font-size:15px;color:var(--ink2);margin-top:14px}
+.tiles{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.tiles.three{grid-template-columns:1fr 1fr 1fr}
+.tile{background:var(--surface);border:1px solid var(--border);border-radius:24px;padding:14px;display:flex;flex-direction:column;gap:2px;min-width:0}
+.tile .fig{font-family:"Literata",Georgia,serif;font-weight:600;font-size:24px;line-height:1.2;font-variant-numeric:tabular-nums;white-space:nowrap}
+.tile .fig small{font-family:"Varela Round",sans-serif;font-size:15px;color:var(--ink2)}
+.tile .t-label{color:var(--ink2)}
+.tile .track{margin-top:10px}
+.tile .tic{color:var(--acc);margin-bottom:4px}
+.tiles.three .tile{padding:12px}
+.tiles.three .fig{font-size:20px}
+.seg{display:flex;gap:8px;margin-bottom:12px}
+.bars{display:grid;grid-template-columns:repeat(7,1fr);gap:8px;align-items:end;height:96px;margin-top:4px}
+.bar{display:flex;flex-direction:column;align-items:center;gap:6px;height:100%;justify-content:flex-end}
+.bar i{display:block;width:100%;max-width:22px;background:var(--raised);border-radius:999px;height:100%;position:relative;overflow:hidden}
+.bar i b{position:absolute;left:0;right:0;bottom:0;background:var(--acc);border-radius:999px}
+.bar span{font-size:13px;color:var(--ink2)}
+.bar.today span{color:var(--acc)}
+
+/* Ficha */
+.ficha-head{display:flex;flex-direction:column;align-items:center;text-align:center;margin-top:4px}
+.ficha-head .h{margin-top:18px;overflow-wrap:anywhere}
+.ficha-head .au{margin-top:4px;font-size:16px;min-height:32px;display:inline-flex;align-items:center}
+.ficha-head .pub{font-size:13px;letter-spacing:.02em;color:var(--ink2)}
+.kv{display:flex;justify-content:space-between;align-items:center;min-height:48px}
+.kv .k{font-size:15px;color:var(--ink2)}
+.store{display:flex;align-items:center;gap:12px;min-height:56px;padding:0 16px;background:var(--surface);border:1px solid var(--border);border-radius:24px;font-size:17px}
+.store .sn{flex:1}
+.store svg{color:var(--acc)}
+.store .sic{color:var(--ink2)}
+.dim{position:absolute;inset:0;background:#1D172973}
+.dark .dim{background:#0807128C}
+.sheet{position:absolute;left:0;right:0;bottom:0;background:var(--lifted);border-radius:24px 24px 0 0;box-shadow:var(--lift-shadow);padding:10px 20px 32px}
+.handle{width:40px;height:5px;border-radius:999px;background:var(--field);margin:0 auto 14px}
+.selector{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}
+.selector .est{min-height:48px;padding:0 18px;font-size:16px;border:2px solid transparent}
+.selector .est.cur{border-color:currentColor}
+.toast{display:flex;align-items:center;gap:10px;padding:12px 20px;border-radius:999px;font-size:15px;background:#1D1729;color:#fff}
+
+/* Sesión */
+.ses-top{display:flex;align-items:center;gap:12px;margin-top:8px}
+.ses-top .ri{display:flex;flex-direction:column;min-width:0}
+.ring{position:relative;width:236px;height:236px;margin:44px auto 0}
+.ring svg{width:236px;height:236px;transform:rotate(-90deg)}
+.ring .rc{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.timer{font-size:56px;line-height:1;font-variant-numeric:tabular-nums}
+.quiet{display:flex;align-items:center;justify-content:center;gap:8px;color:var(--ink2);font-size:15px;margin-top:36px;text-align:center}
+.quiet svg{width:18px;height:18px}
+.ses-btns{position:absolute;left:20px;right:20px;bottom:32px;display:flex;gap:10px}
+.field-l{font-size:13px;letter-spacing:.02em;color:var(--ink2);margin:20px 0 6px}
+.field{display:flex;align-items:center;justify-content:space-between;min-height:48px;padding:0 18px;background:var(--surface);border:1.5px solid var(--field);border-radius:999px;font-size:17px}
+.field span{color:var(--ink2);font-size:15px}
+.streak{display:flex;flex-direction:column;align-items:flex-start;gap:10px;margin-top:14px}
+.okline{display:flex;align-items:center;gap:6px;color:var(--success);font-size:15px;margin-top:4px}
+.okline svg{width:18px;height:18px}
+
+/* Descubrir */
+.dhead{display:flex;align-items:center;gap:8px;margin:28px 0 2px}
+.dhead svg{color:var(--acc)}
+.dsub{font-size:15px;color:var(--ink2);margin-bottom:12px}
+.ev{display:flex;gap:12px;align-items:flex-start;padding:14px;background:var(--surface);border:1px solid var(--border);border-radius:24px}
+.ev .eic{width:44px;height:44px;border-radius:999px;background:var(--acct);color:var(--acc);display:flex;align-items:center;justify-content:center;flex:none}
+.ev .ri{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.ev .who{font-size:13px;letter-spacing:.02em;color:var(--ink2)}
+.ev .what{font-size:16px}
+.ev .when{font-size:13px;letter-spacing:.02em;color:var(--ink2)}
+.ev .ext{color:var(--acc);margin-top:2px}
+</style>
+</head>
+<body>
+<header class="doc">
+<h1>Read<em>i</em> · Biblioteca</h1>
+<p>Toda tu Biblioteca: buscador, filtros por Estado con conteos, acceso a tus Listas y los libros con su Estado visible.</p>
+
+<p class="spines"><b>Espinas:</b> DESIGN: Components: Buscador, Chip de filtro (seleccionado con check), Fila de libro, Chip de Estado, Portada mini, Barra inferior · Colors: Colores de Estado. EXPERIENCE: Information Architecture (Biblioteca) · Component Patterns (Chip de filtro, Fila de libro, Buscador) · UJ-1 paso 4 · UJ-3 paso 4.</p>
+</header>
+<div class="row"><div class="col"><div class="phone"><div class="screen light"><div class="status"><span class="num">9:41</span><i>●●● ▮</i></div>
+<div class="top"><h1 class="h-lg">Biblioteca</h1><span class="t-meta muted num">48 libros</span></div>
+<label class="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle fill="currentColor" opacity=".28" stroke="none" cx="11" cy="11" r="6.5"/><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4-4"/></svg><span>Buscar por título, autor o ISBN</span></label>
+<div class="chips" role="radiogroup" aria-label="Filtrar por Estado">
+ <span class="fchip on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>Todos <b class="num">48</b></span>
+ <span class="fchip">Quiero <b class="num">14</b></span>
+ <span class="fchip">Tengo <b class="num">9</b></span>
+ <span class="fchip">Leyendo <b class="num">2</b></span>
+ <span class="fchip">Leído <b class="num">21</b></span>
+ <span class="fchip">Abandonado <b class="num">2</b></span>
+ <span class="fchip">Prestado <b class="num">1</b></span>
+</div>
+<a class="navrow" style="margin-top:16px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect fill="currentColor" opacity=".28" stroke="none" x="3.5" y="4.5" width="17" height="15" rx="4"/><rect x="3.5" y="4.5" width="17" height="15" rx="4"/><path d="M8 9.5h8M8 14.5h5"/></svg><span class="ri"><span class="t-bsm">Mis Listas</span><span class="t-label muted">Para regalar · Club de lectura · Vacaciones</span></span><svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></a>
+<div class="sechead" style="margin-top:20px"><h2 class="t-title">Todos</h2><span class="t-label muted">Agregados recientemente</span></div>
+<div class="rows" style="margin-top:8px"><div class="brow"><div class="mini c-olvido"></div><div class="ri"><span class="bt">El olvido que seremos</span><span class="ba">Héctor Abad Faciolince · 2006</span></div><span class="est el sm">Leyendo</span></div><div class="brow"><div class="mini c-delirio"></div><div class="ri"><span class="bt">Delirio</span><span class="ba">Laura Restrepo · 2004</span></div><span class="est eq sm">Quiero</span></div><div class="brow"><div class="mini c-cien"></div><div class="ri"><span class="bt">Cien años de soledad</span><span class="ba">Gabriel García Márquez · 1967</span></div><span class="est ed sm">Leído</span></div><div class="brow"><div class="mini c-perra"></div><div class="ri"><span class="bt">La perra</span><span class="ba">Pilar Quintana · 2017</span></div><span class="est et sm">Tengo</span></div><div class="brow"><div class="mini c-ruido"></div><div class="ri"><span class="bt">El ruido de las cosas al caer</span><span class="ba">Juan Gabriel Vásquez · 2011</span></div><span class="est ed sm">Leído</span></div><div class="brow"><div class="mini c-huracanes"></div><div class="ri"><span class="bt">Temporada de huracanes</span><span class="ba">Fernanda Melchor · 2017</span></div><span class="est eq sm">Quiero</span></div><div class="brow"><div class="mini c-ejercitos"></div><div class="ri"><span class="bt">Los ejércitos</span><span class="ba">Evelio Rosero · 2007</span></div><span class="est ea sm">Abandonado</span></div></div>
+<div class="tabwrap"><nav class="tabbar" aria-label="Navegación principal"><a class="tab"><span class="ti"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path fill="currentColor" opacity=".28" stroke="none" d="M12 7C10.3 5.6 7.9 5 4.5 5v12.5c3.4 0 5.8.6 7.5 2Z"/><path d="M12 7C10.3 5.6 7.9 5 4.5 5v12.5c3.4 0 5.8.6 7.5 2 1.7-1.4 4.1-2 7.5-2V5c-3.4 0-5.8.6-7.5 2Z"/><path d="M12 7v12.5"/></svg></span><span class="tl">Leyendo</span></a><a class="tab on" aria-current="page"><span class="ti"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect fill="currentColor" opacity=".28" stroke="none" x="3.5" y="4" width="5" height="16" rx="2.2"/><rect x="3.5" y="4" width="5" height="16" rx="2.2"/><rect x="10.5" y="6" width="4.5" height="14" rx="2.2"/><path d="m17 6.8 2.4-.8 2.6 13.2-2.4.8Z"/></svg></span><span class="tl">Biblioteca</span></a><a class="fab" aria-label="Agregar libro"><span class="fabbtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5.5v13M5.5 12h13"/></svg></span><span class="tl">Agregar</span></a><a class="tab"><span class="ti"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle fill="currentColor" opacity=".28" stroke="none" cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="9"/><path d="m15.8 8.2-2.3 5.3-5.3 2.3 2.3-5.3Z"/></svg></span><span class="tl">Descubrir</span></a><a class="tab"><span class="ti"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle fill="currentColor" opacity=".28" stroke="none" cx="12" cy="8.5" r="4"/><circle cx="12" cy="8.5" r="4"/><path d="M4.8 20c.9-3.4 3.8-5.2 7.2-5.2s6.3 1.8 7.2 5.2"/></svg></span><span class="tl">Perfil</span></a></nav></div></div></div><p class="cap">☀ Modo claro · filtro «Todos»</p></div></div>
+</body>
+</html>

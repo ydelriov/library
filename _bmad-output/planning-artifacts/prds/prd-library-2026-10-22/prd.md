@@ -1,13 +1,13 @@
 ---
-title: "PRD – App de biblioteca y lectura (iOS, Android y web)"
+title: "PRD – Readi (nombre de trabajo): App de biblioteca y lectura (iOS, Android y web)"
 status: draft
 created: 2026-10-21
-updated: 2026-12-28
-version: 0.4
+updated: 2026-12-30
+version: 0.5
 ---
 
-# PRD: App de biblioteca y lectura (iOS, Android y web)
-*Nombre de trabajo — por confirmar.*
+# PRD – Readi (nombre de trabajo): App de biblioteca y lectura (iOS, Android y web)
+*Readi es nombre de trabajo: existe una marca registrada con ese nombre; revisión legal antes del lanzamiento.*
 
 ## 0. Propósito del documento
 
@@ -238,12 +238,14 @@ El Lector califica (1 a 5 estrellas) y escribe una reseña de un Libro en Estado
 El Lector define una Meta anual y una Meta diaria; ambas opcionales y editables.
 **Consecuencias:**
 - La pestaña Leyendo muestra el avance de ambas.
+- Metas y Estadísticas se ven en la pestaña Leyendo, debajo de la Racha.
 
 #### FR-20: Estadísticas y Racha
 El Lector ve tiempo leído, páginas, ritmo (páginas por hora), Racha y Libros terminados, por semana, mes y año.
 **Consecuencias:**
 - Al terminar una Sesión de lectura, el resumen muestra la Racha actualizada (UJ-2).
 - La Racha se calcula según la definición del Glosario.
+- Metas y Estadísticas se ven en la pestaña Leyendo, debajo de la Racha.
 
 ### 4.6 Extras del teléfono y autores
 
@@ -275,6 +277,7 @@ El Lector ve la bibliografía de un autor, lo sigue y agrega uno o varios de sus
 El Lector recibe una notificación cuando un Autor seguido tiene un Libro nuevo en el Catálogo. Solo en iPhone y Android.
 **Consecuencias:**
 - `[SUPUESTO]` Se detecta comparando periódicamente la bibliografía del autor en las fuentes externas; si no hay fuente fiable, esta FR se retira (ver P-3).
+- Las novedades de Autores seguidos también aparecen en Descubrir.
 
 ### 4.7 Portabilidad
 
@@ -297,13 +300,45 @@ El Lector exporta su Biblioteca a CSV desde Perfil.
 - Incluye Estado, Listas, calificación, reseña, fechas y progreso de cada Libro.
 - En iPhone y Android el archivo se comparte con la hoja de compartir del sistema; en web se descarga.
 
+### 4.8 Descubrir
+
+**Descripción:** el Lector encuentra qué leer después sin salir de la app: novedades de sus Autores seguidos, listas curadas por el equipo de Readi, lo más guardado en Colombia y novedades de Librerías. Sin recomendaciones con IA ni precios. Hito H3.
+
+#### FR-29: Pestaña Descubrir
+El Lector abre Descubrir desde la barra principal y ve las secciones de FR-25, FR-30, FR-31 y FR-32.
+**Consecuencias:**
+- Cada sección tiene estado vacío propio.
+- Necesita conexión; sin conexión muestra un aviso.
+- Antes de H3 la pestaña muestra "Pronto".
+- No hay recomendaciones con IA ni precios.
+
+#### FR-30: Listas de Readi
+El Lector ve listas curadas por el equipo de Readi y agrega cualquiera de sus Libros a Quiero con un toque.
+**Consecuencias:**
+- El fundador crea, ordena y publica las listas desde el panel del backend.
+- Una lista no publicada no se ve.
+
+#### FR-31: Lo más guardado en Colombia
+El Lector ve los Libros que más Lectores de Colombia tienen en Quiero o Leyendo.
+**Consecuencias:**
+- Un Libro aparece solo con 10 o más Lectores.
+- Se muestran rangos ("Más de 50 Lectores"), nunca números exactos ni quién.
+- Se recalcula al menos una vez al día.
+
+#### FR-32: Librerías y eventos
+El Lector ve novedades y eventos de las Librerías de su país (lanzamientos, clubes, ferias), con enlace a la Librería.
+**Consecuencias:**
+- Sin precios ni descuentos.
+- Los publica el fundador desde el panel del backend.
+- No generan notificaciones (SM-C1).
+
 ## 5. Requisitos no funcionales transversales
 
 - **NFR-1 Plataforma:** iPhone, Android y web desde el lanzamiento, con un solo código. Versiones mínimas: las que soporte Expo SDK 58; en web, las dos últimas versiones de Safari, Chrome, Edge y Firefox, en escritorio y en el navegador del teléfono.
 - **NFR-2 Sin conexión:** Biblioteca, Listas y Sesiones de lectura funcionan sin conexión y se sincronizan al reconectar. Ningún cambio local se pierde por un conflicto ni por cerrar sesión (ver FR-1). Las reglas de resolución de conflictos las define la arquitectura. En web, el uso sin conexión requiere haber abierto la app antes en ese navegador, y se usa en una sola pestaña a la vez; una segunda pestaña muestra un aviso.
 - **NFR-3 Rapidez:** escanear o buscar muestra resultado en menos de 2 segundos en el 90% de los casos con conexión 4G.
 - **NFR-4 Idioma:** español como idioma principal; textos preparados para traducción.
-- **NFR-5 Privacidad:** ningún dato de lectura, Lista, nota ni reseña es visible para otros Lectores. Solo los Libros comunitarios aprobados son compartidos.
+- **NFR-5 Privacidad:** ningún dato de lectura, Lista, nota ni reseña es visible para otros Lectores. Solo los Libros comunitarios aprobados son compartidos. Excepción: los conteos agregados y anónimos de FR-31 (mínimo 10 Lectores, en rangos) no son datos personales.
 - **NFR-6 Fuentes de datos:** no se hace scraping que viole términos de las tiendas o fuentes.
 - **NFR-7 Accesibilidad:** Dynamic Type, VoiceOver en todos los flujos de UJ-1 a UJ-3, y contraste WCAG AA. En web, todos los flujos de UJ-1 a UJ-3 se pueden hacer solo con teclado y con lectores de pantalla.
 - **NFR-8 Costo:** infraestructura por debajo de USD 25 al mes hasta 1.000 Lectores activos mensuales. `[SUPUESTO]` cifra a validar en arquitectura.
@@ -311,6 +346,7 @@ El Lector exporta su Biblioteca a CSV desde Perfil.
 ## 6. Cumplimiento
 
 - **Ley 1581 de 2012 y Decreto 1377 de 2013 (Colombia):** autorización previa (FR-3), política de tratamiento publicada, canal de consultas y reclamos, y borrado a solicitud (FR-2). Los datos se alojan fuera de Colombia `[SUPUESTO]`: la política debe informarlo. `[NOTE FOR PM]` Revisión por un abogado antes de H4.
+- **Descubrir:** la política de privacidad informa el uso de conteos agregados y anónimos en Descubrir (FR-31).
 - **App Store y Google Play:** borrado de cuenta desde la app (FR-2), etiquetas de privacidad y de seguridad de datos, Sign in with Apple junto a Google (guía 4.8 de Apple), y moderación y reporte de contenido creado por usuarios (FR-7, FR-8; guía 1.2).
 
 ## 7. Monetización
@@ -338,7 +374,7 @@ Cada hito se publica en TestFlight o en un build interno de Android, y en una UR
 |---|---|---|
 | H1 – Mi biblioteca | Cuenta, agregar Libros, Catálogo y moderación, Biblioteca, Listas, Ficha, Dónde comprarlo | FR-1, FR-3 a FR-14 |
 | H2 – Mi lectura | Sesiones, progreso, notas y citas, calificación, Metas, estadísticas y Racha | FR-15 a FR-20 |
-| H3 – Extras | Live Activity, widget, cita con cámara, autores y avisos | FR-21 a FR-25 |
+| H3 – Extras | Live Activity, widget, cita con cámara, autores, avisos y Descubrir | FR-21 a FR-25, FR-29 a FR-32 |
 | H4 – Lanzamiento | Borrar cuenta, importar y exportar, revisión legal, ficha del App Store | FR-2, FR-26 a FR-28 |
 
 `[NOTE FOR PM]` El fundador decidió mantener todas las FR en el MVP sabiendo que, para una sola persona, es mucho alcance. Si H2 tarda más de lo esperado, H3 es el primer candidato a pasar a v1.1.
@@ -376,7 +412,7 @@ Las metas son iniciales y se ajustan tras el primer mes de datos reales.
 1. **P-1.** Buscalibre y Bubok tienen programa de afiliados (respondido). Queda por confirmar: ¿sus términos permiten enlaces desde una app móvil, y cómo se atribuye la compra cuando el enlace abre en el navegador? Preguntar a Buscalibre antes de H1.
 2. **P-2.** ¿Qué tan bien cubren Google Books y Open Library las ediciones colombianas? Primera medición con 24 ISBN reales del fundador (prefijos 978-628 y 978-958): **Open Library encontró 1 de 24**. Google Books queda por medir. Si también falla, SM-5 (80%) es inalcanzable con estas fuentes y hay que buscar otra (p. ej. la Cámara Colombiana del Libro / ISBN Colombia) o apoyarse en el Catálogo comunitario. Responder antes de H1.
 3. **P-3.** ¿Hay una fuente fiable para detectar Libros nuevos de un autor (FR-25)? Responder antes de H3.
-4. **P-4.** ¿Qué va en la pestaña Descubrir, o se elimina? Decidir en `bmad-ux`.
+4. **P-4.** Resuelta (2026-12-30): Descubrir existe con cuatro secciones (FR-25, FR-29 a FR-32).
 5. **P-5.** ¿Sigue disponible la exportación CSV de Goodreads y en qué formato? Verificar antes de H4.
 
 ## 12. Índice de supuestos

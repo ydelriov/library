@@ -1,9 +1,9 @@
 {
   "expo": {
-    "name": "Biblioteca",
+    "name": "Readi",
     "slug": "library",
     "version": "1.0.0",
-    "orientation": "portrait",
+    "orientation": "default",
     "icon": "./assets/images/icon.png",
     "scheme": "library",
     "userInterfaceStyle": "automatic",
@@ -31,9 +31,12 @@
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#208AEF",
+          "backgroundColor": "#FFFFFF",
           "image": "./assets/images/splash-icon.png",
-          "imageWidth": 76
+          "imageWidth": 76,
+          "dark": {
+            "backgroundColor": "#15112A"
+          }
         }
       ],
       "expo-localization",

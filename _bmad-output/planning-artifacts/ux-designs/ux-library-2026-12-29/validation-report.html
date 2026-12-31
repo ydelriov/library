@@ -1,0 +1,1192 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>UX Design Validation: Readi</title>
+<style>
+  :root {
+    --bg: #fafaf9;
+    --surface: #ffffff;
+    --border: #e7e5e4;
+    --text: #1c1917;
+    --muted: #78716c;
+
+    --verdict-strong: #16a34a;
+    --verdict-adequate: #65a30d;
+    --verdict-thin: #d97706;
+    --verdict-broken: #dc2626;
+
+    --sev-low: #64748b;
+    --sev-medium: #ca8a04;
+    --sev-high: #ea580c;
+    --sev-critical: #dc2626;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, system-ui, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.6;
+    font-size: 15px;
+  }
+  .container { max-width: 960px; margin: 0 auto; padding: 32px 24px 64px; }
+
+  header.report-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 24px;
+    padding-bottom: 16px;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 24px;
+  }
+  .title h1 { margin: 0; font-size: 22px; font-weight: 600; letter-spacing: -0.01em; }
+  .title .subtitle { color: var(--muted); font-size: 13px; margin-top: 4px; font-family: ui-monospace, "SF Mono", Menlo, monospace; }
+
+  .synthesis {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-left: 3px solid var(--muted);
+    border-radius: 8px;
+    padding: 18px 22px;
+    margin-bottom: 24px;
+    font-size: 15.5px;
+  }
+  .synthesis p { margin: 0 0 10px; }
+  .synthesis p:last-child { margin-bottom: 0; }
+
+  .dimension-summary {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 10px;
+    margin-bottom: 24px;
+  }
+  .dim-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 12px 14px;
+  }
+  .dim-card .dim-name { font-size: 13px; color: var(--muted); margin-bottom: 6px; }
+  .dim-card .dim-verdict { font-size: 14px; font-weight: 600; }
+
+  section.dimension, section.reviewer-section { margin-bottom: 14px; }
+  section.dimension details, section.reviewer-section details {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    overflow: hidden;
+  }
+  section summary {
+    padding: 14px 20px;
+    cursor: pointer;
+    user-select: none;
+    list-style: none;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  section summary::-webkit-details-marker { display: none; }
+  section summary::before {
+    content: "▸";
+    display: inline-block;
+    color: var(--muted);
+    transition: transform 0.15s ease;
+  }
+  section details[open] summary::before { transform: rotate(90deg); }
+  section summary h2 {
+    display: inline;
+    margin: 0;
+    font-size: 16px;
+    font-weight: 600;
+    letter-spacing: -0.005em;
+    flex: 1;
+  }
+  .verdict-pill {
+    font-size: 11px;
+    padding: 3px 10px;
+    border-radius: 999px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: white;
+  }
+  .verdict-strong { background: var(--verdict-strong); }
+  .verdict-adequate { background: var(--verdict-adequate); }
+  .verdict-thin { background: var(--verdict-thin); }
+  .verdict-broken { background: var(--verdict-broken); }
+
+  .dim-body { padding: 4px 20px 18px; }
+  .dim-judgment { color: var(--text); font-size: 14.5px; }
+  .dim-judgment p { margin: 0 0 10px; }
+
+  .findings-list { padding: 0 20px 4px; }
+  article.finding {
+    padding: 14px 0;
+    border-top: 1px solid var(--border);
+  }
+  article.finding:first-child { border-top: none; }
+  article.finding header {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-bottom: 6px;
+  }
+  .badge {
+    font-size: 10.5px;
+    padding: 3px 8px;
+    border-radius: 4px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    line-height: 1.4;
+  }
+  .badge-sev-low { background: rgba(100, 116, 139, 0.12); color: var(--sev-low); }
+  .badge-sev-medium { background: rgba(202, 138, 4, 0.14); color: var(--sev-medium); }
+  .badge-sev-high { background: rgba(234, 88, 12, 0.14); color: var(--sev-high); }
+  .badge-sev-critical { background: rgba(220, 38, 38, 0.14); color: var(--sev-critical); }
+  .finding-title { margin: 0; font-size: 15px; font-weight: 500; flex: 1; min-width: 200px; }
+  .finding-location { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 12.5px; color: var(--muted); }
+  .finding-note, .finding-fix { margin-top: 6px; font-size: 14px; }
+  .finding-fix strong { color: var(--muted); font-weight: 500; }
+
+  .reviewer-source {
+    font-size: 12px;
+    color: var(--muted);
+    font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  }
+
+  .mechanical {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 16px 20px;
+    margin-top: 24px;
+    font-size: 14px;
+  }
+  .mechanical h3 { margin: 0 0 10px; font-size: 14px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+  .mechanical ul { margin: 0; padding-left: 20px; }
+  .mechanical li { margin-bottom: 4px; color: var(--text); }
+
+  footer.report-footer {
+    margin-top: 40px;
+    padding-top: 16px;
+    border-top: 1px solid var(--border);
+    font-size: 12px;
+    color: var(--muted);
+    font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  }
+  footer .meta { display: flex; gap: 24px; flex-wrap: wrap; }
+</style>
+</head>
+<body>
+  <div class="container">
+    <header class="report-header">
+      <div class="title">
+        <h1>Readi — Informe de validación del diseño UX</h1>
+        <div class="subtitle">_bmad-output/planning-artifacts/ux-designs/ux-library-2026-12-29/DESIGN.md<br>_bmad-output/planning-artifacts/ux-designs/ux-library-2026-12-29/EXPERIENCE.md</div>
+      </div>
+    </header>
+    <div class="synthesis">
+      <p>El par <code>DESIGN.md</code> + <code>EXPERIENCE.md</code> sirve como contrato para arquitectura e historias. Los tokens están completos, cada color tiene su par claro/oscuro y los contrastes declarados coinciden con un recálculo independiente. Las 61 referencias <code>{path.to.token}</code> resuelven, los tres UJ tienen Key Flow con protagonista, clímax y fallos, y la forma de ambas espinas es canónica. Hay dos riesgos para quien construya a partir de las espinas: seis maquetas de pantallas clave en <code>.working/</code> que ninguna espina enlaza (la Open Question 5 incluso dice que no existen), y Chips interactivos con un alto por debajo del área táctil mínima que exige el propio Accessibility Floor. El resto son huecos de estados y componentes en FR secundarios (importar, reportar, Prestado, cita con cámara) que conviene cerrar antes de las historias de H3 y H4.</p>
+      <p>Las revisiones adicionales cambian el panorama. La de accesibilidad encuentra un crítico que no es de las espinas sino del build: la web se publica con <code>&lt;html lang="en"&gt;</code>. Además muestra que varias promesas del Accessibility Floor (48 de área táctil, letra al 200 % «sin truncar», barra inferior en dos líneas) no se pueden cumplir con los componentes tal como están especificados, y que hay pares de color que se usan en la interfaz pero no están en la tabla y fallan (borde de campo en hoja de noche, foco sobre el Toast, pestaña activa). También detecta que las flechas del Selector de Estado guardarían Estados intermedios y que el «Deshacer» de 5 s es un límite de tiempo. La revisión visual confirma que las maquetas clave son fieles a los tokens, pero que falsean la negrita de Varela Round, no tienen Prestado en la Ficha, dejan sin dibujar iPad y la web ancha, y tres pantallas no tienen modo oscuro.</p>
+      <p>Tras eliminar duplicados entre las tres revisiones quedan 79 hallazgos: crítico 1 · alto 13 · medio 32 · bajo 33 (de 88 en bruto: crítico 1 · alto 14 · medio 34 · bajo 39). Ninguna categoría de la rúbrica está rota; solo la cobertura de referencias visuales es escasa. Antes de construir pantallas conviene cerrar las decisiones de navegación en iPad y web ancha, el lugar del control Prestado y las reglas de letra grande y área táctil.</p>
+    </div>
+    <div class="dimension-summary">
+      <div class="dim-card">
+        <div class="dim-name">Cobertura de flujos</div>
+        <div class="dim-verdict" style="color: var(--verdict-adequate)">adecuado</div>
+      </div>
+      <div class="dim-card">
+        <div class="dim-name">Completitud de tokens</div>
+        <div class="dim-verdict" style="color: var(--verdict-adequate)">adecuado</div>
+      </div>
+      <div class="dim-card">
+        <div class="dim-name">Cobertura de componentes</div>
+        <div class="dim-verdict" style="color: var(--verdict-adequate)">adecuado</div>
+      </div>
+      <div class="dim-card">
+        <div class="dim-name">Cobertura de estados</div>
+        <div class="dim-verdict" style="color: var(--verdict-adequate)">adecuado</div>
+      </div>
+      <div class="dim-card">
+        <div class="dim-name">Cobertura de referencias visuales</div>
+        <div class="dim-verdict" style="color: var(--verdict-thin)">escaso</div>
+      </div>
+      <div class="dim-card">
+        <div class="dim-name">Exceso y sobreespecificación</div>
+        <div class="dim-verdict" style="color: var(--verdict-strong)">sólido</div>
+      </div>
+      <div class="dim-card">
+        <div class="dim-name">Disciplina de herencia</div>
+        <div class="dim-verdict" style="color: var(--verdict-adequate)">adecuado</div>
+      </div>
+      <div class="dim-card">
+        <div class="dim-name">Ajuste de forma</div>
+        <div class="dim-verdict" style="color: var(--verdict-strong)">sólido</div>
+      </div>
+    </div>
+    <section class="dimension">
+      <details>
+        <summary>
+          <h2>Cobertura de flujos</h2>
+          <span class="verdict-pill verdict-adequate">adecuado</span>
+        </summary>
+        <div class="dim-body">
+          <div class="dim-judgment">
+            <p>Los tres UJ del PRD (§2.3) tienen protagonista (Yeison), pasos numerados, clímax y línea de fallos; el Flujo 0 cubre la Épica 1. Descubrir no tiene flujo y queda bien remitido a la Open Question 1. Faltan flujos para varias FR de varios pasos.</p>
+          </div>
+        </div>
+        <div class="findings-list">
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-medium">medio</span>
+              <h3 class="finding-title">FR de varios pasos sin flujo</h3>
+              <span class="finding-location">EXPERIENCE.md § Information Architecture, L43–L55</span>
+            </header>
+            <div class="finding-note">Importar Goodreads/CSV (FR-26/27), Borrar cuenta (FR-2), Seguir autor y agregar a «Quiero» (FR-24), Capturar cita con cámara (FR-23), Prestado (FR-10) y Reportar (FR-8) solo aparecen como fila de IA o de State Patterns. Quien construya esas historias tendrá que inventar la secuencia y el punto de éxito.</div>
+            <div class="finding-fix"><strong>Arreglo:</strong> Agregar flujos cortos (3–6 pasos + clímax + fallo) al menos para Importar, Borrar cuenta y Prestado; los demás como lista de pasos dentro de Component Patterns.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-low">bajo</span>
+              <h3 class="finding-title">UJ-2 pasos 1–2 se apartan del PRD sin nota</h3>
+              <span class="finding-location">EXPERIENCE.md L202–L203 vs PRD §2.3 UJ-2</span>
+            </header>
+            <div class="finding-note">En el PRD, Yeison toca el Libro actual y luego «Empezar»; en la espina toca «Empezar a leer» desde Leyendo. Es razonable pero no está anotado como desviación.</div>
+            <div class="finding-fix"><strong>Arreglo:</strong> Nota <code>[ASSUMPTION]</code> o una línea que diga que el atajo reemplaza el paso del PRD.</div>
+          </article>
+        </div>
+      </details>
+    </section>
+    <section class="dimension">
+      <details>
+        <summary>
+          <h2>Completitud de tokens</h2>
+          <span class="verdict-pill verdict-adequate">adecuado</span>
+        </summary>
+        <div class="dim-body">
+          <div class="dim-judgment">
+            <p>64 tokens de color (31 claros + 30 <code>-dark</code> + 3 resplandores solo de noche), 13 de tipografía, 5 radios, 13 espaciados y 22 componentes. Las 61 referencias resuelven y los 26 pares de contraste recalculados coinciden con las tablas. Quedan sombras y algunas medidas fuera de los tokens.</p>
+          </div>
+        </div>
+        <div class="findings-list">
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-medium">medio</span>
+              <h3 class="finding-title">Sombras con hex literales fuera de tokens</h3>
+              <span class="finding-location">DESIGN.md § Elevation &amp; Depth, L385–L390</span>
+            </header>
+            <div class="finding-note"><code>#7B3FE414</code>, <code>#7B3FE421</code>, <code>#0000004D</code>, <code>#1D172933</code>, <code>#1D172912</code> y <code>#E0A80055</code>; este último usa un amarillo <code>#E0A800</code> ajeno a la paleta. El código copiará los valores a mano. (Consolida el hallazgo visual de resplandores sin token: <code>--wm-glow</code> <code>#FFD54A66</code> y <code>--halo</code> <code>#FFD54A44</code>.)</div>
+            <div class="finding-fix"><strong>Arreglo:</strong> Tokens de sombra (<code>colors.shadow-lifted</code>, <code>colors.shadow-add</code> o <code>components.elevation-*</code>), derivar la sombra de Agregar de <code>{colors.primary}</code> y añadir <code>glow-wordmark-dark</code> y <code>halo-cover-dark</code>.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-low">bajo</span>
+              <h3 class="finding-title">«Chip de Estado en tarjetas, 13 px» sin token</h3>
+              <span class="finding-location">DESIGN.md L410 vs L190–L194</span>
+            </header>
+            <div class="finding-note"><code>chip-estado</code> usa <code>{typography.chip}</code> de 14 px.</div>
+            <div class="finding-fix"><strong>Arreglo:</strong> Variante <code>chip-estado-sm</code> con <code>{typography.label}</code> o eliminar la excepción.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-low">bajo</span>
+              <h3 class="finding-title">Medidas de componente solo en la prosa</h3>
+              <span class="finding-location">DESIGN.md L419, L420, L427, L280</span>
+            </header>
+            <div class="finding-note">Diámetro de 236 px y grosor del anillo del Temporizador, íconos de 22–23 px de la barra y «+» de 28 px.</div>
+            <div class="finding-fix"><strong>Arreglo:</strong> Pasarlas al frontmatter de su componente.</div>
+          </article>
+        </div>
+      </details>
+    </section>
+    <section class="dimension">
+      <details>
+        <summary>
+          <h2>Cobertura de componentes</h2>
+          <span class="verdict-pill verdict-adequate">adecuado</span>
+        </summary>
+        <div class="dim-body">
+          <div class="dim-judgment">
+            <p>Los 26 componentes de DESIGN.md coinciden 1:1 con los de EXPERIENCE.md y sus reglas de comportamiento son reales. El problema serio es el área táctil de los Chips; además hay componentes mencionados sin fila.</p>
+          </div>
+        </div>
+        <div class="findings-list">
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-high">alto</span>
+              <h3 class="finding-title">Chips interactivos por debajo del área táctil mínima</h3>
+              <span class="finding-location">DESIGN.md L207, L190–L194, L423; EXPERIENCE.md L171</span>
+            </header>
+            <div class="finding-note"><code>chip-filtro</code> declara <code>minHeight: 36px</code> y los Chips del Selector heredan ≈ 28–30 px, mientras el Accessibility Floor exige <code>{spacing.target-min}</code> 48. Afecta UJ-1 pasos 3 y 4. (Consolida H-2 de accesibilidad, las estrellas de 28 px y las áreas táctiles del informe visual.)</div>
+            <div class="finding-fix"><strong>Arreglo:</strong> <code>minHeight: '{spacing.target-min}'</code> en <code>chip-filtro</code> y en una variante <code>chip-estado-selector</code>, o declarar un área ampliada (<code>hitSlop</code> / <code>::before</code>) de 48 alrededor del chip visual; lo mismo para Chip de Racha y Chip de Lista; enlace de autor con <code>min-height: 48px</code>; estrellas de 40 visibles con área de 48 y <code>accessibilityRole="adjustable"</code>.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-medium">medio</span>
+              <h3 class="finding-title">Estrellas de Calificación sin área táctil declarada</h3>
+              <span class="finding-location">DESIGN.md L428, L276–L279; EXPERIENCE.md L110</span>
+            </header>
+            <div class="finding-note">Estrellas de 28 px y el comportamiento es tocar la estrella N.</div>
+            <div class="finding-fix"><strong>Arreglo:</strong> Área táctil ≥ 48 por estrella aunque el dibujo siga en 28.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-medium">medio</span>
+              <h3 class="finding-title">Componentes mencionados sin especificación</h3>
+              <span class="finding-location">EXPERIENCE.md L35, L54, L97, L112, L143, L181, L242, L430</span>
+            </header>
+            <div class="finding-note">Selector segmentado «Semana · Mes · Año», «Continuar con Google/Apple» (Apple impone guías de marca), botón de menú de la Fila de libro, formulario de Prestado (a quién, fecha), selector de País (FR-13), gráficas de Estadísticas y Widget / Live Activity. (Consolida el hallazgo visual de filas sin acción accesible para Cambiar Estado.)</div>
+            <div class="finding-fix"><strong>Arreglo:</strong> Filas en ambas tablas, aunque sea «hereda del sistema»; Widget y Live Activity marcados como pendientes para H3.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-low">bajo</span>
+              <h3 class="finding-title">Cinco componentes sin entrada en el frontmatter</h3>
+              <span class="finding-location">DESIGN.md L171–L296 vs L419–L430</span>
+            </header>
+            <div class="finding-note">Selector de Estado, Estado vacío, Esqueleto, Tarjeta de estadística y la variante riel lateral de la Barra inferior.</div>
+            <div class="finding-fix"><strong>Arreglo:</strong> Agregar sus entradas con las referencias que ya usa la prosa.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-low">bajo</span>
+              <h3 class="finding-title">Toast listado en el nivel «Elevada»</h3>
+              <span class="finding-location">DESIGN.md L385 vs L421</span>
+            </header>
+            <div class="finding-note">Figura con <code>{colors.surface-lifted}</code> pero usa <code>{colors.toast-bg}</code> invertido.</div>
+            <div class="finding-fix"><strong>Arreglo:</strong> Quitarlo de la fila Elevada o aclarar que solo hereda la sombra.</div>
+          </article>
+        </div>
+      </details>
+    </section>
+    <section class="dimension">
+      <details>
+        <summary>
+          <h2>Cobertura de estados</h2>
+          <span class="verdict-pill verdict-adequate">adecuado</span>
+        </summary>
+        <div class="dim-body">
+          <div class="dim-judgment">
+            <p>Las 24 superficies de la IA tienen bien cubiertos vacíos, carga, sin conexión, pestaña bloqueada, onboarding, borrar cuenta, permisos, sesión y foco. Faltan estados en FR secundarias: buscador de Biblioteca, Importar/Exportar, Reportar y cita con cámara.</p>
+          </div>
+        </div>
+        <div class="findings-list">
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-medium">medio</span>
+              <h3 class="finding-title">Buscador de la Biblioteca sin resultados</h3>
+              <span class="finding-location">EXPERIENCE.md L41, L100, L132</span>
+            </header>
+            <div class="finding-note">«Sin resultados» solo cubre la superficie Búsqueda.</div>
+            <div class="finding-fix"><strong>Arreglo:</strong> Fila «No tienes Libros que coincidan con “…”.» + acción «Buscar en el Catálogo».</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-medium">medio</span>
+              <h3 class="finding-title">Estados en curso de Importar y todos los de Exportar</h3>
+              <span class="finding-location">EXPERIENCE.md L142, L244</span>
+            </header>
+            <div class="finding-note">No se dice qué ve el Lector mientras se procesa un CSV grande ni si puede salir; Exportar no tiene en curso, fallo ni sin conexión.</div>
+            <div class="finding-fix"><strong>Arreglo:</strong> Filas para «Importando…» (progreso, bloquea o no), Exportar en curso y Exportar fallido.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-medium">medio</span>
+              <h3 class="finding-title">Reportar (FR-8) sin confirmación ni estado</h3>
+              <span class="finding-location">EXPERIENCE.md L43</span>
+            </header>
+            <div class="finding-note">No hay reporte enviado ni ya reportado.</div>
+            <div class="finding-fix"><strong>Arreglo:</strong> Hoja con motivo + Toast «Gracias, lo revisaremos.» + estado ya reportado.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-medium">medio</span>
+              <h3 class="finding-title">Cita con cámara (FR-23) sin fallo de reconocimiento ni edición</h3>
+              <span class="finding-location">EXPERIENCE.md L45, L147</span>
+            </header>
+            <div class="finding-note">Solo se cubre el permiso negado; el PRD exige edición previa al guardado.</div>
+            <div class="finding-fix"><strong>Arreglo:</strong> «No pudimos leer el texto» con «Reintentar» / «Escribirla a mano» y revisión editable antes de guardar.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-low">bajo</span>
+              <h3 class="finding-title">Autor sin estado sin conexión ni bibliografía vacía</h3>
+              <span class="finding-location">EXPERIENCE.md L131, L136</span>
+            </header>
+            <div class="finding-note">Aparece en carga remota pero no en la lista de lo que necesita red.</div>
+            <div class="finding-fix"><strong>Arreglo:</strong> Agregar Autor a la fila sin conexión y una fila de vacío.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-low">bajo</span>
+              <h3 class="finding-title">Página final: mayor que el total o Libro sin páginas</h3>
+              <span class="finding-location">EXPERIENCE.md L101, L209</span>
+            </header>
+            <div class="finding-note">No hay regla de validación ni caso «solo porcentaje».</div>
+            <div class="finding-fix"><strong>Arreglo:</strong> Agregar la validación y el caso «solo porcentaje». (Consolidado con el hallazgo visual del Resumen.)</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-low">bajo</span>
+              <h3 class="finding-title">Cuándo se pide el permiso de notificaciones</h3>
+              <span class="finding-location">EXPERIENCE.md L148</span>
+            </header>
+            <div class="finding-note">Solo está cubierto el permiso negado (FR-25).</div>
+            <div class="finding-fix"><strong>Arreglo:</strong> «Se pide al seguir el primer autor, nunca al abrir la app».</div>
+          </article>
+        </div>
+      </details>
+    </section>
+    <section class="dimension">
+      <details open>
+        <summary>
+          <h2>Cobertura de referencias visuales</h2>
+          <span class="verdict-pill verdict-thin">escaso</span>
+        </summary>
+        <div class="dim-body">
+          <div class="dim-judgment">
+            <p>No existen <code>mockups/</code> ni <code>wireframes/</code> e <code>imports/</code> está vacío. De los 17 archivos de <code>.working/</code>, las espinas enlazan cuatro. Las seis maquetas de pantallas clave no están enlazadas y la Open Question 5 afirma que no existen.</p>
+          </div>
+        </div>
+        <div class="findings-list">
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-high">alto</span>
+              <h3 class="finding-title">Seis maquetas de pantallas clave sin enlazar; OQ5 dice que no existen</h3>
+              <span class="finding-location">EXPERIENCE.md L253; <code>.working/key-*.html</code></span>
+            </header>
+            <div class="finding-note"><code>key-leyendo</code>, <code>key-sesion</code>, <code>key-biblioteca</code>, <code>key-ficha</code>, <code>key-descubrir</code> y <code>key-screens-index</code>, posteriores a la última edición de las espinas. La Open Question 5 afirma «Solo hay maquetas de dirección». Quien construya la UI no sabrá que existen.</div>
+            <div class="finding-fix"><strong>Arreglo:</strong> Promoverlas a <code>mockups/</code>, enlazarlas en línea (IA, State Patterns, UJ-1/2/3, Descubrir) diciendo qué ilustran, y reescribir OQ5 con lo que falta (Escáner, Resumen de importación, Perfil, Widget, Live Activity).</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-medium">medio</span>
+              <h3 class="finding-title">La referencia de composición sigue siendo Nocturno</h3>
+              <span class="finding-location">EXPERIENCE.md L65, L120; DESIGN.md L307</span>
+            </header>
+            <div class="finding-note"><code>direction-nocturno.html</code> usa la paleta anterior (ámbar y ciruela) y una barra inferior descartada.</div>
+            <div class="finding-fix"><strong>Arreglo:</strong> Cambiar por <code>key-leyendo.html</code> y <code>key-sesion.html</code>; Nocturno solo como antecedente en Brand &amp; Style.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-low">bajo</span>
+              <h3 class="finding-title">Seis exploraciones descartadas sin mención</h3>
+              <span class="finding-location"><code>.working/</code></span>
+            </header>
+            <div class="finding-note"><code>color-themes-1/2</code>, <code>direction-editorial/sereno/vibrante</code>, <code>directions-index</code>.</div>
+            <div class="finding-fix"><strong>Arreglo:</strong> Nombrarlas una vez como descartadas o aceptarlas como trabajo interno.</div>
+          </article>
+        </div>
+      </details>
+    </section>
+    <section class="dimension">
+      <details>
+        <summary>
+          <h2>Exceso y sobreespecificación</h2>
+          <span class="verdict-pill verdict-strong">sólido</span>
+        </summary>
+        <div class="dim-body">
+          <div class="dim-judgment">
+            <p>DESIGN.md es compacta y con voz editorial al servicio de las decisiones; EXPERIENCE.md usa tablas donde corresponde. No repite personas ni FR del PRD más allá de la trazabilidad.</p>
+          </div>
+        </div>
+        <div class="findings-list">
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-low">bajo</span>
+              <h3 class="finding-title">Estado de implementación dentro de la tabla de IA</h3>
+              <span class="finding-location">EXPERIENCE.md L35–L57</span>
+            </header>
+            <div class="finding-note">«existe (Épica 1)», «existe (parcial)» quedará desactualizado.</div>
+            <div class="finding-fix"><strong>Arreglo:</strong> Sacarlo de la tabla o dejarlo solo en <code>sprint-status</code>.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-low">bajo</span>
+              <h3 class="finding-title">Medidas repetidas entre prosa y frontmatter</h3>
+              <span class="finding-location">DESIGN.md L413–L419</span>
+            </header>
+            <div class="finding-note">92 × 138, 156 × 232, 40 × 60, 52 × 30, relleno 10/12: dos fuentes de verdad.</div>
+            <div class="finding-fix"><strong>Arreglo:</strong> Citar el token del componente en vez del número.</div>
+          </article>
+        </div>
+      </details>
+    </section>
+    <section class="dimension">
+      <details>
+        <summary>
+          <h2>Disciplina de herencia</h2>
+          <span class="verdict-pill verdict-adequate">adecuado</span>
+        </summary>
+        <div class="dim-body">
+          <div class="dim-judgment">
+            <p>Las tres rutas de <code>sources</code> resuelven, los nombres de UJ son literales del PRD y se respeta el Glosario («Lector», nunca «usuario»). Falta un mapeo entre las claves en inglés del frontmatter y los nombres en español.</p>
+          </div>
+        </div>
+        <div class="findings-list">
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-medium">medio</span>
+              <h3 class="finding-title">Claves de componente en inglés sin mapeo al español</h3>
+              <span class="finding-location">DESIGN.md L171–L296 vs L405–L432</span>
+            </header>
+            <div class="finding-note"><code>notice-banner</code> = Aviso en línea, <code>store-row</code> = Fila de Librería, <code>add-button</code>, <code>sheet</code>, <code>timer-ring</code>, <code>rating-stars</code>… Una extracción automática no puede unir token y comportamiento.</div>
+            <div class="finding-fix"><strong>Arreglo:</strong> Clave entre paréntesis en cada viñeta («<strong>Aviso en línea</strong> (<code>notice-banner</code>)») o tabla de equivalencias.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-low">bajo</span>
+              <h3 class="finding-title">«Libro actual» con mayúscula sin estar en el Glosario</h3>
+              <span class="finding-location">EXPERIENCE.md L38, L61; DESIGN.md L413</span>
+            </header>
+            <div class="finding-note">No está en el PRD §3.</div>
+            <div class="finding-fix"><strong>Arreglo:</strong> Definirlo una vez o escribirlo en minúscula.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-low">bajo</span>
+              <h3 class="finding-title">Dos nombres para la hoja de Resultado</h3>
+              <span class="finding-location">EXPERIENCE.md L49, L191</span>
+            </header>
+            <div class="finding-note">«Resultado del Libro (hoja)» vs «hoja de Resultado».</div>
+            <div class="finding-fix"><strong>Arreglo:</strong> Un solo nombre.</div>
+          </article>
+        </div>
+      </details>
+    </section>
+    <section class="dimension">
+      <details>
+        <summary>
+          <h2>Ajuste de forma</h2>
+          <span class="verdict-pill verdict-strong">sólido</span>
+        </summary>
+        <div class="dim-body">
+          <div class="dim-judgment">
+            <p>DESIGN.md sigue el orden canónico completo y EXPERIENCE.md tiene todas las secciones requeridas. Inspiration &amp; Anti-patterns y Responsive &amp; Platform están justificadas; Open Questions se gana su lugar. Sin hallazgos.</p>
+          </div>
+        </div>
+      </details>
+    </section>
+    <section class="reviewer-section">
+      <details>
+        <summary>
+          <h2>Revisión de accesibilidad</h2>
+          <span class="reviewer-source">review-accesibilidad.md</span>
+        </summary>
+        <div class="dim-body">
+          <div class="dim-judgment">
+            <p>Revisión adversarial de las espinas y de las maquetas clave contra WCAG 2.2 AA y las guías de plataforma (Dynamic Type/VoiceOver, escala de fuente/TalkBack, teclado y lectores en web), pensando en lectores de todas las edades en Colombia, incluidos adultos mayores. Todos los contrastes declarados son correctos; el problema de fondo es que varios pares que sí aparecen en la interfaz no están en la tabla y fallan, y que varias promesas del Accessibility Floor no se pueden cumplir con los componentes tal como están especificados. Conteo propio: crítico 1 · alto 9 · medio 14 · bajo 10. Prioridad sugerida: C-1; H-5 y H-6; H-1 a H-4; H-7, H-9, M-1, M-2; H-8 y el resto.</p>
+          </div>
+        </div>
+        <div class="findings-list">
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-critical">crítico</span>
+              <h3 class="finding-title">C-1 — La web se publica con <code>&lt;html lang="en"&gt;</code></h3>
+              <span class="finding-location"><code>dist/index.html</code>, <code>dist/+not-found.html</code>, <code>dist/_sitemap.html</code>; falta <code>app/+html.tsx</code>; EXPERIENCE.md § Foundation</span>
+            </header>
+            <div class="finding-note">WCAG 3.1.1 (A). NVDA, JAWS, VoiceOver y TalkBack leen toda la interfaz en español con fonética inglesa. Afecta a todas las pantallas web.</div>
+            <div class="finding-fix"><strong>Arreglo:</strong> Crear <code>app/+html.tsx</code> con <code>&lt;html lang="es-CO"&gt;</code>; añadir al Accessibility Floor «Web: <code>lang="es-CO"</code>; <code>document.title</code> por ruta»; prueba que falle si el HTML exportado no lleva <code>lang="es</code>.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-high">alto</span>
+              <h3 class="finding-title">H-1 — La pestaña activa se distingue solo por el tono</h3>
+              <span class="finding-location">DESIGN.md § Barra inferior; maquetas <code>.tab.on</code></span>
+            </header>
+            <div class="finding-note"><code>accent</code> vs <code>ink-secondary</code> = 1.20:1 / 1.14:1; la píldora <code>accent-tint</code> contra la barra da 1.18 / 1.27. Falla 1.4.1 y 1.4.11. Los adultos mayores son quienes más dependen de saber «dónde estoy».</div>
+            <div class="finding-fix"><strong>Arreglo:</strong> Píldora activa con ≥ 3:1 contra la barra (rellena <code>{colors.accent}</code> con ícono <code>{colors.on-racha}</code>, o borde de 2 px <code>{colors.accent}</code>); opcional ícono activo relleno. Mantener <code>aria-current="page"</code>.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-high">alto</span>
+              <h3 class="finding-title">H-9 — El borde de los campos desaparece dentro de una hoja de noche</h3>
+              <span class="finding-location">DESIGN.md § Colors (<code>field-border-dark #7A7199</code>) + § Hoja (<code>surface-lifted-dark #342C55</code>)</span>
+            </header>
+            <div class="finding-note">2.84:1: no cumple 1.4.11 en hojas con campos («Crear una Lista», nombre de Lista).</div>
+            <div class="finding-fix"><strong>Arreglo:</strong> Subir <code>field-border-dark</code> (p. ej. <code>#8F86B3</code>: 3.80 / 4.92) o campos con fondo <code>surface-dark</code> en hojas; añadir el par a la tabla de Colors.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-high">alto</span>
+              <h3 class="finding-title">H-7 — El anillo de foco no se ve sobre el Toast</h3>
+              <span class="finding-location">DESIGN.md § Anillo de foco y Toast; EXPERIENCE.md § Toast</span>
+            </header>
+            <div class="finding-note">3.04:1 en claro y 1.86:1 en oscuro sobre «Deshacer», la acción más sensible al tiempo.</div>
+            <div class="finding-fix"><strong>Arreglo:</strong> Token <code>focus-ring-on-inverse</code> (<code>{colors.primary}</code> en Toast claro, <code>#7B3FE4</code> en Toast oscuro) y regla general: el anillo da ≥ 3:1 contra su fondo.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-medium">medio</span>
+              <h3 class="finding-title">M-1 — Texto de éxito sobre Aviso en línea a 4.34:1</h3>
+              <span class="finding-location">DESIGN.md § Colors (<code>success</code>) + Aviso en línea (<code>surface-raised</code>)</span>
+            </header>
+            <div class="finding-note">Falla 1.4.3 en claro.</div>
+            <div class="finding-fix"><strong>Arreglo:</strong> Oscurecer <code>success</code> a <code>#1A7346</code> o prohibir texto de estado sobre <code>surface-raised</code>.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-medium">medio</span>
+              <h3 class="finding-title">M-2 — Texto con opacidad en los conteos de los chips</h3>
+              <span class="finding-location"><code>key-biblioteca.html</code>, <code>key-leyendo.html</code> (<code>.fchip b{opacity:.85}</code>)</span>
+            </header>
+            <div class="finding-note">Conteo del chip seleccionado a 3.80:1.</div>
+            <div class="finding-fix"><strong>Arreglo:</strong> Regla en § Colors: nunca bajar la opacidad de un texto; conteo en el color del chip.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-medium">medio</span>
+              <h3 class="finding-title">M-3 — Gráfica de Estadísticas: «hoy» solo por color y sin alternativa</h3>
+              <span class="finding-location"><code>key-leyendo.html</code>; DESIGN.md § Tarjeta de estadística</span>
+            </header>
+            <div class="finding-note">Hoy se marca solo con color; <code>aria-label</code> en <code>div</code> genérico no se expone; «L M M J V S D» repite «M». (Consolida el hallazgo visual de iniciales de los días.)</div>
+            <div class="finding-fix"><strong>Arreglo:</strong> Marcar hoy con forma o «Hoy»; «Lu Ma Mi…» o «L M X J…»; gráfica como <code>role="img"</code> con resumen completo o tabla de datos.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-low">bajo</span>
+              <h3 class="finding-title">L-1 — La pista de progreso no se distingue de la tarjeta</h3>
+              <span class="finding-location">Barra de progreso en Tarjeta, Ficha, Metas; gráfica</span>
+            </header>
+            <div class="finding-note">1.12 / 1.16 contra <code>surface</code>; los días en 0 son invisibles.</div>
+            <div class="finding-fix"><strong>Arreglo:</strong> Borde de 1 px <code>{colors.field-border}</code> o pista con ≥ 3:1; «0» o marca base en días vacíos.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-low">bajo</span>
+              <h3 class="finding-title">L-6 — El anillo del Temporizador contradice la regla del amarillo</h3>
+              <span class="finding-location">DESIGN.md § Temporizador vs § Do's and Don'ts</span>
+            </header>
+            <div class="finding-note">Trazo amarillo sobre pista clara (1.32:1).</div>
+            <div class="finding-fix"><strong>Arreglo:</strong> Excepción explícita en el Don't o avance <code>{colors.accent}</code> en claro.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-high">alto</span>
+              <h3 class="finding-title">H-3 — Las etiquetas de la barra inferior no caben, ni en dos líneas</h3>
+              <span class="finding-location">EXPERIENCE.md § Accessibility Floor; DESIGN.md § Barra inferior</span>
+            </header>
+            <div class="finding-note">«Biblioteca» y «Descubrir» no se parten; a 200 % «Biblioteca» ocupa ≈ 140 px en columnas de ≈ 67 px. La promesa de la espina no se puede cumplir.</div>
+            <div class="finding-fix"><strong>Arreglo:</strong> iOS: <code>maxFontSizeMultiplier</code> ≈ 1.3 + Large Content Viewer; Android: mismo límite + etiqueta al mantener pulsado; web con zoom: solo ícono con <code>aria-label</code> o riel lateral. Medir a 320/360/390 px.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-high">alto</span>
+              <h3 class="finding-title">H-4 — No hay reglas por componente para letra grande</h3>
+              <span class="finding-location">EXPERIENCE.md § Accessibility Floor; maquetas <code>.top</code>, <code>.tiles.three</code>, <code>.timer</code>, <code>.ses-btns</code></span>
+            </header>
+            <div class="finding-note">Dynamic Type llega a AX5 (≈ 310 %); la espina solo habla de 200 %. Cabecera, tres Tarjetas de estadística, cifras del Temporizador y botones de Sesión desbordan o se tapan.</div>
+            <div class="finding-fix"><strong>Arreglo:</strong> Tabla «Letra grande» por componente (Racha a su línea, Tarjetas a una columna desde 130 %, Temporizador con tope ≈ 1.5, botones apilados desde 150 %, qué pasa de 200 % a AX5). Probar en iPhone SE AX3 y Android 360 dp 200 %.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-medium">medio</span>
+              <h3 class="finding-title">M-13 — La tira de Chips de filtro esconde Estados</h3>
+              <span class="finding-location"><code>key-biblioteca.html</code>, <code>key-leyendo.html</code>; EXPERIENCE.md § Chip de filtro</span>
+            </header>
+            <div class="finding-note">«Leído», «Abandonado» y «Prestado» quedan fuera de vista; a 200 % solo se ven uno o dos.</div>
+            <div class="finding-fix"><strong>Arreglo:</strong> <code>flex-wrap</code> desde 130 % o sin ancho; si hay desplazamiento, que el foco lo siga y anunciar «7 filtros».</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-medium">medio</span>
+              <h3 class="finding-title">M-14 — Títulos de libro cortados a 2 líneas en filas</h3>
+              <span class="finding-location">DESIGN.md § Typography</span>
+            </header>
+            <div class="finding-note">A 200 % la elipsis quita el título a quien agrandó la letra.</div>
+            <div class="finding-fix"><strong>Arreglo:</strong> Sin límite de líneas desde 150 %; 3 líneas por debajo; nombre accesible completo.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-medium">medio</span>
+              <h3 class="finding-title">M-19 — El buscador solo tiene placeholder como etiqueta</h3>
+              <span class="finding-location">DESIGN.md § Buscador; <code>key-biblioteca.html</code></span>
+            </header>
+            <div class="finding-note">Contradice la regla propia; a 200 % el placeholder se corta.</div>
+            <div class="finding-fix"><strong>Arreglo:</strong> Nombre accesible «Buscar en tu Biblioteca», placeholder corto, «Borrar búsqueda» ≥ 48.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-high">alto</span>
+              <h3 class="finding-title">H-2 — Varios controles por debajo del mínimo que fija la espina</h3>
+              <span class="finding-location">EXPERIENCE.md § Accessibility Floor vs DESIGN.md § Components y maquetas</span>
+            </header>
+            <div class="finding-note">Chip de Estado en la Ficha ≈ 27 px, Chip de Racha ≈ 31, filtros y Lista 36, enlace de autor 32, estrellas 28 contiguas. Pasan 2.5.8 pero no 44 pt / 48 dp ni la regla propia. (Consolidado en el hallazgo de rúbrica sobre áreas táctiles.)</div>
+            <div class="finding-fix"><strong>Arreglo:</strong> Área ampliada 48 × 48 (<code>hitSlop</code>, <code>::before</code>); enlace de autor <code>min-height: 48px</code>; estrellas de 40 visibles con área de 48, <code>accessibilityRole="adjustable"</code>.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-high">alto</span>
+              <h3 class="finding-title">H-5 — Las flechas en el Selector de Estado guardarían y cerrarían la hoja</h3>
+              <span class="finding-location">EXPERIENCE.md § Interaction Primitives + § Selector de Estado; <code>key-ficha.html</code></span>
+            </header>
+            <div class="finding-note">Con semántica de radio, la flecha selecciona; si seleccionar guarda y cierra, pasar de «Leyendo» a «Leído» guarda un Estado intermedio. Falla 3.2.2; UJ-1 paso 7 no se completa bien con teclado.</div>
+            <div class="finding-fix"><strong>Arreglo:</strong> Selector como lista de botones con foco itinerante: flechas mueven solo el foco, Enter/Espacio guarda. Quitar «flechas mueven la selección dentro del Selector» de la espina; <code>aria-modal="true"</code> en la hoja.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-medium">medio</span>
+              <h3 class="finding-title">M-7 — Barra fija, botón Agregar y Toast pueden tapar el foco</h3>
+              <span class="finding-location">EXPERIENCE.md § Barra inferior y Toast; DESIGN.md § Botón Agregar</span>
+            </header>
+            <div class="finding-note">WCAG 2.4.11 en web, más a 200 %.</div>
+            <div class="finding-fix"><strong>Arreglo:</strong> <code>scroll-padding-bottom</code> = barra + saliente de Agregar + Toast; el Toast no se coloca sobre el foco.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-medium">medio</span>
+              <h3 class="finding-title">M-8 — Hojas sin salida accesible en móvil</h3>
+              <span class="finding-location">EXPERIENCE.md § Hoja</span>
+            </header>
+            <div class="finding-note">Con VoiceOver/TalkBack «tocar fuera» no es alcanzable y arrastrar no está disponible.</div>
+            <div class="finding-fix"><strong>Arreglo:</strong> Botón «Cerrar» ≥ 48, <code>accessibilityViewIsModal</code> + <code>onAccessibilityEscape</code>, atrás de Android cierra, foco al título al abrir.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-high">alto</span>
+              <h3 class="finding-title">H-6 — «Deshacer» en 5 s es inalcanzable para muchos</h3>
+              <span class="finding-location">EXPERIENCE.md § Selector de Estado y § Toast</span>
+            </header>
+            <div class="finding-note">Límite de tiempo (2.2.1, A): el anuncio consume parte de los 5 s y el foco no está en el Toast. El aviso de «Prestado oculto» vive solo en el Toast.</div>
+            <div class="finding-fix"><strong>Arreglo:</strong> No ocultar con foco o puntero encima; ≥ 10 s o hasta cerrar con lector activo; respetar «Tiempo para actuar» de Android; anuncio «Guardado en Tengo. Deshacer disponible.»; Ctrl/Cmd+Z; «Prestado a … (oculto en este Estado)» persistente en la Ficha.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-medium">medio</span>
+              <h3 class="finding-title">M-6 — Faltan mensajes de estado para cambios sin foco (4.1.3)</h3>
+              <span class="finding-location">EXPERIENCE.md § Chip de filtro, § Buscador, § State Patterns</span>
+            </header>
+            <div class="finding-note">Al filtrar o buscar no se anuncia el número de resultados; en web las acciones se deshabilitan en silencio sin conexión.</div>
+            <div class="finding-fix"><strong>Arreglo:</strong> Región <code>polite</code> / <code>announceForAccessibility</code> con «14 Libros en Quiero», «8 resultados…», «Sin conexión…», «Conexión recuperada».</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-medium">medio</span>
+              <h3 class="finding-title">M-9 — Leyendo no tiene título de pantalla</h3>
+              <span class="finding-location"><code>key-leyendo.html</code>; EXPERIENCE.md § Accessibility Floor</span>
+            </header>
+            <div class="finding-note">El lector anuncia el título del libro y no «Leyendo»; falta <code>document.title</code> por ruta (2.4.2).</div>
+            <div class="finding-fix"><strong>Arreglo:</strong> <code>h1</code> «Leyendo» (puede estar oculto), libro como nivel 2, «Lo que estás leyendo» como encabezado; <code>document.title</code> = «Leyendo · Readi», etc.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-medium">medio</span>
+              <h3 class="finding-title">M-10 — Etiquetas ambiguas en Descubrir y enlaces externos</h3>
+              <span class="finding-location"><code>key-descubrir.html</code>; EXPERIENCE.md § Enlace</span>
+            </header>
+            <div class="finding-note">Varios «Guardar en Quiero» indistinguibles; eventos que abren fuera solo con ícono.</div>
+            <div class="finding-fix"><strong>Arreglo:</strong> «Guardar Los nombres de Feliza en Quiero»; eventos con «abre en el navegador»; ranking con puesto, título, autor y conteo.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-low">bajo</span>
+              <h3 class="finding-title">L-2 — Temporizador: anuncios y abreviaturas</h3>
+              <span class="finding-location">EXPERIENCE.md § Temporizador; <code>key-sesion.html</code></span>
+            </header>
+            <div class="finding-note">No dice cómo se anuncia pausa/fin; «1 h 25» se lee «uno hache veinticinco»; Live Activity sin especificación accesible.</div>
+            <div class="finding-fix"><strong>Arreglo:</strong> <code>announceForAccessibility("Sesión en pausa: 18 minutos")</code>; «Pausar» ↔ «Reanudar»; etiquetas en palabras; Live Activity etiquetada.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-low">bajo</span>
+              <h3 class="finding-title">L-7 — Wordmark con <code>aria-label</code> que no se expone</h3>
+              <span class="finding-location">maquetas; EXPERIENCE.md § Wordmark</span>
+            </header>
+            <div class="finding-note"><code>aria-label</code> en <code>span</code> genérico se ignora.</div>
+            <div class="finding-fix"><strong>Arreglo:</strong> <code>role="img"</code> + <code>aria-label="Readi"</code>; decidir la pronunciación de marca.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-low">bajo</span>
+              <h3 class="finding-title">L-10 — El Chip de Racha no parece botón</h3>
+              <span class="finding-location">EXPERIENCE.md § Chip de Racha</span>
+            </header>
+            <div class="finding-note">Se ve como insignia y sin rol de botón no se ofrece.</div>
+            <div class="finding-fix"><strong>Arreglo:</strong> Rol botón con «Racha de 5 días. Ver Estadísticas», o quitarle la acción.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-low">bajo</span>
+              <h3 class="finding-title">L-3 — «Reducir movimiento» no cubre todo</h3>
+              <span class="finding-location">EXPERIENCE.md § Accessibility Floor</span>
+            </header>
+            <div class="finding-note">Faltan desplazamiento suave, entrada de Toast y hojas, anillo y barras animados.</div>
+            <div class="finding-fix"><strong>Arreglo:</strong> Desplazamiento instantáneo, fundido ≤ 100 ms o nada, sin interpolar; regla medible.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-medium">medio</span>
+              <h3 class="finding-title">M-11 — 13 px lleva información importante</h3>
+              <span class="finding-location">DESIGN.md § Typography (<code>label</code>)</span>
+            </header>
+            <div class="finding-note">Progreso, autor, etiquetas de campo y de estadística a 13 px en <code>ink-secondary</code>: lo más difícil para lectores mayores.</div>
+            <div class="finding-fix"><strong>Arreglo:</strong> <code>label</code> solo para la barra y marcas secundarias; lo demás en <code>{typography.meta}</code> 15 px; probar con usuarios 60+.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-medium">medio</span>
+              <h3 class="finding-title">M-12 — Varela Round ignora «Texto en negrita» del sistema</h3>
+              <span class="finding-location">DESIGN.md § Typography</span>
+            </header>
+            <div class="finding-note">Un solo peso: el ajuste no hace nada o se falsea; tampoco hay énfasis para el Toast.</div>
+            <div class="finding-fix"><strong>Arreglo:</strong> Detectar el ajuste y cambiar a una redondeada con pesos (p. ej. Nunito 400/700) o a la del sistema, o elegirla desde ya.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-low">bajo</span>
+              <h3 class="finding-title">L-4 — Idioma de partes y abreviaturas</h3>
+              <span class="finding-location">Catálogo, importados de Goodreads; abreviaturas</span>
+            </header>
+            <div class="finding-note">Títulos en inglés con fonética española (3.1.2); abreviaturas deletreadas.</div>
+            <div class="finding-fix"><strong>Arreglo:</strong> <code>lang</code> / <code>accessibilityLanguage</code> si el Catálogo trae idioma; etiquetas sin abreviaturas.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-high">alto</span>
+              <h3 class="finding-title">H-8 — La app está bloqueada en vertical</h3>
+              <span class="finding-location"><code>app.json</code> (<code>"orientation": "portrait"</code>); EXPERIENCE.md § Responsive &amp; Platform</span>
+            </header>
+            <div class="finding-note">1.3.4 (AA): quien tiene el dispositivo montado en horizontal no puede usarla; contradice el diseño para iPad.</div>
+            <div class="finding-fix"><strong>Arreglo:</strong> Permitir ambas orientaciones (al menos iPad y tablet Android) y especificar el layout horizontal del teléfono; limitar solo el Escáner si hace falta.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-medium">medio</span>
+              <h3 class="finding-title">M-15 — Aviso «solo con conexión» demasiado discreto</h3>
+              <span class="finding-location">EXPERIENCE.md § Solo con conexión (web); § Botón primario</span>
+            </header>
+            <div class="finding-note">Los botones deshabilitados nativos no reciben foco y el motivo no se oye.</div>
+            <div class="finding-fix"><strong>Arreglo:</strong> <code>aria-disabled="true"</code> + <code>aria-describedby</code>; anunciar el cambio; Aviso al inicio de cada pantalla y en el orden de foco.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-low">bajo</span>
+              <h3 class="finding-title">L-5 — Pantalla «La app ya está abierta en otra pestaña»</h3>
+              <span class="finding-location">EXPERIENCE.md § Pestaña bloqueada</span>
+            </header>
+            <div class="finding-note">Sin foco ni título; «Recargar» no explica que hay que cerrar la otra pestaña.</div>
+            <div class="finding-fix"><strong>Arreglo:</strong> <code>document.title</code> propio, foco al encabezado, «Cierra la otra pestaña y toca Recargar».</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-low">bajo</span>
+              <h3 class="finding-title">L-8 — Las maquetas no sirven como referencia de roles</h3>
+              <span class="finding-location">las cinco <code>key-*.html</code></span>
+            </header>
+            <div class="finding-note"><code>&lt;a&gt;</code> sin <code>href</code>, <code>span role="button"</code> sin <code>tabindex</code>, <code>aria-checked</code> sin rol, filas <code>div</code> sin acción.</div>
+            <div class="finding-fix"><strong>Arreglo:</strong> Tabla de rol/nombre/estado por componente en el Accessibility Floor; nota «semántica no normativa» en cada maqueta.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-low">bajo</span>
+              <h3 class="finding-title">L-9 — Portadas: texto pequeño y redundante</h3>
+              <span class="finding-location">maquetas (<code>.cover .ca</code> 11 px); DESIGN.md § Portada</span>
+            </header>
+            <div class="finding-note">Repite título y autor; se recorta al escalar y se lee dos veces. (Consolida el hallazgo visual del texto de portadas a 11 px y Literata 700.)</div>
+            <div class="finding-fix"><strong>Arreglo:</strong> Portadas <code>aria-hidden</code>; la portada de texto de respaldo no escala; rotular las maquetas como «imagen de Catálogo» y añadir un ejemplo de portada de texto según la espina.</div>
+          </article>
+        </div>
+      </details>
+    </section>
+    <section class="reviewer-section">
+      <details>
+        <summary>
+          <h2>Revisión visual de las pantallas clave</h2>
+          <span class="reviewer-source">review-visual.md</span>
+        </summary>
+        <div class="dim-body">
+          <div class="dim-judgment">
+            <p>Las seis maquetas <code>key-*.html</code> se renderizaron con Playwright a 820 px y 390 px y se auditaron los estilos computados. Los tokens de color, los radios «Burbuja», los íconos, la barra inferior, el botón Agregar y el Temporizador coinciden con DESIGN.md; las pantallas se sienten modernas, cálidas y lejos de Goodreads. Los problemas están en otro lado: negrita falsa de Varela Round, iPad sin diseñar, tres pantallas sin modo oscuro, piezas de comportamiento que faltan e invenciones que hay que llevar a las espinas o quitar. Conteo propio: crítico 0 · alto 3 · medio 10 · bajo 16.</p>
+          </div>
+        </div>
+        <div class="findings-list">
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-high">alto</span>
+              <h3 class="finding-title">Negrita falsa en Varela Round en todos los títulos de sección</h3>
+              <span class="finding-location"><code>h2.t-title</code> en todas las maquetas; <code>.tile .fig small</code></span>
+            </header>
+            <div class="finding-note">Estilo computado <code>Varela Round 20px 700</code>: el navegador falsea la negrita, justo lo que prohíbe DESIGN § Typography. Se ve en todas las capturas.</div>
+            <div class="finding-fix"><strong>Arreglo:</strong> <code>font-weight:400</code> en <code>.t-title</code> y <code>.tile .fig small</code> o reset global; en código, el <code>Text</code> de <code>src/ui</code> ignora <code>fontWeight</code> con Varela Round.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-low">bajo</span>
+              <h3 class="finding-title">Cifras de las tarjetas de estadística a 20 px en vez de 24</h3>
+              <span class="finding-location"><code>key-leyendo.html</code> <code>.tiles.three .fig</code></span>
+            </header>
+            <div class="finding-note">DESIGN pide <code>{typography.headline}</code>; «Tiempo esta semana» se parte en tres líneas.</div>
+            <div class="finding-fix"><strong>Arreglo:</strong> 24 px con etiquetas cortas o dos columnas; o declarar <code>stat-figure-sm</code>.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-low">bajo</span>
+              <h3 class="finding-title">Títulos de libro en Literata por debajo de <code>book-title-sm</code></h3>
+              <span class="finding-location">hoja «Cambiar Estado»; subtítulo de «Sesión terminada»</span>
+            </header>
+            <div class="finding-note">15 px 600; el mínimo es 17.</div>
+            <div class="finding-fix"><strong>Arreglo:</strong> Subir a 17 o definir <code>book-title-xs</code>.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-low">bajo</span>
+              <h3 class="finding-title">Título del Libro actual a 24 px sin token</h3>
+              <span class="finding-location"><code>key-leyendo.html</code> <code>.card.current</code>; Ficha</span>
+            </header>
+            <div class="finding-note">La variante no tiene tamaño declarado; se ve bien.</div>
+            <div class="finding-fix"><strong>Arreglo:</strong> Adoptar en la espina: Libro actual y Ficha usan <code>{typography.headline}</code> 24.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-low">bajo</span>
+              <h3 class="finding-title">Texto de las portadas simuladas a 11 px y Literata 700</h3>
+              <span class="finding-location"><code>.cover .ca</code>; título de portada</span>
+            </header>
+            <div class="finding-note">Si representan la portada de texto, DESIGN pide Literata 600 + autor a 13. (Consolidado con L-9.)</div>
+            <div class="finding-fix"><strong>Arreglo:</strong> Rotular como «imagen de Catálogo» y añadir un ejemplo de portada de texto.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-low">bajo</span>
+              <h3 class="finding-title">Resplandores sin token</h3>
+              <span class="finding-location"><code>--wm-glow</code> <code>#FFD54A66</code>; <code>--halo</code> <code>#FFD54A44</code></span>
+            </header>
+            <div class="finding-note">DESIGN menciona los efectos sin valor; alfa <code>66</code> no existe. (Consolidado con sombras sin token.)</div>
+            <div class="finding-fix"><strong>Arreglo:</strong> Adoptar <code>glow-wordmark-dark</code> y <code>halo-cover-dark</code> en <code>colors</code> y Elevation.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-low">bajo</span>
+              <h3 class="finding-title">Espaciado fuera de la escala de 4</h3>
+              <span class="finding-location">hoja de estilos común</span>
+            </header>
+            <div class="finding-note"><code>10px</code> ×17, <code>6px</code> ×8, <code>18px</code> ×5 fuera del buscador, <code>2px</code>, <code>7px</code>.</div>
+            <div class="finding-fix"><strong>Arreglo:</strong> Separación de tarjetas a 12, <code>gap:6px</code> a 4 u 8, 18 solo en buscador y campo de página.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-low">bajo</span>
+              <h3 class="finding-title">Chips del Selector de Estado a 16 px y 48 de alto</h3>
+              <span class="finding-location">hoja «Cambiar Estado» (<code>.est</code>)</span>
+            </header>
+            <div class="finding-note">La maqueta acierta al hacerlos tocables, pero no coincide con <code>chip-estado</code>. (Consolidado con áreas táctiles.)</div>
+            <div class="finding-fix"><strong>Arreglo:</strong> Adoptar en DESIGN § Selector: <code>{typography.button}</code> 16 y alto <code>{spacing.target-min}</code>.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-high">alto</span>
+              <h3 class="finding-title">La Ficha no tiene Prestado y el menú «…» no está definido</h3>
+              <span class="finding-location"><code>key-ficha.html</code></span>
+            </header>
+            <div class="finding-note">La tabla de Superficies pide Prestado en la Ficha y State Patterns «Prestado a … desde …» bajo el Chip; no hay control. Hay un «…» en la cabecera sin contenido en las espinas.</div>
+            <div class="finding-fix"><strong>Arreglo:</strong> Fila «Prestado» (interruptor o Enlace) con variante «Prestado a Laura desde el 3 de enero»; definir en EXPERIENCE qué va en «…» o quitarlo.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-medium">medio</span>
+              <h3 class="finding-title">Tres de las cinco pantallas sin modo oscuro</h3>
+              <span class="finding-location">Biblioteca, Ficha (con hoja), Descubrir</span>
+            </header>
+            <div class="finding-note">Sin probar los cinco Estados en oscuro, la hoja sobre <code>surface-lifted-dark</code> y la píldora del filtro.</div>
+            <div class="finding-fix"><strong>Arreglo:</strong> Añadir la pareja oscura de las tres.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-medium">medio</span>
+              <h3 class="finding-title">Áreas táctiles por debajo de 48</h3>
+              <span class="finding-location">chips de filtro y Semana · Mes · Año 36; chip de Lista 36; enlace de autor 32</span>
+            </header>
+            <div class="finding-note">Las espinas se contradicen (<code>chip-filtro.minHeight</code> 36 vs <code>target-min</code> 48). (Consolidado con áreas táctiles.)</div>
+            <div class="finding-fix"><strong>Arreglo:</strong> 36 visuales con área de 48; enlace de autor con relleno vertical de 8.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-medium">medio</span>
+              <h3 class="finding-title">El Botón secundario compite en tamaño con el primario</h3>
+              <span class="finding-location">Ficha («Empezar a leer» / «Agregar a lista»); Sesión («Pausar» / «Terminar»)</span>
+            </header>
+            <div class="finding-note">EXPERIENCE dice que nunca compite; DESIGN § Temporizador los pide a lo ancho uno junto al otro: contradicción entre espinas.</div>
+            <div class="finding-fix"><strong>Arreglo:</strong> Ficha: secundario compacto o Enlace; Sesión: Terminar flex 2, Pausar flex 1; alinear las dos espinas.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-medium">medio</span>
+              <h3 class="finding-title">El Resumen no acepta % y muestra cifras antes de confirmar</h3>
+              <span class="finding-location"><code>key-sesion.html</code> «Sesión terminada»</span>
+            </header>
+            <div class="finding-note">FR-15 pide página o %; ya se ven páginas, % y Racha sin confirmar; falta «página menor que la inicial». (Consolida el hallazgo de rúbrica sobre la página final.)</div>
+            <div class="finding-fix"><strong>Arreglo:</strong> Control «Página · %», dos pasos o declarar recálculo en vivo; estado de error con ícono y texto; regla para página &gt; total y Libro sin páginas.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-medium">medio</span>
+              <h3 class="finding-title">Las maquetas no muestran estados</h3>
+              <span class="finding-location">las cinco maquetas</span>
+            </header>
+            <div class="finding-note">Solo camino feliz: faltan Toast «Deshacer», Leyendo vacío, filtro sin Libros, Descubrir vacío y con Esqueleto, Aviso de «Dónde comprarlo».</div>
+            <div class="finding-fix"><strong>Arreglo:</strong> Tira de estados por pantalla; empezar por el Toast y Leyendo vacío.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-medium">medio</span>
+              <h3 class="finding-title">Barra inferior visible en la Ficha, que no es raíz</h3>
+              <span class="finding-location"><code>key-ficha.html</code></span>
+            </header>
+            <div class="finding-note">EXPERIENCE no dice qué pasa en pantallas empujadas; la maqueta decide sola.</div>
+            <div class="finding-fix"><strong>Arreglo:</strong> Adoptar: «visible en pantallas empujadas dentro de una pestaña; oculta en pantalla completa y hojas».</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-low">bajo</span>
+              <h3 class="finding-title">La Sesión no tiene una salida visible</h3>
+              <span class="finding-location">Sesión activa</span>
+            </header>
+            <div class="finding-note">Confía en el atrás del sistema; el Lector puede sentirse atrapado.</div>
+            <div class="finding-fix"><strong>Arreglo:</strong> Botón «Minimizar» arriba a la izquierda, etiqueta «Volver sin terminar la sesión».</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-low">bajo</span>
+              <h3 class="finding-title">Las Filas de libro no muestran la acción accesible Cambiar Estado</h3>
+              <span class="finding-location">Biblioteca</span>
+            </header>
+            <div class="finding-note">EXPERIENCE pide un botón de menú en la fila para web y lector. (Consolidado con componentes sin especificación.)</div>
+            <div class="finding-fix"><strong>Arreglo:</strong> Variante web con «⋯» de 48 o fila deslizada anotada.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-medium">medio</span>
+              <h3 class="finding-title">«+ Quiero» dentro de la Fila de libro en Descubrir</h3>
+              <span class="finding-location"><code>key-descubrir.html</code> «Novedades de tus autores»</span>
+            </header>
+            <div class="finding-note">Invención: la fila lleva Chip de Estado, no botón; el botón de 110 px corta títulos a 360 px.</div>
+            <div class="finding-fix"><strong>Arreglo:</strong> Adoptar como «Fila de libro con acción» con ícono «+» 48 × 48 o Enlace; Chip de Estado si ya está en la Biblioteca.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-medium">medio</span>
+              <h3 class="finding-title">Ranking numerado con conteos exactos</h3>
+              <span class="finding-location"><code>key-descubrir.html</code> «Lo más guardado en Colombia»</span>
+            </header>
+            <div class="finding-note">Puesto, conteos y «este mes» no existen en las espinas; OQ1c exige conciliar con NFR-5; roza lo competitivo; números en Literata.</div>
+            <div class="finding-fix"><strong>Arreglo:</strong> Rangos redondeados («Más de 1.000 Lectores…»), sin puestos o en Varela <code>ink-secondary</code>; llevar la regla de redondeo al PRD.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-medium">medio</span>
+              <h3 class="finding-title">«Dónde comprarlo» con cinco filas antes de las notas</h3>
+              <span class="finding-location"><code>key-ficha.html</code></span>
+            </header>
+            <div class="finding-note">El bloque de compra domina la Ficha de un Libro que ya se lee.</div>
+            <div class="finding-fix"><strong>Arreglo:</strong> Notas antes en Tengo/Leyendo/Leído; 3 Librerías + «Ver las 5»; orden por Estado en EXPERIENCE.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-low">bajo</span>
+              <h3 class="finding-title">Evento de Librería como variante nueva</h3>
+              <span class="finding-location"><code>key-descubrir.html</code></span>
+            </header>
+            <div class="finding-note">Patrón nuevo, bien resuelto y sin precios.</div>
+            <div class="finding-fix"><strong>Arreglo:</strong> Adoptar en DESIGN «Fila de Librería — variante evento».</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-low">bajo</span>
+              <h3 class="finding-title">«Mis Listas» en una sola fila y orden sin definir</h3>
+              <span class="finding-location"><code>key-biblioteca.html</code></span>
+            </header>
+            <div class="finding-note">Agrupa las Listas y añade una etiqueta de orden que las espinas no definen.</div>
+            <div class="finding-fix"><strong>Arreglo:</strong> Adoptar la fila agrupada y definir «Mis Listas»; definir órdenes como control de 48 o quitar.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-low">bajo</span>
+              <h3 class="finding-title">Chip de Estado con chevron en la Ficha</h3>
+              <span class="finding-location"><code>key-ficha.html</code></span>
+            </header>
+            <div class="finding-note">DESIGN no describe la señal de que se puede tocar; la maqueta la inventa y funciona.</div>
+            <div class="finding-fix"><strong>Arreglo:</strong> Adoptar en DESIGN: chevron 14 px y área de 48 en la Ficha.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-low">bajo</span>
+              <h3 class="finding-title">Texto de ayuda en la hoja del Selector</h3>
+              <span class="finding-location">hoja «Cambiar Estado»</span>
+            </header>
+            <div class="finding-note">No está en las espinas y es redundante con el Toast.</div>
+            <div class="finding-fix"><strong>Arreglo:</strong> Solo las primeras 3 veces o quitarlo; decidir en EXPERIENCE.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-medium">medio</span>
+              <h3 class="finding-title">«Lo que estoy leyendo» en primera persona</h3>
+              <span class="finding-location">encabezado de la tarjeta del Libro actual</span>
+            </header>
+            <div class="finding-note">Rompe el tuteo del resto de la app.</div>
+            <div class="finding-fix"><strong>Arreglo:</strong> «Estás leyendo» o quitar el encabezado; «También estás leyendo» abajo.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-low">bajo</span>
+              <h3 class="finding-title">Términos del Glosario en minúscula</h3>
+              <span class="finding-location">Biblioteca, Descubrir, Ficha, Leyendo</span>
+            </header>
+            <div class="finding-note">«48 libros», «lectores», «librería», «Libros leídos en 2026»; la propia espina no es consistente.</div>
+            <div class="finding-fix"><strong>Arreglo:</strong> Decidir en EXPERIENCE si Libro, Lector y Librería van con mayúscula; mínimo «Libros Leídos en 2026».</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-low">bajo</span>
+              <h3 class="finding-title">Iniciales de los días «L M M J V S D»</h3>
+              <span class="finding-location">gráfica «Minutos por día»</span>
+            </header>
+            <div class="finding-note">Dos «M»; hoy solo por color. (Consolidado con M-3.)</div>
+            <div class="finding-fix"><strong>Arreglo:</strong> «X» para miércoles o «Lu Ma Mi…»; etiqueta accesible completa.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-low">bajo</span>
+              <h3 class="finding-title">El marco de teléfono es de 360 px, no de 390</h3>
+              <span class="finding-location"><code>.screen{width:360px}</code></span>
+            </header>
+            <div class="finding-note">Todo se ve más apretado que en el iPhone de referencia; «a la derecha» deja de ser cierto al apilar.</div>
+            <div class="finding-fix"><strong>Arreglo:</strong> 390 × 844 (marco de 410) y texto sin posición.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-high">alto</span>
+              <h3 class="finding-title">No hay diseño para iPad ni pantallas anchas</h3>
+              <span class="finding-location">todas las maquetas a 820 px</span>
+            </header>
+            <div class="finding-note">EXPERIENCE § Responsive pide columna centrada, Ficha a dos columnas, Biblioteca en cuadrícula, formularios ≤ 480 y riel lateral ≥ 1024: nada está dibujado. No se puede validar la barra estirada, el botón Agregar ni el Temporizador apaisado.</div>
+            <div class="finding-fix"><strong>Arreglo:</strong> Lienzos de iPad 820 × 1180 (Ficha, Biblioteca, Leyendo) y web ≥ 1024 con riel; mientras tanto, barra con ancho máx ≈ 480 centrada, escrito en DESIGN § Barra inferior.</div>
+          </article>
+        </div>
+      </details>
+    </section>
+    <div class="mechanical">
+      <h3>Notas mecánicas</h3>
+      <ul>
+        <li>Referencias cruzadas: las 61 referencias <code>{path.to.token}</code> resuelven; los enlaces relativos <code>.working/*.html</code> y <code>EXPERIENCE.md</code> existen.</li>
+        <li>Frontmatter: ambos tienen <code>name</code>, <code>status: draft</code>, <code>created</code>, <code>updated</code> y <code>sources</code>; DESIGN.md añade <code>description</code> y los bloques de tokens tienen el tipo que pide el spec.</li>
+        <li>Hex fuera de tokens en la prosa: <code>#F2A541</code> y <code>#D9738B</code> son antecedente documentado; las sombras y resplandores se tratan en Completitud de tokens.</li>
+        <li>Open Question 5 desactualizada: contradice el contenido de <code>.working/key-*.html</code>.</li>
+        <li>Contradicciones entre espinas: <code>chip-filtro.minHeight: 36px</code> frente a <code>spacing.target-min: 48px</code>; Botón secundario «nunca compite» frente a Pausar/Terminar a lo ancho.</li>
+        <li>Mermaid: no se usa.</li>
+        <li>Deduplicación: 88 hallazgos en bruto se consolidan en 79. Los duplicados se marcan con «Consolida…» o «Consolidado con…» en su sección.</li>
+      </ul>
+    </div>
+    <footer class="report-footer">
+      <div class="meta">
+        <span>Rúbrica: /home/user/library/_bmad-output/planning-artifacts/ux-designs/ux-library-2026-12-29/review-rubric.md</span>
+        <span>Revisiones: review-accesibilidad.md · review-visual.md</span>
+        <span>Generado: 2026-12-30T05:19:39Z</span>
+      </div>
+    </footer>
+  </div>
+</body>
+</html>

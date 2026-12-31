@@ -10,9 +10,9 @@ inputDocuments:
 
 ## Resumen
 
-Este documento desglosa en épicas e historias los requisitos del PRD (v0.4) y de la arquitectura (spine final). No existe documento de UX todavía (`bmad-ux` no se ha ejecutado). El detalle de historias se concentra primero en el hito H1 – Mi biblioteca; los demás hitos quedan mapeados.
+Este documento desglosa en épicas e historias los requisitos del PRD (v0.5), de la arquitectura (spine final) y del diseño UX final (`ux-designs/ux-library-2026-12-29/`: DESIGN.md y EXPERIENCE.md). El detalle de historias se concentra primero en el hito H1 – Mi biblioteca; los demás hitos quedan mapeados.
 
-**Regla transversal (web):** Toda historia funciona en iPhone, Android y web, salvo las marcadas como solo móvil (2.9, 8.1, 8.2, 8.3, 9.3). Cada historia con UI se verifica también en web.
+**Regla transversal (web):** Toda historia funciona en iPhone, Android y web, salvo las marcadas como solo móvil (2.10, 8.1, 8.2, 8.3, 9.3). Cada historia con UI se verifica también en web.
 
 ## Inventario de requisitos
 
@@ -46,6 +46,10 @@ FR-25: El Lector recibe notificación cuando un Autor seguido tiene un Libro nue
 FR-26: El Lector importa el CSV de Goodreads mapeando estantes a Estados con calificaciones y fechas; resumen de importados, duplicados y fallidos. (H4)
 FR-27: El Lector importa un CSV genérico con título y autor (ISBN y Estado opcionales), con el mismo resumen. (H4)
 FR-28: El Lector exporta su Biblioteca a CSV (Estado, Listas, calificación, reseña, fechas, progreso) con la hoja de compartir del sistema. (H4)
+FR-29: El Lector abre Descubrir desde la barra principal y ve las secciones de FR-25, FR-30, FR-31 y FR-32; cada sección tiene estado vacío propio; necesita conexión (aviso sin conexión); antes de H3 muestra "Pronto"; sin recomendaciones con IA ni precios. (H3)
+FR-30: El Lector ve las Listas de Readi curadas por el equipo y agrega cualquiera de sus Libros a Quiero con un toque; el fundador las crea, ordena y publica desde el panel del backend; una lista no publicada no se ve. (H3)
+FR-31: El Lector ve lo más guardado en Colombia (Libros en Quiero o Leyendo); un Libro aparece solo con 10 o más Lectores; se muestran rangos, nunca números exactos ni quién; se recalcula al menos una vez al día. (H3)
+FR-32: El Lector ve novedades y eventos de las Librerías de su país con enlace a la Librería; sin precios ni descuentos; publicados por el fundador desde el panel; no generan notificaciones (SM-C1). (H3)
 
 ### Requisitos no funcionales
 
@@ -82,7 +86,7 @@ NFR-8: Infraestructura por debajo de USD 25/mes hasta 1.000 Lectores activos (de
 
 ### Requisitos de diseño UX
 
-No hay documento de UX. Las decisiones de navegación y sistema de diseño quedan para `bmad-ux` (incluida P-4, la pestaña Descubrir). Mientras tanto, las historias usan los recorridos UJ-1 a UJ-3 del PRD y la convención de accesibilidad de la arquitectura.
+El diseño UX está en `_bmad-output/planning-artifacts/ux-designs/ux-library-2026-12-29/` (DESIGN.md y EXPERIENCE.md, finales; maquetas en `mockups/`). Toda historia con interfaz sigue sus tokens, componentes, estados y piso de accesibilidad; P-4 quedó resuelta (Descubrir, Épica 11).
 
 ### Mapa de cobertura de FR
 
@@ -110,10 +114,14 @@ FR-21: Épica 8 - Live Activity
 FR-22: Épica 8 - Widget
 FR-23: Épica 8 - Cita con la cámara
 FR-24: Épica 9 - Seguir autores
-FR-25: Épica 9 - Aviso de Libro nuevo
+FR-25: Épicas 9 y 11 - Aviso de Libro nuevo (Épica 9); novedades de Autores seguidos en Descubrir (Épica 11)
 FR-26: Épica 10 - Importar Goodreads
 FR-27: Épica 10 - Importar CSV genérico
 FR-28: Épica 10 - Exportar
+FR-29: Épica 11 - Pestaña Descubrir
+FR-30: Épica 11 - Listas de Readi
+FR-31: Épica 11 - Lo más guardado en Colombia
+FR-32: Épica 11 - Librerías y eventos
 
 ## Lista de épicas
 
@@ -156,6 +164,10 @@ El Lector sigue autores, ve su bibliografía y recibe avisos de Libros nuevos.
 ### Épica 10: Mis datos y lanzamiento (H4)
 El Lector borra su cuenta, importa desde Goodreads o CSV y exporta su Biblioteca.
 **FR cubiertas:** FR-2, FR-26, FR-27, FR-28
+
+### Épica 11: Descubrir (H3)
+El Lector encuentra qué leer después en la pestaña Descubrir: novedades de sus Autores seguidos, Listas de Readi, lo más guardado en Colombia y novedades de Librerías, sin precios ni recomendaciones con IA.
+**FR cubiertas:** FR-25 (sección de novedades), FR-29, FR-30, FR-31, FR-32
 
 ## Epic 1: Entrar a la app y crear mi cuenta
 
@@ -395,7 +407,31 @@ para usar la app sin conexión y no mezclar Bibliotecas si cambio de cuenta.
 
 El Lector escanea, busca o crea Libros, los guarda con un Estado, filtra su Biblioteca y abre la Ficha del libro, con o sin conexión. Aquí nacen el Catálogo (Edge Functions), la cola de escritura con outbox y el motor de sincronización (AD-1 a AD-7).
 
-### Story 2.1: Consultar un Libro por ISBN en el Catálogo
+### Story 2.1: Navegación principal y design system
+
+Como Lector,
+quiero moverme entre Leyendo, Biblioteca, Agregar, Descubrir y Perfil con una barra clara,
+para encontrar todo fácil.
+
+**Criterios de aceptación:**
+
+**Given** la app con sesión y onboarding hecho
+**When** se abre
+**Then** se ve la barra Leyendo · Biblioteca · Agregar (central, destacado) · Descubrir · Perfil según DESIGN.md (píldora solo en el ícono, nombre debajo)
+
+**Given** la pantalla ancha (1024 px o más)
+**When** se abre
+**Then** se ve el riel lateral con Agregar arriba
+
+**Given** Descubrir antes de H3
+**When** el Lector lo abre
+**Then** ve el estado "Pronto"
+
+**Given** las pantallas de la Épica 1
+**When** se abren
+**Then** usan los tokens, Nunito/Literata y componentes de DESIGN.md, en claro y oscuro
+
+### Story 2.2: Consultar un Libro por ISBN en el Catálogo
 
 Como Lector,
 quiero escribir un ISBN y ver la portada, el título y el autor del Libro,
@@ -433,7 +469,7 @@ para confirmar que es el que tengo en la mano.
 **Then** ve portada, título y autor
 **And** el módulo `src/data/analytics/events.ts` (PostHog, sin PII) registra `catalog_lookup_completed` con `source` (`cache`, `google`, `openlibrary`, `none`) y `duration_ms`, para medir NFR-3 y SM-5
 
-### Story 2.2: Guardar un Libro en mi Biblioteca con un Estado
+### Story 2.3: Guardar un Libro en mi Biblioteca con un Estado
 
 Como Lector,
 quiero guardar el Libro que encontré eligiendo su Estado,
@@ -441,7 +477,7 @@ para empezar a armar mi Biblioteca aunque no tenga señal.
 
 **Criterios de aceptación:**
 
-**Given** el resultado de la Historia 2.1
+**Given** el resultado de la Historia 2.2
 **When** el Lector elige un Estado (Quiero, Tengo, Leyendo, Leído, Abandonado) y toca "Guardar"
 **Then** se crea en SQLite una fila de `user_books` con id UUID v5 de `user_id` + `book_id` y Estado en código (`want`, `own`, `reading`, `read`, `abandoned`)
 **And** el Libro y sus autores quedan guardados en SQLite para leerlos sin conexión
@@ -467,7 +503,7 @@ para empezar a armar mi Biblioteca aunque no tenga señal.
 **Then** la cola usa la variante web (cola en memoria + `withTransactionAsync`) con el mismo resultado
 **And** las pruebas del motor corren para ambas variantes
 
-### Story 2.3: Subir mis cambios al servidor
+### Story 2.4: Subir mis cambios al servidor
 
 Como Lector,
 quiero que lo que guardo en el teléfono quede respaldado en el servidor,
@@ -504,7 +540,7 @@ para no perderlo si cambio de teléfono.
 **When** el sync falla
 **Then** reintenta con espera creciente y registra `sync_failed` en PostHog, sin datos personales
 
-### Story 2.4: Ver mi Biblioteca en otro teléfono
+### Story 2.5: Ver mi Biblioteca en otro teléfono
 
 Como Lector,
 quiero que mi Biblioteca aparezca al entrar en otro teléfono,
@@ -529,7 +565,7 @@ para tener los mismos datos en todas partes.
 **When** el motor corre
 **Then** sube y baja sin acción del Lector, y la UI se refresca por el bus de cambios
 
-### Story 2.5: Cerrar sesión sin perder cambios
+### Story 2.6: Cerrar sesión sin perder cambios
 
 Como Lector,
 quiero que la app no borre cambios que aún no se subieron cuando cierro sesión,
@@ -550,7 +586,7 @@ para no perder nada por accidente (FR-1, NFR-2).
 **When** cierra sesión
 **Then** la sesión se borra de `expo-secure-store` y el archivo SQLite de su `uid` se elimina
 
-### Story 2.6: Filtrar mi Biblioteca y cambiar Estados
+### Story 2.7: Filtrar mi Biblioteca y cambiar Estados
 
 Como Lector,
 quiero filtrar mi Biblioteca por Estado y cambiar el Estado con un gesto,
@@ -574,7 +610,7 @@ para encontrar rápido lo que quiero leer o comprar (FR-9).
 **When** el Lector recorre la Biblioteca
 **Then** cada Libro anuncia título, autor y Estado, y el cambio de Estado está disponible como acción accesible (NFR-7)
 
-### Story 2.7: Ficha del libro
+### Story 2.8: Ficha del libro
 
 Como Lector,
 quiero abrir la Ficha de un Libro de mi Biblioteca,
@@ -588,7 +624,7 @@ para ver sus datos y gestionarlo en un solo lugar (FR-12).
 
 **Given** la Ficha
 **When** el Lector cambia el Estado
-**Then** el cambio se guarda igual que en la Historia 2.6
+**Then** el cambio se guarda igual que en la Historia 2.7
 
 **Given** la Ficha
 **When** el Lector toca "Quitar de mi Biblioteca" y confirma
@@ -602,7 +638,7 @@ para ver sus datos y gestionarlo en un solo lugar (FR-12).
 **When** se revisa su estructura
 **Then** tiene espacios para las secciones que agregan épicas posteriores (Listas, Dónde comprarlo, progreso, notas) sin que una feature importe de otra
 
-### Story 2.8: Crear un Libro a mano
+### Story 2.9: Crear un Libro a mano
 
 Como Lector,
 quiero crear un Libro que no aparece en el Catálogo,
@@ -632,7 +668,7 @@ para tenerlo en mi Biblioteca de inmediato (FR-6).
 **When** se sube con conexión
 **Then** se comprime (lado mayor ≤ 1024 px, JPEG) y se guarda en el bucket `covers` de Supabase Storage con la misma regla de lectura que su fila de `books`
 
-### Story 2.9: Escanear el ISBN con la cámara (solo móvil)
+### Story 2.10: Escanear el ISBN con la cámara (solo móvil)
 
 Como Lector en una librería,
 quiero escanear el código de barras de un Libro,
@@ -656,7 +692,7 @@ Solo iPhone y Android.
 
 **Given** un ISBN sin resultado en el Catálogo
 **When** termina la consulta
-**Then** la app ofrece crear el Libro a mano con el ISBN ya llenado (Historia 2.8)
+**Then** la app ofrece crear el Libro a mano con el ISBN ya llenado (Historia 2.9)
 **And** se registra el evento de escaneo no resuelto (SM-5)
 
 **Given** permiso de cámara denegado
@@ -671,7 +707,7 @@ Solo iPhone y Android.
 **When** el Lector toca "+"
 **Then** se abre la entrada de ISBN escrito y la búsqueda
 
-### Story 2.10: Buscar Libros por título o autor
+### Story 2.11: Buscar Libros por título o autor
 
 Como Lector,
 quiero buscar por título, autor o ISBN,
@@ -685,7 +721,7 @@ para agregar Libros que no tengo a la mano (FR-5).
 
 **Given** los resultados
 **When** el Lector toca uno
-**Then** ve el detalle y puede guardarlo con un Estado como en la Historia 2.2; si ya está en su Biblioteca, se indica
+**Then** ve el detalle y puede guardarlo con un Estado como en la Historia 2.3; si ya está en su Biblioteca, se indica
 
 **Given** una búsqueda sin resultados
 **When** termina
@@ -787,7 +823,7 @@ para organizarlo sin cambiar su Estado (FR-11, UJ-3).
 **When** el Lector lo vuelve a agregar
 **Then** se usa `restore` sobre la misma fila
 
-**Given** un Libro quitado de la Biblioteca (Historia 2.7)
+**Given** un Libro quitado de la Biblioteca (Historia 2.8)
 **When** se borra
 **Then** sus `list_books` se borran en la misma transacción y ya no aparece en ninguna Lista
 
@@ -1269,7 +1305,7 @@ para entender cómo leo (FR-20).
 
 **Criterios de aceptación:**
 
-**Given** la pantalla Estadísticas
+**Given** la sección Estadísticas en Leyendo, debajo de la Racha
 **When** el Lector elige semana, mes o año
 **Then** ve tiempo leído, páginas, ritmo (páginas por hora), Racha más larga y Libros terminados del periodo
 
@@ -1371,7 +1407,7 @@ para descubrir qué más ha escrito (FR-24).
 
 **Given** `catalog-lookup` con un modo por autor
 **When** la app lo llama
-**Then** devuelve los Libros del autor de las fuentes externas y los guarda en `books` como en la Historia 2.1
+**Then** devuelve los Libros del autor de las fuentes externas y los guarda en `books` como en la Historia 2.2
 
 **Given** la Ficha de un Libro
 **When** el Lector toca el nombre del autor
@@ -1554,3 +1590,120 @@ para publicar la app en App Store y Google Play.
 **When** se publica
 **Then** sirve la versión de producción con los encabezados COOP/COEP
 **And** su URL está en las Redirect URLs de Supabase y del Services ID de Apple
+
+## Epic 11: Descubrir
+
+(H3) El Lector encuentra qué leer después en la pestaña Descubrir: novedades de sus Autores seguidos, Listas de Readi, lo más guardado en Colombia y novedades y eventos de Librerías (FR-25, FR-29 a FR-32). Se construye junto a la Épica 9. Todo se lee en línea vía `src/data` y no baja a SQLite (AD-1, AD-16); el fundador administra el contenido desde el panel de Supabase, sin pantalla de administración. Sin precios ni recomendaciones con IA.
+
+### Story 11.1: Pestaña Descubrir con novedades de autores
+
+Como Lector,
+quiero abrir Descubrir y ver los Libros nuevos de los autores que sigo,
+para saber qué leer después sin buscarlo (FR-29, FR-25).
+
+**Criterios de aceptación:**
+
+**Given** H3 activo
+**When** el Lector abre la pestaña Descubrir
+**Then** ve la pantalla de Descubrir en lugar del estado "Pronto" de la Historia 2.1, con la sección de novedades de Autores seguidos según DESIGN.md y EXPERIENCE.md
+
+**Given** Autores seguidos con Libros nuevos detectados (datos de la Épica 9)
+**When** el Lector ve la sección
+**Then** cada Libro aparece como Fila de libro con acción; el "+" lo agrega a Quiero por la cola de escritura con Toast y "Deshacer", y si ya está en la Biblioteca muestra su Chip de Estado
+
+**Given** el Lector sin Autores seguidos o sin novedades
+**When** abre Descubrir
+**Then** la sección muestra su estado vacío, que invita a seguir autores desde la Ficha, y las demás secciones se muestran igual
+
+**Given** el Lector sin conexión
+**When** abre Descubrir
+**Then** ve un Aviso en línea con "Reintentar" en lugar del contenido; nada de Descubrir se guarda en SQLite (AD-16)
+
+**Given** la primera carga con conexión
+**When** la espera supera 300 ms
+**Then** se muestra un Esqueleto con la forma final; con VoiceOver o TalkBack cada sección tiene encabezado y cada fila se lee como un solo elemento (NFR-7)
+
+### Story 11.2: Listas de Readi
+
+Como Lector,
+quiero ver listas de Libros armadas por el equipo de Readi y agregar los que me gusten a Quiero,
+para encontrar buenas lecturas elegidas por personas (FR-30).
+
+**Criterios de aceptación:**
+
+**Given** las tablas `curated_lists` y `curated_list_books` creadas por migración (con `country`, `published_at`, `active`)
+**When** un cliente intenta escribir en ellas con la clave publishable
+**Then** RLS lo impide; los clientes solo leen las listas publicadas y activas (pruebas SQL en `supabase/tests/`, AD-5, AD-16)
+
+**Given** el fundador en el panel de Supabase
+**When** crea, ordena y publica una lista con sus Libros
+**Then** la lista aparece en Descubrir en ese orden; una lista no publicada o inactiva no se ve
+**And** `docs/` tiene una guía corta del panel para crear, ordenar, publicar y retirar listas
+
+**Given** la sección Listas de Readi
+**When** el Lector toca una lista
+**Then** abre el detalle de la lista con sus Libros como Filas de libro con acción
+
+**Given** un Libro de una lista que no está en su Biblioteca
+**When** el Lector toca "+ Quiero"
+**Then** se crea su `user_book` en Estado `want` por la cola de escritura, con Toast y "Deshacer"; un Libro que ya tenía no cambia y muestra su Chip de Estado
+
+**Given** ninguna lista publicada
+**When** el Lector abre Descubrir
+**Then** la sección muestra su estado vacío propio
+
+### Story 11.3: Lo más guardado en Colombia
+
+Como Lector,
+quiero ver los Libros que más Lectores de Colombia quieren o están leyendo,
+para descubrir lo que se está leyendo en mi país sin exponer a nadie (FR-31).
+
+**Criterios de aceptación:**
+
+**Given** `popular_books` (vista materializada o tabla) por `country`, con `book_id` y `range_label`
+**When** corre la tarea programada diaria sobre `user_books` en Estado `want` o `reading`
+**Then** solo incluye Libros con 10 o más Lectores distintos y guarda un rango, nunca el conteo exacto (AD-16)
+
+**Given** las pruebas SQL en `supabase/tests/`
+**When** se ejecutan
+**Then** demuestran que un cliente con la clave publishable no puede obtener `user_id` ni números exactos desde `popular_books`, que un Libro con 9 Lectores no aparece y que la tabla es solo lectura para clientes
+
+**Given** la sección "Lo más guardado en Colombia"
+**When** el Lector la ve
+**Then** cada Libro muestra su rango redondeado ("Más de 50 Lectores"), nunca un número exacto, un puesto ni quién lo guardó, y el "+" lo agrega a Quiero
+
+**Given** ningún Libro alcanza el umbral, o el país del Lector no es Colombia
+**When** el Lector abre Descubrir
+**Then** la sección muestra su estado vacío propio
+
+**Given** la política de privacidad
+**When** se publica la versión con esta sección
+**Then** informa el uso de conteos agregados y anónimos en Descubrir (PRD §6, NFR-5)
+
+### Story 11.4: Librerías y eventos
+
+Como Lector,
+quiero ver novedades y eventos de las Librerías de mi país,
+para enterarme de lanzamientos, clubes y ferias cerca de mí (FR-32).
+
+**Criterios de aceptación:**
+
+**Given** la tabla `store_news` creada por migración (con `country`, `published_at`, `active` y la Librería relacionada)
+**When** un cliente intenta escribir en ella con la clave publishable
+**Then** RLS lo impide; los clientes solo leen las novedades publicadas y activas de su país (pruebas SQL, AD-5, AD-16)
+
+**Given** el fundador en el panel de Supabase
+**When** publica una novedad o un evento
+**Then** aparece en la sección "Librerías y eventos" del país correspondiente, sin precios ni descuentos
+
+**Given** una novedad o evento en la sección
+**When** el Lector la toca
+**Then** se abre la página de la Librería en el navegador del sistema; la fila se lee como "Librería, ciudad: evento, fecha, abre en el navegador"
+
+**Given** una novedad publicada
+**When** se publica
+**Then** no genera ninguna notificación ni banner (SM-C1)
+
+**Given** ninguna novedad publicada para el país del Lector
+**When** abre Descubrir
+**Then** la sección muestra su estado vacío propio

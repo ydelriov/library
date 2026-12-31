@@ -1,8 +1,10 @@
 import { useRouter } from 'expo-router';
+import { useTranslation } from 'react-i18next';
 
 import { useOnboardingState } from '@/data/hooks/use-onboarding';
 import { useSession } from '@/data/hooks/use-session';
 import { PrivacyPolicy } from '@/features/legal/PrivacyPolicy';
+import { useDocumentTitle } from '@/ui/useDocumentTitle';
 
 /**
  * The privacy policy (`/privacidad` on the web). Outside the guards: it opens signed in or out.
@@ -10,6 +12,8 @@ import { PrivacyPolicy } from '@/features/legal/PrivacyPolicy';
  * guards allow: sign-in, onboarding or home.
  */
 export default function PrivacyRoute() {
+  const { t } = useTranslation();
+  useDocumentTitle(t('nav.documentTitle', { screen: t('privacy.title') }));
   const router = useRouter();
   const session = useSession();
   const onboarding = useOnboardingState();

@@ -1,9 +1,9 @@
 import { useTranslation } from 'react-i18next';
-import { StyleSheet, Text } from 'react-native';
 
+import { headingProps } from '@/ui/accessibility';
 import { Button } from '@/ui/Button';
 import { Screen } from '@/ui/Screen';
-import { useColors } from '@/ui/theme';
+import { Text } from '@/ui/Text';
 
 export interface TabLockedScreenProps {
   /** Reloads this tab (app/_layout.tsx); works once the other tab is closed. */
@@ -12,23 +12,20 @@ export interface TabLockedScreenProps {
 
 /**
  * Web only: another tab of the app already uses the Reader's local database (only one tab may open
- * it). This tab does not open it and offers to reload once the other tab is closed.
+ * it). This tab does not open it and offers to reload once the other tab is closed. Full screen,
+ * without the navigation.
  */
 export function TabLockedScreen({ onReload }: TabLockedScreenProps) {
   const { t } = useTranslation();
-  const colors = useColors();
   return (
     <Screen centered>
-      <Text accessibilityRole="header" style={[styles.title, { color: colors.text }]}>
+      <Text variant="headline" {...headingProps(1)}>
         {t('tabLocked.title')}
       </Text>
-      <Text style={[styles.body, { color: colors.muted }]}>{t('tabLocked.body')}</Text>
+      <Text variant="body" color="inkSecondary">
+        {t('tabLocked.body')}
+      </Text>
       <Button label={t('tabLocked.reload')} hint={t('tabLocked.reloadHint')} onPress={onReload} />
     </Screen>
   );
 }
-
-const styles = StyleSheet.create({
-  title: { fontSize: 28, fontWeight: '700' },
-  body: { fontSize: 17 },
-});
